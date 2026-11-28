@@ -28,3 +28,18 @@ describe("parseIntent", () => {
     expect(parseIntent("tell me a joke")).toBeNull();
   });
 });
+import { findWake } from "@/lib/auroraSpeech";
+describe("findWake", () => {
+  it("is forgiving about how 'Hey Aurora' is heard", () => {
+    expect(findWake("hey aurora")).toBe("");
+    expect(findWake("Hey Laura open music")).toBe("open music");
+    expect(findWake("hey arora, play burna boy")).toBe("play burna boy");
+    expect(findWake("okay aurora")).toBe("");
+    expect(findWake("aurora")).toBe("");
+    expect(findWake("hey Ororo")).toBe("");
+  });
+  it("ignores normal talk", () => {
+    expect(findWake("what time is it")).toBeNull();
+    expect(findWake("I saw the northern lights")).toBeNull();
+  });
+});

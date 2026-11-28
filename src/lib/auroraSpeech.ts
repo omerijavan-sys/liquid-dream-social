@@ -124,4 +124,31 @@ export async function listen(o: ListenOpts): Promise<Listener> {
   return { stop: () => { try { rec.abort(); } catch { /* ignore */ } } };
 }
 
+const lev = (a: string, b: string) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+// how recognisers commonly hear "Aurora"
+const SOUNDS = new Set(["aurora", "auroras", "arora", "orora", "aurore", "aurara", "urora", "rora", "lora", "laura", "lauren", "dora", "ora", "oro", "aura", "aurelia", "eurora", "ororo", "arura", "aurola", "oriole"]);
+const aurora = (w: string) => SOUNDS.has(w) || (w.length >= 4 && lev(w, "aurora") <= 2);
+const HEY = new Set(["hey", "hi", "hello", "ok", "okay", "yo", "hay", "a", "eh", "ay", "hey,", "oh"]);
+
+/** Finds "Hey Aurora" (or just "Aurora" first) in what was heard, forgiving about accents and mishearings. Returns the rest of the sentence, or null. */
+export function findWake(heard: string): string | null {
+  const words = heard.toLowerCase().replace(/[^a-z' ]+/g, " ").split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i].replace(/'s$/, "");
+    if (!aurora(w)) continue;
+    const afterHey = i > 0 && HEY.has(words[i - 1]);
+    if (afterHey || i === 0 || i <= 2) return words.slice(i + 1).join(" ");
+  }
+  return null;
+}
 export const WAKE = /\b(?:hey|hi|hello|ok|okay|yo)[ ,]*(?:aurora|aurora's|a rora|arora|laura)\b/i;
+
+/** A short two-note chime so you can hear that Aurora caught you. */
+export function chime() {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const c = new AC(); const t = c.currentTime;
+    [[659, 0], [988, 0.14]].forEach(([f, d]) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.35, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.28); o.start(t + d); o.stop(t + d + 0.3); });
+    setTimeout(() => void c.close().catch(() => undefined), 700);
+  } catch { /* silent */ }
+}

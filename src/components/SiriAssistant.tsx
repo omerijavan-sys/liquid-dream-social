@@ -247,8 +247,9 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       setReply("");
       setNote("");
       const w = window as unknown as { __auroraWake?: string };
-      const first = w.__auroraWake?.trim(); w.__auroraWake = undefined;
+      const woke = w.__auroraWake !== undefined; const first = w.__auroraWake?.trim(); w.__auroraWake = undefined;
       if (first) { wantListeningRef.current = true; setTimeout(() => askAI(first), 400); }
+      else if (woke) { wantListeningRef.current = true; busyRef.current = true; setReply("Yes?"); speak("Yes?", () => { busyRef.current = false; startRecognition(); }); } // audible "I'm listening"
       else beginSession();
     } else {
       endSession();

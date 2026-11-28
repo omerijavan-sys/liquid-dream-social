@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { listen, canListen, WAKE, type Listener } from "@/lib/auroraSpeech";
+import { listen, canListen, findWake, chime, type Listener } from "@/lib/auroraSpeech";
 
 export const WAKE_KEY = "aurora_wake";
 export const wakeEnabled = () => { try { return localStorage.getItem(WAKE_KEY) === "1"; } catch { return false; } };
@@ -26,9 +26,9 @@ const AuroraWake = () => {
       if (!wanted()) return;
       let heard = false;
       const hit = (t: string) => {
-        const m = WAKE.exec(t); if (!m || heard) return;
-        heard = true;
-        (window as unknown as { __auroraWake?: string }).__auroraWake = t.slice(m.index + m[0].length).replace(/^[\s,.!?]+/, "").trim();
+        const rest = findWake(t); if (rest === null || heard) return;
+        heard = true; chime();
+        (window as unknown as { __auroraWake?: string }).__auroraWake = rest;
         stop(); overlay.current = true;
         window.dispatchEvent(new Event("aurora:voice"));
       };
