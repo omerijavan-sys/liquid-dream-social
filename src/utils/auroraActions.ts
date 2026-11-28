@@ -17,7 +17,25 @@ export type AuroraAction =
   | { type: "reload" }
   | { type: "scroll"; direction: "up" | "down" }
   | { type: "play"; query: string }
-  | { type: "music"; cmd: "pause" | "resume" | "next" | "prev" | "stop" | "open" };
+  | { type: "music"; cmd: "pause" | "resume" | "next" | "prev" | "stop" | "open" }
+  | { type: "device"; cmd: "openApp"; name: string }
+  | { type: "device"; cmd: "call"; name: string }
+  | { type: "device"; cmd: "sms"; name: string; body: string }
+  | { type: "device"; cmd: "alarm"; hour: number; minutes: number }
+  | { type: "device"; cmd: "timer"; seconds: number }
+  | { type: "device"; cmd: "flashlight"; on: boolean }
+  | { type: "device"; cmd: "volume"; action: "up" | "down" | "max" | "mute" | "unmute" | "set"; level?: number }
+  | { type: "device"; cmd: "settings"; page: string }
+  | { type: "device"; cmd: "navigateTo"; query: string }
+  | { type: "device"; cmd: "battery" };
+
+/** Well-known sites, so "open YouTube" works in a browser (on the phone app the real app is opened instead). */
+const SITES: Record<string, string> = {
+  youtube: "https://www.youtube.com", gmail: "https://mail.google.com", google: "https://www.google.com", whatsapp: "https://web.whatsapp.com",
+  twitter: "https://x.com", x: "https://x.com", instagram: "https://www.instagram.com", facebook: "https://www.facebook.com", tiktok: "https://www.tiktok.com",
+  netflix: "https://www.netflix.com", spotify: "https://open.spotify.com", maps: "https://maps.google.com", "google maps": "https://maps.google.com",
+  github: "https://github.com", linkedin: "https://www.linkedin.com", chatgpt: "https://chatgpt.com", drive: "https://drive.google.com", calendar: "https://calendar.google.com",
+};
 
 const TAG = /^\s*\[\[ACTION:(\{[\s\S]*?\})\]\]\s*/;
 
@@ -86,6 +104,7 @@ export async function runAction(a: AuroraAction, navigate: (to: string | number)
       const ok = await M.playSong(title, artist, artwork, key);
       return ok ? null : `I couldn't find a way to play ${q}.`;
     }
+    case "device": return runDevice(a);
     case "back": navigate(-1); return null;
     case "reload": window.location.reload(); return null;
     case "scroll": window.scrollBy({ top: (a.direction === "up" ? -1 : 1) * window.innerHeight * 0.8, behavior: "smooth" }); return null;
@@ -104,7 +123,7 @@ const PAGE_WORDS: [string, RegExp][] = [
 const NAV_VERB = /^(open|go|goto|take|show|launch|navigate|bring|pull|check|see|view|visit|switch|head|jump)\b/;
 const FILLER = /^(?:(?:hey|hi|ok|okay|yo)\s+)?(?:aurora\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:just\s+)?(?:i (?:want|wanna|need|would like) to\s+|i'd like to\s+|let's\s+|lets\s+)?/;
 
-export type Intent = { action: AuroraAction; say: string; stop?: undefined } | { stop: true; action?: undefined; say?: undefined };
+export type Intent = { action: AuroraAction; say: string; confirm?: boolean; stop?: undefined } | { stop: true; action?: undefined; say?: undefined; confirm?: undefined };
 
 /** Maps what the user said to an app action without asking the AI. Returns null when it isn't a clear command. */
 export function parseIntent(raw: string): Intent | null {
@@ -130,6 +149,30 @@ export function parseIntent(raw: string): Intent | null {
   }
   if (/^(open|show|go to|bring up|launch)( the| my)?( music| music hub| music player| player| songs| playlist)( page| app| hub)?$/.test(t) || /^(music|my music)$/.test(t)) return { action: { type: "music", cmd: "open" }, say: "Opening your music." };
 
+  // phone & PC control
+  const num = (w: string) => ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60 } as Record<string, number>)[w] ?? Number(w);
+  if ((m = t.match(/^(?:set (?:a |an |the )?)?timer(?: for)? (\w+)(?: and a half)? (second|seconds|minute|minutes|min|mins|hour|hours)$/)) || (m = t.match(/^(?:set (?:a |an |the )?)?(\w+)[ -](second|minute|min|hour)s? timer$/))) {
+    const n = num(m[1]); if (n > 0) { const u = m[2][0]; const seconds = n * (u === "h" ? 3600 : u === "m" ? 60 : 1); return { action: { type: "device", cmd: "timer", seconds }, say: `Timer set for ${n} ${m[2].replace(/s$/, "")}${n === 1 ? "" : "s"}.` }; }
+  }
+  if ((m = t.match(/^(?:set (?:an |the )?alarm (?:for|at)|wake me up at|alarm (?:for|at)|wake me at)\s+(\w+)(?:[: ](\d{2}))?\s*(am|pm|a m|p m)?(?: in the (morning|evening|afternoon))?$/))) {
+    let h = num(m[1]); const min = m[2] ? Number(m[2]) : 0; const mer = (m[3] || "").replace(" ", "") || (m[4] === "evening" || m[4] === "afternoon" ? "pm" : m[4] === "morning" ? "am" : "");
+    if (h >= 0 && h <= 24 && min < 60) { if (mer === "pm" && h < 12) h += 12; if (mer === "am" && h === 12) h = 0; return { action: { type: "device", cmd: "alarm", hour: h, minutes: min }, say: `Alarm set for ${h % 12 || 12}${min ? ":" + String(min).padStart(2, "0") : ""} ${h >= 12 ? "PM" : "AM"}.` }; }
+  }
+  if ((m = t.match(/^(?:turn |switch )?(on|off)(?: the| my)? (?:flash ?light|torch|flash)$|^(?:flash ?light|torch)(?: (on|off))?$/))) { const on = (m[1] ?? m[2] ?? "on") !== "off"; return { action: { type: "device", cmd: "flashlight", on }, say: on ? "Flashlight on." : "Flashlight off." }; }
+  if (/^(?:turn )?(?:the )?(?:volume|sound) up$|^(?:turn it up|louder|volume up|increase (?:the )?volume|raise (?:the )?volume)$/.test(t)) return { action: { type: "device", cmd: "volume", action: "up" }, say: "Volume up." };
+  if (/^(?:turn )?(?:the )?(?:volume|sound) down$|^(?:turn it down|quieter|softer|volume down|lower (?:the )?volume|decrease (?:the )?volume)$/.test(t)) return { action: { type: "device", cmd: "volume", action: "down" }, say: "Volume down." };
+  if (/^(?:max(?:imum)?|full) volume$|^volume (?:to )?(?:max|full)$/.test(t)) return { action: { type: "device", cmd: "volume", action: "max" }, say: "Volume at maximum." };
+  if (/^mute(?: the)?(?: phone| sound| volume)?$/.test(t)) return { action: { type: "device", cmd: "volume", action: "mute" }, say: "Muted." };
+  if (/^unmute(?: the)?(?: phone| sound| volume)?$/.test(t)) return { action: { type: "device", cmd: "volume", action: "unmute" }, say: "Unmuted." };
+  if ((m = t.match(/^(?:set )?(?:the )?volume (?:to|at) (\d{1,3})(?: percent)?$/))) return { action: { type: "device", cmd: "volume", action: "set", level: Math.min(100, Number(m[1])) }, say: `Volume at ${Math.min(100, Number(m[1]))} percent.` };
+  if ((m = t.match(/^(?:open |turn on |turn off |switch on |switch off |go to |show )?(?:the )?(wifi|wi fi|bluetooth|display|brightness|sound|battery|location|airplane mode|airplane|accessibility|apps)(?: settings)?$/)) && (/settings|^(?:turn|switch)/.test(t))) {
+    const k = m[1].replace("wi fi", "wifi").replace("brightness", "display").replace("airplane mode", "airplane"); return { action: { type: "device", cmd: "settings", page: k }, say: `Opening ${k} settings.` };
+  }
+  if ((m = t.match(/^(?:navigate to|directions to|get directions to|how (?:do i|can i) get to|drive to|take me to) (.+)$/)) && /^(?:navigate|directions|get directions|how|drive)/.test(t)) return { action: { type: "device", cmd: "navigateTo", query: m[1] }, say: `Getting directions to ${m[1]}.` };
+  if (/^(?:what(?:'s| is)(?: my| the)? )?battery(?: level| percentage| percent| life)?$|^how much battery(?: do i have| is left)?(?: left)?$/.test(t)) return { action: { type: "device", cmd: "battery" }, say: "" };
+  if ((m = t.match(/^(?:call|phone|ring|dial)\s+(.+?)(?: on (?:my )?phone)?$/))) return { action: { type: "device", cmd: "call", name: m[1].trim() }, say: `Calling ${m[1].trim()}.`, confirm: true };
+  if ((m = t.match(/^(?:text|sms|send (?:a |an )?(?:text|sms|message) to|send)\s+(.+?)\s+(?:saying|that says|that|say|with the message|the message|:)\s+(.+)$/))) return { action: { type: "device", cmd: "sms", name: m[1].trim(), body: m[2].trim() }, say: `Texting ${m[1].trim()}.`, confirm: true };
+
   // people
   if (/^(?:open|show|view|go to|check|see|visit)\s+(?:my|my own|me|own)\s+(?:own\s+)?profile$|^(?:my|me)\s+profile$|^profile$/.test(t)) return { action: { type: "navigate", page: "profile" }, say: "Opening your profile." };
   if ((m = t.match(/^(?:open|show|view|go to|check|see|visit|find)\s+(?:@)?([a-z0-9_. ]+?)(?:'s| s)?\s+profile$/)) || (m = t.match(/^(?:open|show|view|go to|check|see|visit|find)\s+(?:the\s+)?profile\s+(?:of|for)\s+(?:@)?([a-z0-9_. ]+)$/))) {
@@ -145,5 +188,45 @@ export function parseIntent(raw: string): Intent | null {
     if (rest === "profile") return { action: { type: "navigate", page: "profile" }, say: "Opening your profile." };
     for (const [page, re] of PAGE_WORDS) if (re.test(rest) && rest.split(" ").length <= 3) return { action: { type: "navigate", page }, say: page === "home" ? "Going home." : `Opening ${page}.` };
   }
+  // "open whatsapp", "launch camera", "start chrome": any other app on the phone (or a well-known site in a browser)
+  if ((m = t.match(/^(?:open|launch|start|run)\s+(?:the\s+|my\s+)?(.+?)(?: app| application)?$/)) && m[1].split(" ").length <= 3) return { action: { type: "device", cmd: "openApp", name: m[1] }, say: `Opening ${m[1]}.` };
+  return null;
+}
+
+async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<string | null> {
+  const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
+  if (!deviceAvailable()) {
+    if (a.cmd === "openApp") {
+      const site = SITES[a.name.toLowerCase().trim()];
+      if (site) { window.open(site, "_blank", "noopener"); return null; }
+      return `I can't find ${a.name} from a browser.`;
+    }
+    if (a.cmd === "navigateTo") { window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.query)}`, "_blank", "noopener"); return null; }
+    return "That works in the Android app. Install the latest one and ask me again.";
+  }
+  const res = (r: { ok?: boolean; message?: string }) => (r.ok ? null : r.message ?? "I couldn't do that.");
+  try {
+    switch (a.cmd) {
+      case "openApp": return res(await AuroraDevice.openApp({ name: a.name }));
+      case "call":
+      case "sms": {
+        let number = a.name.replace(/[^\d+]/g, ""); let who = a.name;
+        if (number.length < 5) {
+          const c = await AuroraDevice.findContact({ name: a.name });
+          if (c.denied) return "I need permission to read your contacts. Allow it and ask again.";
+          if (!c.found || !c.number) return `I couldn't find ${a.name} in your contacts.`;
+          number = c.number; who = c.name ?? a.name;
+        }
+        return a.cmd === "call" ? res(await AuroraDevice.call({ number })) : res(await AuroraDevice.sms({ number, body: a.body }));
+      }
+      case "alarm": return res(await AuroraDevice.alarm({ hour: a.hour, minutes: a.minutes }));
+      case "timer": return res(await AuroraDevice.timer({ seconds: a.seconds }));
+      case "flashlight": return res(await AuroraDevice.flashlight({ on: a.on }));
+      case "volume": return res(await AuroraDevice.volume({ action: a.action, level: a.level }));
+      case "settings": return res(await AuroraDevice.settings({ page: a.page }));
+      case "navigateTo": return res(await AuroraDevice.navigateTo({ query: a.query }));
+      case "battery": { const b = await AuroraDevice.battery(); return b.level == null ? "I can't read the battery." : `Your battery is at ${b.level} percent${b.charging ? " and charging" : ""}.`; }
+    }
+  } catch { return "Sorry, I couldn't do that on this phone."; }
   return null;
 }

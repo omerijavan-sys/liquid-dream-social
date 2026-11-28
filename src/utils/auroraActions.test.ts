@@ -43,3 +43,10 @@ describe("findWake", () => {
     expect(findWake("I saw the northern lights")).toBeNull();
   });
 });
+describe("phone control", () => {
+  const d = (s: string) => { const r = parseIntent(s) as { action?: Record<string, unknown>; confirm?: boolean } | null; return r?.action ? `${r.action.cmd}:${r.action.name ?? r.action.hour ?? r.action.seconds ?? r.action.on ?? r.action.action ?? r.action.page ?? r.action.query ?? ""}${r.confirm ? "!" : ""}` : null; };
+  it("opens apps", () => { expect(d("Open WhatsApp.")).toBe("openApp:whatsapp"); expect(d("launch camera app")).toBe("openApp:camera"); expect(d("open messages")).not.toMatch(/^openApp/); });
+  it("calls and texts need confirmation", () => { expect(d("call mom")).toBe("call:mom!"); expect(d("text john saying I'm on my way")).toBe("sms:john!"); });
+  it("alarms and timers", () => { expect(d("set an alarm for 6:30 am")).toBe("alarm:6"); expect(d("wake me up at 7 pm")).toBe("alarm:19"); expect(d("set a timer for 10 minutes")).toBe("timer:600"); expect(d("timer 5 minutes")).toBe("timer:300"); });
+  it("flashlight, volume, settings, directions, battery", () => { expect(d("turn on the flashlight")).toBe("flashlight:true"); expect(d("flashlight off")).toBe("flashlight:false"); expect(d("volume up")).toBe("volume:up"); expect(d("set volume to 40")).toBe("volume:set"); expect(d("open wifi settings")).toBe("settings:wifi"); expect(d("navigate to Nairobi Airport")).toBe("navigateTo:nairobi airport"); expect(d("what's my battery level")).toBe("battery:"); });
+});

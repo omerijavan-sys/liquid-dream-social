@@ -1,0 +1,18 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+export interface DeviceResult { ok?: boolean; message?: string; label?: string }
+interface AuroraDevicePlugin {
+  openApp(o: { name: string }): Promise<DeviceResult>;
+  findContact(o: { name: string }): Promise<{ found: boolean; name?: string; number?: string; denied?: boolean }>;
+  call(o: { number: string }): Promise<DeviceResult>;
+  sms(o: { number: string; body: string }): Promise<DeviceResult>;
+  alarm(o: { hour: number; minutes: number; label?: string }): Promise<DeviceResult>;
+  timer(o: { seconds: number; label?: string }): Promise<DeviceResult>;
+  flashlight(o: { on: boolean }): Promise<DeviceResult>;
+  volume(o: { action: string; level?: number }): Promise<DeviceResult>;
+  settings(o: { page: string }): Promise<DeviceResult>;
+  navigateTo(o: { query: string }): Promise<DeviceResult>;
+  battery(): Promise<{ level?: number; charging?: boolean }>;
+}
+export const AuroraDevice = registerPlugin<AuroraDevicePlugin>("AuroraDevice");
+export const deviceAvailable = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("AuroraDevice");

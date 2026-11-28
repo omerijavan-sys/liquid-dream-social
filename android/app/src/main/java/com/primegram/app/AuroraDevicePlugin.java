@@ -1,0 +1,243 @@
+package com.primegram.app;
+
+import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.provider.AlarmClock;
+import android.provider.ContactsContract;
+import android.provider.Settings;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.util.List;
+import java.util.Locale;
+
+/** Lets Aurora operate the phone: open apps, call, text, alarms, timers, flashlight, volume, settings, directions. */
+@CapacitorPlugin(
+    name = "AuroraDevice",
+    permissions = {
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        @Permission(alias = "call", strings = { Manifest.permission.CALL_PHONE })
+    }
+)
+public class AuroraDevicePlugin extends Plugin {
+
+    private Context ctx() { return getContext(); }
+
+    private boolean launch(Intent i) {
+        try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx().startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    private void done(PluginCall call, boolean ok, String msg) {
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        if (msg != null) r.put("message", msg);
+        call.resolve(r);
+    }
+
+    private static String norm(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
+
+    /** Opens an installed app by (spoken) name, e.g. "whatsapp", "camera", "chrome". */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String want = norm(call.getString("name", ""));
+        if (want.isEmpty()) { done(call, false, "Which app?"); return; }
+        PackageManager pm = ctx().getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+        ResolveInfo best = null; int bestScore = 0; String bestLabel = "";
+        for (ResolveInfo ri : apps) {
+            String label = String.valueOf(ri.loadLabel(pm));
+            String n = norm(label);
+            int score = 0;
+            if (n.equals(want)) score = 100;
+            else if (n.startsWith(want)) score = 80;
+            else if (n.contains(want)) score = 60;
+            else if (want.contains(n) && n.length() >= 4) score = 40;
+            if (score > bestScore) { bestScore = score; best = ri; bestLabel = label; }
+        }
+        if (best == null) { done(call, false, "I couldn't find an app called " + call.getString("name", "that") + "."); return; }
+        Intent li = pm.getLaunchIntentForPackage(best.activityInfo.packageName);
+        if (li == null || !launch(li)) { done(call, false, "I couldn't open " + bestLabel + "."); return; }
+        JSObject r = new JSObject(); r.put("ok", true); r.put("label", bestLabel); call.resolve(r);
+    }
+
+    /** Looks a person up in the phone's contacts. */
+    @PluginMethod
+    public void findContact(PluginCall call) {
+        if (getPermissionState("contacts") != PermissionState.GRANTED) { requestPermissionForAlias("contacts", call, "contactsPerm"); return; }
+        doFind(call);
+    }
+
+    @PermissionCallback
+    private void contactsPerm(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) doFind(call);
+        else { JSObject r = new JSObject(); r.put("found", false); r.put("denied", true); call.resolve(r); }
+    }
+
+    private void doFind(PluginCall call) {
+        String name = call.getString("name", "").trim();
+        JSObject r = new JSObject(); r.put("found", false);
+        if (name.isEmpty()) { call.resolve(r); return; }
+        try (Cursor c = ctx().getContentResolver().query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[] { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER },
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                new String[] { "%" + name + "%" }, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")) {
+            String want = norm(name); String bestN = null, bestNum = null; int bestScore = -1;
+            while (c != null && c.moveToNext()) {
+                String n = c.getString(0), num = c.getString(1);
+                int s = norm(n).equals(want) ? 3 : norm(n).startsWith(want) ? 2 : 1;
+                if (s > bestScore) { bestScore = s; bestN = n; bestNum = num; }
+            }
+            if (bestNum != null) { r.put("found", true); r.put("name", bestN); r.put("number", bestNum); }
+        } catch (Exception e) { /* not found */ }
+        call.resolve(r);
+    }
+
+    /** Starts a phone call (direct when the Call permission is granted, otherwise opens the dialer filled in). */
+    @PluginMethod
+    public void call(PluginCall call) {
+        String number = call.getString("number", "");
+        if (number.isEmpty()) { done(call, false, "No number."); return; }
+        if (getPermissionState("call") != PermissionState.GRANTED) { requestPermissionForAlias("call", call, "callPerm"); return; }
+        doCall(call, true);
+    }
+
+    @PermissionCallback
+    private void callPerm(PluginCall call) { doCall(call, getPermissionState("call") == PermissionState.GRANTED); }
+
+    private void doCall(PluginCall call, boolean direct) {
+        Uri tel = Uri.fromParts("tel", call.getString("number", ""), null);
+        boolean ok = launch(new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, tel));
+        done(call, ok, ok ? null : "I couldn't start the call.");
+    }
+
+    /** Opens the messages app with the text ready to send (you tap Send). */
+    @PluginMethod
+    public void sms(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(call.getString("number", ""))));
+        i.putExtra("sms_body", call.getString("body", ""));
+        boolean ok = launch(i);
+        done(call, ok, ok ? null : "I couldn't open messages.");
+    }
+
+    @PluginMethod
+    public void alarm(PluginCall call) {
+        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, call.getInt("hour", 7))
+            .putExtra(AlarmClock.EXTRA_MINUTES, call.getInt("minutes", 0))
+            .putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label", "Aurora alarm"))
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        boolean ok = launch(i);
+        done(call, ok, ok ? null : "I couldn't set the alarm.");
+    }
+
+    @PluginMethod
+    public void timer(PluginCall call) {
+        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, call.getInt("seconds", 60))
+            .putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label", "Aurora timer"))
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        boolean ok = launch(i);
+        done(call, ok, ok ? null : "I couldn't set the timer.");
+    }
+
+    @PluginMethod
+    public void flashlight(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        try {
+            CameraManager cm = (CameraManager) ctx().getSystemService(Context.CAMERA_SERVICE);
+            for (String id : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (Boolean.TRUE.equals(flash)) { cm.setTorchMode(id, on); done(call, true, null); return; }
+            }
+            done(call, false, "This phone has no flashlight.");
+        } catch (Exception e) { done(call, false, "I couldn't use the flashlight."); }
+    }
+
+    /** action: up | down | max | mute | unmute | set (with level 0-100) */
+    @PluginMethod
+    public void volume(PluginCall call) {
+        AudioManager am = (AudioManager) ctx().getSystemService(Context.AUDIO_SERVICE);
+        String a = call.getString("action", "up");
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        try {
+            switch (a) {
+                case "down": am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI); break;
+                case "max": am.setStreamVolume(AudioManager.STREAM_MUSIC, max, AudioManager.FLAG_SHOW_UI); break;
+                case "mute": am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI); break;
+                case "unmute": am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI); break;
+                case "set": {
+                    int lvl = Math.max(0, Math.min(100, call.getInt("level", 50)));
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * lvl / 100f), AudioManager.FLAG_SHOW_UI); break;
+                }
+                default: am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+            }
+            done(call, true, null);
+        } catch (Exception e) { done(call, false, "I couldn't change the volume."); }
+    }
+
+    @PluginMethod
+    public void settings(PluginCall call) {
+        String p = call.getString("page", "");
+        String action;
+        switch (p) {
+            case "wifi": action = Settings.ACTION_WIFI_SETTINGS; break;
+            case "bluetooth": action = Settings.ACTION_BLUETOOTH_SETTINGS; break;
+            case "display": action = Settings.ACTION_DISPLAY_SETTINGS; break;
+            case "sound": action = Settings.ACTION_SOUND_SETTINGS; break;
+            case "battery": action = Settings.ACTION_BATTERY_SAVER_SETTINGS; break;
+            case "location": action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; break;
+            case "airplane": action = Settings.ACTION_AIRPLANE_MODE_SETTINGS; break;
+            case "apps": action = Settings.ACTION_APPLICATION_SETTINGS; break;
+            case "accessibility": action = Settings.ACTION_ACCESSIBILITY_SETTINGS; break;
+            default: action = Settings.ACTION_SETTINGS;
+        }
+        boolean ok = launch(new Intent(action));
+        done(call, ok, ok ? null : "I couldn't open settings.");
+    }
+
+    /** Turn-by-turn directions in Google Maps (or any maps app). */
+    @PluginMethod
+    public void navigateTo(PluginCall call) {
+        String q = call.getString("query", "");
+        Intent nav = new Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(q)));
+        boolean ok = launch(nav);
+        if (!ok) ok = launch(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(q))));
+        done(call, ok, ok ? null : "I couldn't open maps.");
+    }
+
+    @PluginMethod
+    public void battery(PluginCall call) {
+        Intent b = ctx().registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        JSObject r = new JSObject();
+        if (b != null) {
+            int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            r.put("level", scale > 0 ? Math.round(level * 100f / scale) : level);
+            r.put("charging", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL);
+        }
+        call.resolve(r);
+    }
+}

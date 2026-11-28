@@ -37,6 +37,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   const navigate = useNavigate();
 
   const recognitionRef = useRef<Listener | null>(null);
+  const pendingRef = useRef<{ action: Parameters<typeof runAction>[0]; say: string } | null>(null);
   const wantListeningRef = useRef(false);
   const phaseRef = useRef<Phase>("idle");
   const busyRef = useRef(false);
@@ -114,7 +115,21 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
           else setPhaseSafe("idle");
         });
       };
+      // a call or text waits for a spoken yes/no before anything happens
+      if (pendingRef.current) {
+        const p = pendingRef.current; pendingRef.current = null;
+        const yes = /^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm|please do|affirmative|correct)\b/i.test(lower);
+        if (yes) { const problem = await runAction(p.action, navigate as never).catch(() => "Sorry, I couldn't do that."); done(problem ?? p.say); return; }
+        done("Okay, cancelled."); return;
+      }
       const intent = parseIntent(text);
+      if (intent?.action && intent.confirm) {
+        pendingRef.current = { action: intent.action, say: intent.say };
+        const ask = `${intent.say.replace(/\.$/, "")}. Say yes to confirm.`;
+        setReply(ask);
+        speak(ask, () => { busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); });
+        return;
+      }
       if (intent?.stop) { stopSpeaking(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); return; }
       if (intent?.action) {
         const problem = await runAction(intent.action, navigate as never).catch(() => "Sorry, I couldn't do that.");

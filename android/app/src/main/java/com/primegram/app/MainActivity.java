@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MusicServicePlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(NotifyConfigPlugin.class);
+        registerPlugin(AuroraDevicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
