@@ -204,10 +204,12 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
           network: "Voice recognition needs an internet connection (some browsers like Brave don't support it; try Chrome or Edge).",
           unsupported: "This browser can't listen. Try Chrome or Edge, or use the Android app.",
           "update-app": "Voice needs the newest Primegram app. Install the latest APK from primegramx.co.ke/primegram.apk, then open Aurora again.",
+          "no-service": "This phone has no speech recognition service. Install or enable the Google app (Google Speech Services), then try again.",
+          "no-start": "The microphone didn't start. Check Primegram has Microphone permission in Android Settings → Apps → Primegram → Permissions, and that no other app is using the mic.",
           "start-failed": "Couldn't start the microphone. Tap the orb to try again.",
         };
         if (err === "no-speech" || err === "aborted") return;
-        setNote(why[err] ?? `Voice problem (${err}). Tap the orb to retry.`);
+        setNote(why[err] ?? `Voice problem — ${err}. Tap the orb to retry.`);
         if (err === "not-allowed" || err === "service-not-allowed" || err === "unsupported" || err === "update-app") { wantListeningRef.current = false; setPhaseSafe("idle"); }
       },
       onEnd: () => {

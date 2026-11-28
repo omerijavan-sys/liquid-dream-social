@@ -92,9 +92,14 @@ export async function listen(o: ListenOpts): Promise<Listener> {
   if (nativeSR()) {
     const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
     try {
-      const perm = await SpeechRecognition.requestPermissions();
+      const av = await SpeechRecognition.available();
+      if (!av.available) { o.onError?.("no-service"); o.onEnd?.(); return { stop() {} }; }
+    } catch (e) { o.onError?.(`plugin: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
+    try {
+      let perm = await SpeechRecognition.checkPermissions();
+      if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
       if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
-    } catch { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
+    } catch (e) { o.onError?.(`permission: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
     let last = ""; let ended = false;
     const finish = async () => {
       if (ended) return; ended = true;
@@ -104,8 +109,11 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     };
     await SpeechRecognition.addListener("partialResults", (d: { matches?: string[] }) => { last = d.matches?.[0] ?? last; o.onPartial?.(last); });
     await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "stopped") void finish(); });
+    let started = false;
+    await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "started") started = true; });
     try { await SpeechRecognition.start({ language: "en-US", maxResults: 1, partialResults: true, popup: false }); }
-    catch { o.onError?.("start-failed"); void finish(); }
+    catch (e) { o.onError?.(`start-failed: ${(e as Error)?.message ?? e}`); void finish(); }
+    setTimeout(() => { if (!started && !ended) o.onError?.("no-start"); }, 4000);
     return { stop: () => { void SpeechRecognition.stop().catch(() => undefined); void finish(); } };
   }
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
