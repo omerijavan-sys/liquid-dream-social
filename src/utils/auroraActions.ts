@@ -92,3 +92,58 @@ export async function runAction(a: AuroraAction, navigate: (to: string | number)
     default: return null;
   }
 }
+
+/* ---------------- instant, on-phone understanding of spoken commands ---------------- */
+const PAGE_WORDS: [string, RegExp][] = [
+  ["home", /\b(home|feed|timeline|main page)\b/], ["reels", /\b(reels?|short videos?)\b/], ["messages", /\b(messages?|chats?|inbox|dms?|messenger|conversations?)\b/],
+  ["notifications", /\b(notifications?|notifs?|alerts?)\b/], ["settings", /\b(settings?|preferences)\b/], ["wallet", /\b(wallet|balance|my money)\b/],
+  ["sports", /\b(sports?|football|scores?|matches)\b/], ["movies", /\b(movies?|films?|cinema)\b/], ["discover", /\b(discover|explore)\b/],
+  ["create", /\b(create|new post|upload|make a post)\b/], ["extreme", /\bextreme\b/], ["help", /\b(help|support)\b/], ["top", /\b(top|leaderboard)\b/],
+  ["meet", /\b(meet|dating)\b/], ["random", /\brandom\b/], ["bots", /\bbots?\b/], ["crush", /\bcrush\b/], ["search", /\bsearch( page)?$/],
+];
+const NAV_VERB = /^(open|go|goto|take|show|launch|navigate|bring|pull|check|see|view|visit|switch|head|jump)\b/;
+const FILLER = /^(?:(?:hey|hi|ok|okay|yo)\s+)?(?:aurora\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:just\s+)?(?:i (?:want|wanna|need|would like) to\s+|i'd like to\s+|let's\s+|lets\s+)?/;
+
+export type Intent = { action: AuroraAction; say: string; stop?: undefined } | { stop: true; action?: undefined; say?: undefined };
+
+/** Maps what the user said to an app action without asking the AI. Returns null when it isn't a clear command. */
+export function parseIntent(raw: string): Intent | null {
+  let t = raw.toLowerCase().replace(/[“”"]/g, "").replace(/[.,!?;:]+/g, " ").replace(/\s+/g, " ").trim();
+  t = t.replace(FILLER, "").replace(/\s+(please|now|for me|thanks|thank you)$/g, "").trim();
+  if (!t) return null;
+  let m: RegExpMatchArray | null;
+
+  if (/^(stop|shut up|be quiet|quiet|cancel|never ?mind)$/.test(t)) return { stop: true };
+  if (/^(go back|back|previous page|return)$/.test(t)) return { action: { type: "back" }, say: "Going back." };
+  if (/^(scroll|go) (down|up)( a bit| more)?$/.test(t) || /^scroll$/.test(t)) return { action: { type: "scroll", direction: /up/.test(t) ? "up" : "down" }, say: "Okay." };
+  if (/^(reload|refresh)( the)?( app| page)?$/.test(t)) return { action: { type: "reload" }, say: "Refreshing." };
+
+  // music controls
+  if (/^(pause|stop|mute)( the| my)?( music| song| track| playing)?$/.test(t) && !/^mute$/.test(t)) return { action: { type: "music", cmd: "pause" }, say: "Paused." };
+  if (/^(resume|continue|unpause|keep playing)( the| my)?( music| song| track)?$/.test(t)) return { action: { type: "music", cmd: "resume" }, say: "Resuming." };
+  if (/^(next|skip|play next|next song|next track|skip song|skip this)( song| track| the song)?$/.test(t)) return { action: { type: "music", cmd: "next" }, say: "Next song." };
+  if (/^(previous|prev|play previous|last song|previous song|go back a song)( song| track)?$/.test(t)) return { action: { type: "music", cmd: "prev" }, say: "Previous song." };
+  if ((m = t.match(/^(?:play|put on|i want to hear|i want to listen to|listen to|start playing)\s+(.+)$/))) {
+    const q = m[1].replace(/^(?:me |some |the song |song |a song called |a song )/, "").replace(/ on (?:music|primegram|spotify)$/, "").trim();
+    if (!q || /^(music|songs?|something|anything|some music|my music|a song|some songs)$/.test(q)) return { action: { type: "music", cmd: "resume" }, say: "Playing your music." };
+    return { action: { type: "play", query: q }, say: `Playing ${q}.` };
+  }
+  if (/^(open|show|go to|bring up|launch)( the| my)?( music| music hub| music player| player| songs| playlist)( page| app| hub)?$/.test(t) || /^(music|my music)$/.test(t)) return { action: { type: "music", cmd: "open" }, say: "Opening your music." };
+
+  // people
+  if (/^(?:open|show|view|go to|check|see|visit)\s+(?:my|my own|me|own)\s+(?:own\s+)?profile$|^(?:my|me)\s+profile$|^profile$/.test(t)) return { action: { type: "navigate", page: "profile" }, say: "Opening your profile." };
+  if ((m = t.match(/^(?:open|show|view|go to|check|see|visit|find)\s+(?:@)?([a-z0-9_. ]+?)(?:'s| s)?\s+profile$/)) || (m = t.match(/^(?:open|show|view|go to|check|see|visit|find)\s+(?:the\s+)?profile\s+(?:of|for)\s+(?:@)?([a-z0-9_. ]+)$/))) {
+    const n = m[1].trim(); if (!/^(my|me|the|your|own)$/.test(n)) return { action: { type: "profile", username: n }, say: `Opening ${n}'s profile.` };
+  }
+  if ((m = t.match(/^(?:message|text|chat with|dm|send a message to|write to|open chat with|open my chat with)\s+(?:@)?([a-z0-9_. ]+)$/))) return { action: { type: "message", username: m[1].trim() }, say: `Opening your chat with ${m[1].trim()}.` };
+  if ((m = t.match(/^(?:search|look up|google|find)(?: for)?\s+(.+)$/))) return { action: { type: "search", query: m[1] }, say: `Searching for ${m[1]}.` };
+
+  // pages: "open messages", "take me to the reels", "check my notifications", or just "settings"
+  const wordCount = t.split(" ").length;
+  if (NAV_VERB.test(t) || wordCount <= 2) {
+    const rest = t.replace(NAV_VERB, "").trim().replace(/^(me )?(to |on )?(the |my |a )?/, "").replace(/ (page|tab|screen|section|app)$/, "").trim();
+    if (rest === "profile") return { action: { type: "navigate", page: "profile" }, say: "Opening your profile." };
+    for (const [page, re] of PAGE_WORDS) if (re.test(rest) && rest.split(" ").length <= 3) return { action: { type: "navigate", page }, say: page === "home" ? "Going home." : `Opening ${page}.` };
+  }
+  return null;
+}
