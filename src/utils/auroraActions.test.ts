@@ -50,3 +50,21 @@ describe("phone control", () => {
   it("alarms and timers", () => { expect(d("set an alarm for 6:30 am")).toBe("alarm:6"); expect(d("wake me up at 7 pm")).toBe("alarm:19"); expect(d("set a timer for 10 minutes")).toBe("timer:600"); expect(d("timer 5 minutes")).toBe("timer:300"); });
   it("flashlight, volume, settings, directions, battery", () => { expect(d("turn on the flashlight")).toBe("flashlight:true"); expect(d("flashlight off")).toBe("flashlight:false"); expect(d("volume up")).toBe("volume:up"); expect(d("set volume to 40")).toBe("volume:set"); expect(d("open wifi settings")).toBe("settings:wifi"); expect(d("navigate to Nairobi Airport")).toBe("navigateTo:nairobi airport"); expect(d("what's my battery level")).toBe("battery:"); });
 });
+describe("PC control", () => {
+  const c = (s: string) => { const r = parseIntent(s) as { action?: { type: string; cmd?: Record<string, unknown> | string }; confirm?: boolean } | null; const k = typeof r?.action?.cmd === "object" ? r.action.cmd : undefined; return k ? `${k.type}:${k.name ?? k.url ?? k.action ?? k.text ?? k.key ?? ""}${r?.confirm ? "!" : ""}` : (r?.action ? `phone:${r.action.type}` : null); };
+  it("needs 'on my PC' so phone commands stay on the phone", () => { expect(c("volume up")).toBe("phone:device"); expect(c("volume up on my pc")).toBe("volume:up"); });
+  it("everyday actions", () => {
+    expect(c("lock my pc")).toBe("lock:");
+    expect(c("Open Chrome on my PC.")).toBe("open_app:chrome");
+    expect(c("open youtube on my laptop")).toBe("open_url:https://www.youtube.com");
+    expect(c("take a screenshot on my computer")).toBe("screenshot:");
+    expect(c("pause the music on my pc")).toBe("media:play_pause");
+    expect(c("search for jollof rice on my pc")).toContain("open_url:https://www.google.com/search?q=jollof");
+  });
+  it("risky ones ask first", () => {
+    expect(c("shut down my pc")).toBe("shutdown:!");
+    expect(c("close chrome on my pc")).toBe("close_app:chrome!");
+    expect(c("type hello world on my pc")).toBe("type_text:hello world!");
+    expect(c("put my pc to sleep")).toBe("sleep:!");
+  });
+});

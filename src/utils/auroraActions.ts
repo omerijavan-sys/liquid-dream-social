@@ -27,7 +27,8 @@ export type AuroraAction =
   | { type: "device"; cmd: "volume"; action: "up" | "down" | "max" | "mute" | "unmute" | "set"; level?: number }
   | { type: "device"; cmd: "settings"; page: string }
   | { type: "device"; cmd: "navigateTo"; query: string }
-  | { type: "device"; cmd: "battery" };
+  | { type: "device"; cmd: "battery" }
+  | { type: "pc"; cmd: Record<string, unknown> };
 
 /** Well-known sites, so "open YouTube" works in a browser (on the phone app the real app is opened instead). */
 const SITES: Record<string, string> = {
@@ -105,6 +106,7 @@ export async function runAction(a: AuroraAction, navigate: (to: string | number)
       return ok ? null : `I couldn't find a way to play ${q}.`;
     }
     case "device": return runDevice(a);
+    case "pc": return runPc(a.cmd);
     case "back": navigate(-1); return null;
     case "reload": window.location.reload(); return null;
     case "scroll": window.scrollBy({ top: (a.direction === "up" ? -1 : 1) * window.innerHeight * 0.8, behavior: "smooth" }); return null;
@@ -132,6 +134,7 @@ export function parseIntent(raw: string): Intent | null {
   if (!t) return null;
   let m: RegExpMatchArray | null;
 
+  const pc = parsePc(t); if (pc) return pc;
   if (/^(stop|shut up|be quiet|quiet|cancel|never ?mind)$/.test(t)) return { stop: true };
   if (/^(go back|back|previous page|return)$/.test(t)) return { action: { type: "back" }, say: "Going back." };
   if (/^(scroll|go) (down|up)( a bit| more)?$/.test(t) || /^scroll$/.test(t)) return { action: { type: "scroll", direction: /up/.test(t) ? "up" : "down" }, say: "Okay." };
@@ -229,4 +232,60 @@ async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<
     }
   } catch { return "Sorry, I couldn't do that on this phone."; }
   return null;
+}
+
+/* ---------------- operating the user's Windows PC (through the Aurora PC helper) ---------------- */
+const PC_SCOPE = /\s*\b(?:on|to|from|in|at) (?:my |the |this )?(?:pc|computer|laptop|desktop|windows)\b\s*|\s*\bmy (?:pc|computer|laptop)\b\s*/;
+function parsePc(t: string): Intent | null {
+  const scoped = PC_SCOPE.test(t) || /^(?:pc|computer|laptop)\s/.test(t);
+  if (!scoped) return null;
+  const x = t.replace(PC_SCOPE, " ").replace(/^(?:pc|computer|laptop)\s+/, "").replace(/\s+/g, " ").trim();
+  const go = (cmd: Record<string, unknown>, say: string, confirm = false): Intent => ({ action: { type: "pc", cmd }, say, confirm });
+  let m: RegExpMatchArray | null;
+  if (/\bcancel (?:the )?(?:shut ?down|restart|reboot)\b/.test(x)) return go({ type: "cancel_shutdown" }, "Cancelling the shutdown.");
+  if (/\block\b/.test(x)) return go({ type: "lock" }, "Locking your PC.");
+  if (/\b(?:restart|reboot)\b/.test(x)) return go({ type: "restart" }, "Restart your PC", true);
+  if (/\b(?:shut ?down|turn off|power off|switch off)\b/.test(x)) return go({ type: "shutdown" }, "Shut down your PC", true);
+  if (/\bsleep\b/.test(x)) return go({ type: "sleep" }, "Put your PC to sleep", true);
+  if (/screen ?shot|capture (?:the )?screen/.test(x)) return go({ type: "screenshot" }, "Taking a screenshot.");
+  if (/^(?:show (?:the )?desktop|minimi[sz]e (?:all|everything)|go to (?:the )?desktop)$/.test(x)) return go({ type: "desktop" }, "Showing the desktop.");
+  if ((m = x.match(/^(?:set )?(?:the )?volume (?:to |at )?(\d{1,3})(?: percent)?$/))) return go({ type: "volume", action: "set", level: Math.min(100, Number(m[1])) }, `Volume at ${m[1]} percent.`);
+  if (/^(?:volume up|turn (?:it |the volume )?up|louder|raise (?:the )?volume)$/.test(x)) return go({ type: "volume", action: "up" }, "Volume up.");
+  if (/^(?:volume down|turn (?:it |the volume )?down|quieter|lower (?:the )?volume)$/.test(x)) return go({ type: "volume", action: "down" }, "Volume down.");
+  if (/^(?:mute|unmute)(?: the)?(?: sound| volume)?$/.test(x)) return go({ type: "volume", action: "mute" }, "Toggled mute.");
+  if (/^(?:pause|play|resume|stop)(?: the)?(?: music| song| video| media| playback)?$/.test(x)) return go({ type: "media", action: "play_pause" }, "Done.");
+  if (/^(?:next|skip)(?: the)?(?: song| track| video)?$/.test(x)) return go({ type: "media", action: "next" }, "Next.");
+  if (/^(?:previous|prev|last)(?: the)?(?: song| track)?$/.test(x)) return go({ type: "media", action: "prev" }, "Previous.");
+  if ((m = x.match(/^press (enter|escape|tab|space|refresh)$/))) return go({ type: "key", key: m[1] }, "Done.");
+  if (/^(?:refresh|reload)(?: the)?(?: page)?$/.test(x)) return go({ type: "key", key: "refresh" }, "Refreshing.");
+  if ((m = x.match(/^close (?:the )?(.+?)(?: app| window)?$/))) return go({ type: "close_app", name: m[1] }, `Close ${m[1]} on your PC`, true);
+  if ((m = x.match(/^type (.+)$/))) return go({ type: "type_text", text: m[1] }, `Type "${m[1]}" on your PC`, true);
+  if ((m = x.match(/^(?:play|watch|search youtube for|search on youtube for) (.+?)(?: on youtube)?$/)) && (/youtube/.test(t) || /^search youtube/.test(x))) return go({ type: "open_url", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(m[1])}` }, `Searching YouTube for ${m[1]}.`);
+  if ((m = x.match(/^(?:search|google|look up)(?: for)? (.+)$/))) return go({ type: "open_url", url: `https://www.google.com/search?q=${encodeURIComponent(m[1])}` }, `Searching for ${m[1]}.`);
+  if ((m = x.match(/^(?:open|launch|start|run|go to) (?:the |my )?(.+?)(?: app| website| site)?$/))) {
+    const n = m[1].trim(); const site = SITES[n];
+    if (site) return go({ type: "open_url", url: site }, `Opening ${n} on your PC.`);
+    return go({ type: "open_app", name: n }, `Opening ${n} on your PC.`);
+  }
+  return null;
+}
+
+async function runPc(cmd: Record<string, unknown>): Promise<string | null> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const db = supabase as unknown as { from: (t: string) => any };
+  const { data: devs } = await db.from("aurora_devices").select("id,name,last_seen").order("last_seen", { ascending: false, nullsFirst: false }).limit(1);
+  const dev = devs?.[0];
+  if (!dev) return "No PC is connected yet. Open Settings, then Connect my PC.";
+  if (!dev.last_seen || Date.now() - new Date(dev.last_seen).getTime() > 90_000) return "Your PC looks offline. Start the Aurora helper on it and try again.";
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) return "Please sign in first.";
+  const { data: row, error } = await db.from("aurora_commands").insert({ user_id: u.user.id, device_id: dev.id, cmd }).select("id").single();
+  if (error || !row) return "I couldn't send that to your PC.";
+  for (let i = 0; i < 14; i++) {
+    await new Promise((r) => setTimeout(r, 700));
+    const { data: r } = await db.from("aurora_commands").select("status,result").eq("id", row.id).maybeSingle();
+    if (r?.status === "done") return null;
+    if (r?.status === "error") return r.result || "Your PC couldn't do that.";
+  }
+  return "I sent it to your PC, but it hasn't confirmed yet.";
 }
