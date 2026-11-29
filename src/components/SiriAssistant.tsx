@@ -9,7 +9,7 @@ import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
-import { warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
+import { earsUsed, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
@@ -36,6 +36,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   const [transcript, setTranscript] = useState("");
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
+  const [debug, setDebug] = useState("");
   const [minimized, setMinimized] = useState(false);
   /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
   const dockIfRemote = (a: { type?: string } | null | undefined) => { if (!overlay && a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
@@ -239,6 +240,11 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     [history, navigate, speak, stopRecognition],
   );
 
+  const diag = async (code: string) => {
+    let build = "web";
+    try { if (Capacitor.isNativePlatform()) { const { App } = await import("@capacitor/app"); build = `v${(await App.getInfo()).build}`; } } catch { /* ignore */ }
+    setDebug(`${code} · ${earsUsed} · ${build}`);
+  };
   const startRecognition = useCallback(() => {
     if (!canListen()) {
       setNote("This browser can't listen. Try Chrome or Edge, or use the Android app.");
@@ -268,6 +274,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           "start-failed": "Couldn't start the microphone. Tap the orb to try again.",
         };
         if (err === "no-speech" || err === "aborted") return;
+        void diag(err);
         if (err.startsWith("stt: ")) { setNote(err.slice(5)); return; }
         setNote(why[err] ?? `Voice problem — ${err}. Tap the orb to retry.`);
         if (err === "not-allowed" || err === "service-not-allowed" || err === "unsupported" || err === "update-app") { wantListeningRef.current = false; setPhaseSafe("idle"); }
@@ -367,6 +374,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
                   {transcript && !reply && <p className="text-sm italic text-white/80">“{transcript}”</p>}
                   {reply ? <p className="text-sm leading-snug text-white">{reply}</p> : !transcript && !note && <p className="text-sm text-white/60">{phase === "idle" ? "Tap the orb to talk" : "Go ahead, I'm listening"}</p>}
                   {note && <p className="mt-1 text-xs text-amber-300">{note}</p>}
+                  {note && debug && <p className="mt-0.5 text-[10px] text-white/40">{debug}</p>}
                 </div>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">

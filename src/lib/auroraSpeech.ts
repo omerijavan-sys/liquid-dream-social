@@ -213,6 +213,8 @@ export interface ListenOpts {
   onReady?: () => void;
 }
 
+/** Which listener the last request used (shown with errors, to diagnose phones). */
+export let earsUsed = "none";
 let ownEars: boolean | undefined; // undefined = not tried yet; false = this app version doesn't have them
 /** Listens with Aurora's own native recognizer (accurate "ready" signal and real error codes). Null if this app lacks it. */
 async function ownListen(o: ListenOpts): Promise<Listener | null> {
@@ -268,9 +270,10 @@ export async function listen(o: ListenOpts): Promise<Listener> {
       } catch { /* let Android decide */ }
     }
     const own = await ownListen(o);
-    if (own) { srReady = true; return own; }
+    if (own) { srReady = true; earsUsed = "own"; return own; }
   }
   if (nativeSR()) {
+    earsUsed = "plugin";
     const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
     if (!srReady) {
       try {
