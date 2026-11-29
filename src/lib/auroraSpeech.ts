@@ -215,24 +215,30 @@ export interface ListenOpts {
 
 /** Which listener the last request used (shown with errors, to diagnose phones). */
 export let earsUsed = "none";
+let deaf = 0; // runs in a row where the phone heard you but returned no words
 let ownEars: boolean | undefined; // undefined = not tried yet; false = this app version doesn't have them
 /** Listens with Aurora's own native recognizer (accurate "ready" signal and real error codes). Null if this app lacks it. */
 async function ownListen(o: ListenOpts): Promise<Listener | null> {
   if (ownEars === false) return null;
   const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
   if (!deviceAvailable()) { ownEars = false; return null; }
-  let last = "", ended = false, tries = 0;
+  let last = "", ended = false, tries = 0, peak = 0;
   const finish = () => {
     if (ended) return; ended = true;
     void handle.then((h) => h.remove()).catch(() => undefined);
-    if (last.trim()) o.onFinal(last.trim());
+    if (last.trim()) { deaf = 0; o.onFinal(last.trim()); }
+    else if (peak > 0.45) {
+      // the mic clearly heard loud sound, yet the phone's recognizer returned no words: after two such runs
+      // (e.g. no Google speech service on this phone) switch to Primegram's own cloud transcription
+      if (++deaf >= (peak > 0.6 ? 1 : 2)) { cloudMode = true; ownEars = false; void AuroraDevice.listenCancel().catch(() => undefined); }
+    }
     o.onEnd?.();
   };
   const start = () => AuroraDevice.listenStart({ lang: "en-US" });
   const handle = AuroraDevice.addListener("auroraListen", (e) => {
     if (ended) return;
     if (e.type === "ready") o.onReady?.();
-    else if (e.type === "level") o.onLevel?.(e.value ?? 0);
+    else if (e.type === "level") { peak = Math.max(peak, e.value ?? 0); o.onLevel?.(e.value ?? 0); }
     else if (e.type === "partial") { last = e.text ?? last; o.onPartial?.(last); }
     else if (e.type === "final") { last = e.text || last; finish(); }
     else if (e.type === "error") {
@@ -259,6 +265,7 @@ let srReady = false;
 /** Starts one recognition run. Always call the returned stop() when done. */
 export async function listen(o: ListenOpts): Promise<Listener> {
   if (native() && !nativeSR() && !webSR()) { o.onError?.("update-app"); o.onEnd?.(); return { stop() {} }; }
+  if (native() && cloudMode && canRecord()) { earsUsed = "cloud"; return cloudListen(o); }
   if (native()) {
     // ask for the microphone once (the older plugin still owns the permission prompt), then use Aurora's own ears
     if (!srReady && nativeSR()) {
