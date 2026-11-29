@@ -7,20 +7,11 @@ import PostMusicGuard from "./components/PostMusicGuard";
 import ConsentGate from "./components/ConsentGate";
 import NativeMediaPicker from "./components/NativeMediaPicker";
 import { lazy, Suspense } from "react";
+import type React from "react";
 import SplashLoader from "@/components/SplashLoader";
-import PaystackReturn from "@/components/PaystackReturn";
-import SpotifyCallback from "@/components/SpotifyCallback";
-import DownloadAppPrompt from "@/components/DownloadAppPrompt";
-import WebPushPrompt from "@/components/WebPushPrompt";
 import AuroraVoiceHost from "@/components/AuroraVoiceHost";
-import NowPlayingPublisher from "@/components/NowPlayingPublisher";
-import NativePush from "@/components/NativePush";
 import ReferralClaimer from "@/features/referrals/ReferralClaimer";
-import OnboardingGate from "@/features/onboarding/OnboardingGate";
-import UpdateChecker from "@/components/UpdateChecker";
 import BackButtonHandler from "@/components/BackButtonHandler";
-import MiniPlayer from "@/components/MiniPlayer";
-import InAppBrowser from "@/components/InAppBrowser";
 import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
@@ -38,7 +29,6 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const WelcomePage = lazy(() => import("./pages/WelcomePage"));
-import PublicLandingPage from "./pages/PublicLandingPage";
 const InvitePage = lazy(() => import("@/features/referrals/InvitePage"));
 const MessagesPage = lazy(() => import("./pages/MessagesPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
@@ -67,6 +57,22 @@ const AIBotsPage = lazy(() => import("./pages/AIBotsPage"));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfilePage"));
 import GlobalRealtimeListener from "./components/GlobalRealtimeListener";
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+
+
+/** Not needed for the first screen: loaded right after it, so the app opens faster on slow networks. */
+const deferred = (load: () => Promise<{ default: React.ComponentType }>) => { const C = lazy(load); const W = () => <Suspense fallback={null}><C /></Suspense>; return W; };
+const DPaystackReturn = deferred(() => import("@/components/PaystackReturn"));
+const DSpotifyCallback = deferred(() => import("@/components/SpotifyCallback"));
+const DDownloadAppPrompt = deferred(() => import("@/components/DownloadAppPrompt"));
+const DWebPushPrompt = deferred(() => import("@/components/WebPushPrompt"));
+const DNativePush = deferred(() => import("@/components/NativePush"));
+const DOnboardingGate = deferred(() => import("@/features/onboarding/OnboardingGate"));
+const DUpdateChecker = deferred(() => import("@/components/UpdateChecker"));
+const DMiniPlayer = deferred(() => import("@/components/MiniPlayer"));
+const DInAppBrowser = deferred(() => import("@/components/InAppBrowser"));
+const DNowPlayingPublisher = deferred(() => import("@/components/NowPlayingPublisher"));
+
+const PublicLandingPage = lazy(() => import("./pages/PublicLandingPage"));
 
 const queryClient = new QueryClient();
 
@@ -128,23 +134,23 @@ const MainApp = () => (
         <NativeMediaPicker />
         <PostMusicGuard />
         <BackgroundAudio />
-        <UpdateChecker />
-        <PaystackReturn />
-        <SpotifyCallback />
-        <MiniPlayer />
-        <InAppBrowser />
+        <DUpdateChecker />
+        <DPaystackReturn />
+        <DSpotifyCallback />
+        <DMiniPlayer />
+        <DInAppBrowser />
         <AuthProvider>
           <ReferralClaimer />
-          <OnboardingGate />
+          <DOnboardingGate />
           <MuteProvider>
           <OnlineProvider>
           <ConsentGate />
           <GlobalRealtimeListener />
-          <NativePush />
-          <WebPushPrompt />
-          <DownloadAppPrompt />
+          <DNativePush />
+          <DWebPushPrompt />
+          <DDownloadAppPrompt />
           <AuroraVoiceHost />
-          <NowPlayingPublisher />
+          <DNowPlayingPublisher />
           <Suspense fallback={<SplashLoader />}>
           <Routes>
             <Route path="/invite/:code" element={<InvitePage />} />

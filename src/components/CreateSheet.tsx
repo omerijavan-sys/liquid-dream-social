@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, Film, ImagePlus, Radio, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import MediaEditor, { type EditorMode } from "@/components/MediaEditor";
+import { lazy, Suspense } from "react";
+import type { EditorMode } from "@/components/MediaEditor";
+const MediaEditor = lazy(() => import("@/components/MediaEditor"));
 
 /** The "what do you want to create?" menu that opens from the + button. */
 const CreateSheet = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
@@ -47,7 +49,7 @@ const CreateSheet = ({ open, onClose }: { open: boolean; onClose: () => void }) 
           </motion.div>
         )}
       </AnimatePresence>
-      {editing && <MediaEditor files={editing.files} mode={editing.mode} onClose={() => setEditing(null)} />}
+      {editing && <Suspense fallback={null}><MediaEditor files={editing.files} mode={editing.mode} onClose={() => setEditing(null)} /></Suspense>}
     </>,
     document.body,
   );

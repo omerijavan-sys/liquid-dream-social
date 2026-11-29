@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, Plus, Search, Sparkles, Layers, Music, Trophy, Gamepad2, Film, X, Eye, EyeOff } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import PrimeMusicHub from "./PrimeMusicHub";
+import { lazy, Suspense } from "react";
+const PrimeMusicHub = lazy(() => import("./PrimeMusicHub")); // loaded when the music hub is first opened
 
 const hubItems = [
   { icon: Music, label: "Music", color: "hsl(350, 80%, 58%)", id: "music" },
@@ -13,6 +14,8 @@ const hubItems = [
 
 const PrimeHubPanel = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const [musicOpen, setMusicOpen] = useState(false);
+  const hubLoaded = useRef(false);
+  if (musicOpen) hubLoaded.current = true; // keep it mounted after first open (keeps its state and close animation)
   const musicRef = useRef(false); musicRef.current = musicOpen;
   useEffect(() => { const b = (e: Event) => { const d = (e as CustomEvent).detail; if (d && !d.handled && musicRef.current) { d.handled = true; setMusicOpen(false); } }; window.addEventListener("prime:back", b); return () => window.removeEventListener("prime:back", b); }, []);
   useEffect(() => { const f = () => setMusicOpen(true); window.addEventListener("prime:openMusic", f); return () => window.removeEventListener("prime:openMusic", f); }, []);
@@ -65,7 +68,7 @@ const PrimeHubPanel = ({ open, onClose }: { open: boolean; onClose: () => void }
           </motion.div>
         )}
       </AnimatePresence>
-      <PrimeMusicHub open={musicOpen} onClose={() => setMusicOpen(false)} />
+      {(musicOpen || hubLoaded.current) && <Suspense fallback={null}><PrimeMusicHub open={musicOpen} onClose={() => setMusicOpen(false)} /></Suspense>}
     </>
   );
 };
