@@ -24,8 +24,11 @@ jobs:
       - name: Install installer toolchain
         run: npm install --no-save --no-package-lock electron-builder@25.1.8 electron@33.2.1
 
+      - name: Stamp version
+        run: node -e "const f='windows-app/package.json',p=require('./'+f);p.version='1.0.${{ github.run_number }}';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+
       - name: Build Windows installer (Primegram-Setup.exe)
-        run: npx electron-builder --projectDir windows-app --win nsis --x64 --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+        run: npx electron-builder --projectDir windows-app --win nsis --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
