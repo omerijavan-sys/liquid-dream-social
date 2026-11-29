@@ -18,6 +18,7 @@ interface AuroraDevicePlugin {
   closeAssistant(o?: { keepAlive?: boolean }): Promise<void>;
   whatsapp(o: { number: string; body: string; send?: boolean }): Promise<DeviceResult & { sent?: boolean }>;
   pinShortcut(): Promise<DeviceResult>;
+  shareFile(o: { data?: string; url?: string; name: string; mime: string; text?: string; app?: "whatsapp" | "any" }): Promise<DeviceResult & { app?: string }>;
   addTile(): Promise<DeviceResult>;
   getAlwaysListen(): Promise<{ on: boolean; running: boolean }>;
   setAlwaysListen(o: { on: boolean }): Promise<DeviceResult>;

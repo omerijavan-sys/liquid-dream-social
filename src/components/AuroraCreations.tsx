@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { shareToWhatsApp } from "@/features/shared/whatsappShare";
+import WaIcon from "@/features/shared/WaIcon";
 import { Download, Loader2, Mic2, Pause, Play, RefreshCw, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { encodeSong, renderSong, type SongSpec } from "@/features/aurora/songComposer";
@@ -74,6 +76,7 @@ export const ImageCard = ({ prompt, seed }: { prompt: string; seed: number }) =>
             try { const b = blob.current; if (!b) return; const f = new File([b], `${slug(prompt)}.webp`, { type: b.type || "image/webp" });
               if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], text: prompt }); else { save(b, f.name); toast.success("Saved. Post it from your gallery."); } } catch { /* cancelled */ }
           }}><Share2 className="h-3.5 w-3.5" />Share</button>
+          <button className="flex items-center gap-1 rounded-full bg-emerald-500/25 px-3 py-1.5 text-emerald-100" onClick={() => { const b = blob.current; if (b) void shareToWhatsApp({ kind: "image", blob: b, caption: `Made with Aurora AI on Primegram: "${prompt}"`, source: "aurora_image" }); }}><WaIcon />Status</button>
           <button className="ml-auto flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5" onClick={again}><RefreshCw className="h-3.5 w-3.5" />Another</button>
         </div>
       )}
@@ -141,6 +144,7 @@ export const SongCard = ({ spec }: { spec: SongSpec }) => {
           <button onClick={() => setSing((v) => !v)} className={`flex items-center gap-1 rounded-full px-3 py-1.5 ${sing ? "bg-fuchsia-500/30" : "bg-white/10"}`}><Mic2 className="h-3.5 w-3.5" />Voice {sing ? "on" : "off"}</button>
           <button className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5" onClick={async () => { try { const f = await file(); save(f, f.name); } catch { toast.error("Couldn't save it"); } }}><Download className="h-3.5 w-3.5" />Save</button>
           <button className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5" onClick={async () => { try { const f = await file(); if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: spec.title, text: spec.lyrics.slice(0, 200) }); else { save(f, f.name); toast.success("Saved to your device"); } } catch { /* cancelled */ } }}><Share2 className="h-3.5 w-3.5" />Share</button>
+          <button className="flex items-center gap-1 rounded-full bg-emerald-500/25 px-3 py-1.5 text-emerald-100" onClick={async () => { try { const f = await file(); await shareToWhatsApp({ kind: "audio", blob: f, caption: `🎶 "${spec.title}", a song Aurora AI wrote for me on Primegram`, source: "aurora_song" }); } catch { toast.error("Couldn't share it"); } }}><WaIcon />WhatsApp</button>
         </div>
       )}
     </div>

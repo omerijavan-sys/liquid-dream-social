@@ -406,4 +406,55 @@ public class AuroraDevicePlugin extends Plugin {
         try { AuroraWakeService.setEnabled(ctx(), on); done(call, true, null); }
         catch (RuntimeException e) { done(call, false, "Android didn't allow it: " + e.getMessage()); }
     }
+
+    /**
+     * Shares a photo, video or audio file to WhatsApp (Chats or Status) or any app. The file comes either as base64
+     * `data` (made in the app, e.g. a watermarked image) or a public `url` that is downloaded here first.
+     */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        final String data = call.getString("data", null);
+        final String url = call.getString("url", null);
+        final String name = call.getString("name", "primegram").replaceAll("[^A-Za-z0-9._-]", "_");
+        final String mime = call.getString("mime", "image/png");
+        final String text = call.getString("text", "");
+        final String app = call.getString("app", "any");
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(ctx().getCacheDir(), "share");
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File f = new java.io.File(dir, name);
+                try (java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                    if (data != null) {
+                        out.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+                    } else if (url != null && url.startsWith("https://")) {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        c.setConnectTimeout(15000); c.setReadTimeout(60000);
+                        try (java.io.InputStream in = c.getInputStream()) {
+                            byte[] buf = new byte[65536]; int n; long total = 0;
+                            while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; if (total > 100L * 1024 * 1024) throw new java.io.IOException("too large"); }
+                        }
+                    } else throw new java.io.IOException("nothing to share");
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(ctx(), "com.primegram.app.fileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, text)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                boolean ok = false;
+                if ("whatsapp".equals(app)) {
+                    for (String pkg : new String[] { "com.whatsapp", "com.whatsapp.w4b" }) {
+                        try { ctx().startActivity(new Intent(send).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok = true; break; }
+                        catch (ActivityNotFoundException ignored) { }
+                    }
+                }
+                if (!ok) {
+                    Intent chooser = Intent.createChooser(send, "Share with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx().startActivity(chooser);
+                }
+                JSObject r = new JSObject(); r.put("ok", true); r.put("app", ok ? "whatsapp" : "chooser"); call.resolve(r);
+            } catch (Exception e) {
+                JSObject r = new JSObject(); r.put("ok", false); r.put("message", "Couldn't share that file."); call.resolve(r);
+            }
+        }).start();
+    }
 }

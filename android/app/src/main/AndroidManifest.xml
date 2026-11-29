@@ -127,6 +127,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="com.primegram.app.fileprovider"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
         <service android:name=".AuroraWakeService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".AuroraTileService" android:exported="true" android:label="Aurora" android:icon="@drawable/ic_aurora_tile"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

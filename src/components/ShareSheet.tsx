@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { shareToWhatsApp } from "@/features/shared/whatsappShare";
+import WaIcon from "@/features/shared/WaIcon";
 
 export interface ShareTarget {
   kind: "post" | "reel";
@@ -76,6 +78,14 @@ const ShareSheet = ({ target, open, onOpenChange }: { target: ShareTarget; open:
     try { await navigator.clipboard.writeText(target.link); toast.success("Link copied"); } catch { toast.error("Couldn't copy link"); }
   };
 
+  // The real photo/video goes to WhatsApp (ready for Status), with the sharer's invite link in the caption.
+  const toWhatsApp = async () => {
+    const kind = target.mediaType === "video" || target.kind === "reel" ? "video" : target.mediaUrl ? "image" : null;
+    if (!kind || !target.mediaUrl) { await shareToWhatsApp({ kind: "image", caption: target.caption, link: target.link, source: target.kind }); return; }
+    toast("Opening WhatsApp…");
+    await shareToWhatsApp({ kind, url: target.mediaUrl, caption: target.caption ?? (target.username ? `By @${target.username}` : null), link: target.link, source: target.kind });
+  };
+
   const nativeShare = async () => {
     try {
       if (navigator.share) await navigator.share({ title: "Primegram", text: target.caption || "Check this out on Primegram", url: target.link });
@@ -87,6 +97,9 @@ const ShareSheet = ({ target, open, onOpenChange }: { target: ShareTarget; open:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
         <DialogTitle>Share {target.kind}</DialogTitle>
+        <button onClick={() => void toWhatsApp()} className="depth-press flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-3 text-sm font-semibold text-white">
+          <WaIcon className="h-5 w-5" />Share to WhatsApp Status
+        </button>
         <div className="grid grid-cols-3 gap-2">
           <button disabled={busy} onClick={() => void addToStory()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Sparkles className="h-5 w-5 text-primary" />Your story</button>
           <button onClick={() => void copyLink()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Link2 className="h-5 w-5 text-primary" />Copy link</button>
