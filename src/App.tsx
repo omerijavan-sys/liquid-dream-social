@@ -13,6 +13,7 @@ import SpotifyCallback from "@/components/SpotifyCallback";
 import DownloadAppPrompt from "@/components/DownloadAppPrompt";
 import WebPushPrompt from "@/components/WebPushPrompt";
 import AuroraVoiceHost from "@/components/AuroraVoiceHost";
+import NowPlayingPublisher from "@/components/NowPlayingPublisher";
 import NativePush from "@/components/NativePush";
 import ReferralClaimer from "@/features/referrals/ReferralClaimer";
 import OnboardingGate from "@/features/onboarding/OnboardingGate";
@@ -130,6 +131,7 @@ const App = () => (
           <WebPushPrompt />
           <DownloadAppPrompt />
           <AuroraVoiceHost />
+          <NowPlayingPublisher />
           <Suspense fallback={<SplashLoader />}>
           <Routes>
             <Route path="/invite/:code" element={<InvitePage />} />

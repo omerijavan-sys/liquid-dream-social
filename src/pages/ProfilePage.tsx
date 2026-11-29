@@ -13,6 +13,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Settings, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import ListeningNow from "@/components/ListeningNow";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import GlassTabBar from "@/components/GlassTabBar";
@@ -233,6 +234,7 @@ const ProfilePage = () => {
         </div>
         <p className="text-sm font-bold text-white">{profile?.display_name || "User"}<VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} /><StreakBadge userId={user?.id} /></p>
         <p className="mt-1 text-xs text-white/60">{profile?.bio || "No bio yet"}</p>
+        {user && <ListeningNow userId={user.id} />}
         {user && <PublicVibe userId={user.id} />}
 
         <div className="mt-3 flex gap-2">

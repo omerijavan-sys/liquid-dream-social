@@ -8,6 +8,7 @@ import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { useNavigate, useParams } from "react-router-dom";
+import ListeningNow from "@/components/ListeningNow";
 import { motion } from "framer-motion";
 import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, X } from "lucide-react";
 import ProfileCover from "@/components/ProfileCover";
@@ -253,6 +254,7 @@ const PublicProfilePage = () => {
                   <StreakBadge userId={userId} />
                 </h2>
                 {profile.username && <p className="text-sm text-muted-foreground">@{profile.username}</p>}
+                {userId && <ListeningNow userId={userId} />}
                 {profile.bio && <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/80">{profile.bio}</p>}
                 {userId && <PublicVibe userId={userId} />}
               </div>
