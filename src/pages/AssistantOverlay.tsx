@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getMusicState } from "@/services/MusicEngine";
+import AuroraA11yConsent from "@/components/AuroraA11yConsent";
 
 const SiriAssistant = lazy(() => import("@/components/SiriAssistant"));
 
@@ -57,6 +58,7 @@ const AssistantOverlay = () => {
   return (
     <>
       <div className="fixed inset-0" onClick={close} aria-hidden />
+      <AuroraA11yConsent />
       <Suspense fallback={null}>
         <SiriAssistant key={session} open overlay onClose={close} externalNavigate={nav} onOpenTextChat={() => void open("/")} />
       </Suspense>

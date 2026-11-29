@@ -208,9 +208,10 @@ export function parseIntent(raw: string): Intent | null {
 
 const BLOCKED_TAP = /\b(pay|payment|buy|purchase|delete|uninstall|sign ?out|log ?out|transfer|send money|factory reset|erase|wipe)\b/i;
 type Dev = typeof import("@/services/AuroraDevice")["AuroraDevice"];
-async function needA11y(D: Dev): Promise<string> {
-  await D.openA11ySettings().catch(() => undefined);
-  return "I need one permission first. In Accessibility settings, find Aurora, switch it on, then ask me again.";
+async function needA11y(_D: Dev): Promise<string> {
+  // Play policy: explain and get an explicit "Allow" in the app before sending the user to Accessibility settings.
+  window.dispatchEvent(new Event("aurora:a11y-consent"));
+  return "I need one permission first. Read the note on screen and tap Allow, switch Aurora on, then ask me again.";
 }
 async function runScreen(D: Dev, a: Extract<AuroraAction, { type: "device"; cmd: "screen" }>): Promise<string | null> {
   const st = await D.a11yStatus();

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuroraWake from "./AuroraWake";
+import AuroraA11yConsent from "./AuroraA11yConsent";
 import { warmSpeech } from "@/lib/auroraSpeech";
 
 const loadSiri = () => import("./SiriAssistant");
@@ -35,6 +36,7 @@ const AuroraVoiceHost = () => {
   return (
     <>
       <AuroraWake />
+      <AuroraA11yConsent />
       {loaded && (
         <Suspense fallback={null}>
           <SiriAssistant open={open} onClose={() => setOpen(false)} onOpenTextChat={() => window.dispatchEvent(new Event("prime:openOrb"))} />

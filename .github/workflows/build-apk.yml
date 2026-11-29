@@ -98,6 +98,23 @@ jobs:
           }
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/primegram.apk
 
+      # Google Play needs an Android App Bundle (.aab), signed with a private upload key. It is only built when the
+      # signing secrets are set, never with the public key that used to live in this repo.
+      - name: Build Play Store bundle (AAB)
+        if: env.PRIMEGRAM_KEYSTORE_FILE != ''
+        run: |
+          cd android
+          ./gradlew bundleRelease -PappBuild=${{ github.run_number }} --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/primegram.aab
+
+      - name: Upload AAB artifact
+        if: env.PRIMEGRAM_KEYSTORE_FILE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: primegram-play-bundle
+          path: android/app/build/outputs/bundle/release/primegram.aab
+          retention-days: 30
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
