@@ -278,6 +278,23 @@ const CreatePostPage = () => {
   };
 
 
+  // Aurora paints a picture from a description (free AI Horde network), which then becomes the post's photo
+  const [aiPainting, setAiPainting] = useState<string | null>(null);
+  const makeAiImage = async () => {
+    const idea = window.prompt("Describe the image you want Aurora to create:");
+    if (!idea?.trim()) return;
+    setAiPainting("Starting…");
+    try {
+      const { paint } = await import("@/components/AuroraCreations");
+      const blob = await paint(idea.trim(), Math.floor(Math.random() * 1e6), (n) => setAiPainting(n), new AbortController().signal);
+      const f = new File([blob], `aurora-${Date.now()}.webp`, { type: blob.type || "image/webp" });
+      setTextOnly(false); setFile(f); setPreview(URL.createObjectURL(f)); setMediaType("image");
+      if (!caption.trim()) setCaption(`${idea.trim()} ✨ made with Aurora AI #AuroraArt`);
+      toast.success("Your image is ready");
+    } catch { toast.error("Aurora's painters are busy. Try again in a minute."); }
+    setAiPainting(null);
+  };
+
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -581,6 +598,13 @@ const CreatePostPage = () => {
               }`}
             >
               {textOnly ? "Text-only post selected" : "Create a text-only post"}
+            </button>
+            <button
+              onClick={() => void makeAiImage()}
+              disabled={aiPainting !== null}
+              className="depth-press mt-2 w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-sm font-semibold text-white disabled:opacity-70"
+            >
+              {aiPainting ?? "🎨 Create an image with Aurora"}
             </button>
           </div>
         )}

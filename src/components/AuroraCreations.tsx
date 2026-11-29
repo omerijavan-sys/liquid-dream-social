@@ -15,7 +15,7 @@ const HORDE = "https://aihorde.net/api/v2";
 const HH = { apikey: "0000000000", "Content-Type": "application/json", "Client-Agent": "primegram:1:support" };
 
 /** Paints an image with the free AI Horde community network (no key, no daily cap). Returns a webp blob. */
-async function paint(prompt: string, seed: number, onNote: (n: string) => void, signal: AbortSignal): Promise<Blob> {
+export async function paint(prompt: string, seed: number, onNote: (n: string) => void, signal: AbortSignal): Promise<Blob> {
   const post = await fetch(`${HORDE}/generate/async`, { method: "POST", signal, headers: HH, body: JSON.stringify({
     prompt: `${prompt.slice(0, 380)}, highly detailed, vibrant, professional`,
     params: { width: 512, height: 512, steps: 25, n: 1, sampler_name: "k_euler_a", cfg_scale: 7.5, seed: String(seed) },
