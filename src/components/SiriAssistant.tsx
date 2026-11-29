@@ -9,7 +9,7 @@ import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
-import { warmSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
+import { warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
@@ -154,6 +154,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       const gen = ++speakGenRef.current;
       const sayNow = (sentence: string) => {
         streamedAny = true;
+        prepareSpeech(sentence); // download her voice for this sentence while the previous one is playing
         chain = chain.then(() => (speakGenRef.current === gen ? speakAurora(sentence, () => setPhaseSafe("speaking")).catch(() => undefined) : undefined));
       };
       try {

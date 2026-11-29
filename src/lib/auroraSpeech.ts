@@ -48,6 +48,7 @@ const pickWebVoice = async () => {
 let stopFlag = 0;
 export const stopSpeaking = () => {
   stopFlag++;
+  try { current?.pause(); current = null; } catch { /* ignore */ }
   try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
   if (nativeTTS()) void import("@capacitor-community/text-to-speech").then((m) => m.TextToSpeech.stop()).catch(() => undefined);
 };
@@ -81,10 +82,74 @@ export const warmSpeech = () => {
   });
 };
 
+/* ---------------- natural voice: a real-sounding neural voice (Ava) from Primegram's server ---------------- */
+const TTS_URL = typeof location !== "undefined" && /(^|\.)primegramx\.co\.ke$/.test(location.hostname) ? "/api/tts" : "https://primegramx.co.ke/api/tts";
+let cloudOffUntil = 0;
+const voiceCache = new Map<string, Promise<string | null>>(); // sentence -> playable audio URL
+let current: HTMLAudioElement | null = null;
+/** The natural voice is on unless the user picked the phone's voice, or the server failed recently. */
+const cloudVoiceOn = () => {
+  if (Date.now() < cloudOffUntil || typeof Audio === "undefined") return false;
+  try { return localStorage.getItem("aurora_voice_style") !== "device"; } catch { return true; }
+};
+const offForAWhile = () => { cloudOffUntil = Date.now() + 3 * 60_000; };
+/** Short first part so she starts talking fast; later parts can be longer. */
+const cloudParts = (say: string) => {
+  const out: string[] = []; let cur = "";
+  for (const c of chunks(say)) {
+    const limit = out.length === 0 ? 120 : 320;
+    if (cur && (cur + " " + c).length > limit) { out.push(cur); cur = c; } else cur = cur ? `${cur} ${c}` : c;
+  }
+  if (cur) out.push(cur);
+  return out.flatMap((p) => p.length > 390 ? p.match(/.{1,380}(\s|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [p] : [p]);
+};
+async function fetchVoice(text: string): Promise<string | null> {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const tok = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!tok) return null;
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(TTS_URL, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: "ava" }), signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) { if (r.status !== 401) offForAWhile(); return null; }
+    const b = await r.blob();
+    return b.size > 500 ? URL.createObjectURL(b) : null;
+  } catch { offForAWhile(); return null; }
+}
+const want = (p: string) => { if (!voiceCache.has(p)) voiceCache.set(p, fetchVoice(p)); if (voiceCache.size > 30) voiceCache.delete(voiceCache.keys().next().value as string); };
+/** Start downloading the voice for `text` now (call as soon as a sentence is known, before it's spoken). */
+export const prepareSpeech = (text: string) => { const say = clean(text); if (say && cloudVoiceOn()) cloudParts(say).forEach(want); };
+
+/** Plays the natural voice. Returns how many parts were spoken; the caller finishes the rest with the phone's voice. */
+async function playNatural(parts: string[], mine: number, onStart?: () => void): Promise<number> {
+  parts.forEach(want);
+  let started = false;
+  for (let i = 0; i < parts.length; i++) {
+    const url = await voiceCache.get(parts[i]); voiceCache.delete(parts[i]);
+    if (mine !== stopFlag) { if (url) URL.revokeObjectURL(url); return parts.length; }
+    if (!url) return i;
+    const ok = await new Promise<boolean>((done) => {
+      const a = new Audio(url); current = a;
+      a.onplaying = () => { if (!started) { started = true; onStart?.(); } };
+      a.onended = () => done(true); a.onerror = () => done(false);
+      a.play().catch(() => done(false));
+    });
+    URL.revokeObjectURL(url); current = null;
+    if (!ok) { if (!started) offForAWhile(); return i; }
+  }
+  return parts.length;
+}
+
 /** Speaks `text` in a woman's voice. Resolves when finished (or immediately if no voice is available). */
 export async function speakAurora(text: string, onStart?: () => void): Promise<void> {
-  const say = clean(text); if (!say) return;
+  let say = clean(text); if (!say) return;
   const mine = ++stopFlag;
+  if (cloudVoiceOn()) {
+    const parts = cloudParts(say);
+    const done = await playNatural(parts, mine, onStart);
+    if (done >= parts.length || mine !== stopFlag) return;
+    say = parts.slice(done).join(" "); // finish with the phone's own voice
+  }
   if (nativeTTS()) {
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
