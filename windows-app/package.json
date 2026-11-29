@@ -56,7 +56,7 @@
       "identity": null,
       "hardenedRuntime": false
     },
-    "afterPack": "adhoc-sign.cjs",
+    "afterPack": "windows-app/adhoc-sign.cjs",
     "dmg": {
       "title": "Primegram"
     }
