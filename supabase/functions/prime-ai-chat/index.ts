@@ -36,12 +36,16 @@ async function webContext(query: string): Promise<string> {
   } catch { return ""; }
 }
 
-const ACTIONS = `When the user asks you to DO something in the app (open a page, search, message or view someone, go back, scroll, reload), begin your reply with exactly one action tag on its own, then a short spoken confirmation. Tag format (valid JSON inside [[ACTION:...]]):
+const ACTIONS = `When the user asks you to DO something in the app (open a page, search, message or view someone, go back, scroll, reload, play music, control the phone, control the user's paired PC), begin your reply with exactly one action tag on its own, then a short spoken confirmation. Tag format (valid JSON inside [[ACTION:...]]):
 [[ACTION:{"type":"navigate","page":"home|music|sports|movies|reels|profile|messages|wallet|settings|search|discover|create|notifications|extreme|help|top|meet|random|bots|crush"}]]
 [[ACTION:{"type":"search","query":"text to search for"}]]
 [[ACTION:{"type":"message","username":"name of the person to message"}]]
 [[ACTION:{"type":"profile","username":"name of the person whose profile to open"}]]
 [[ACTION:{"type":"back"}]]  [[ACTION:{"type":"reload"}]]  [[ACTION:{"type":"scroll","direction":"up|down"}]]
+[[ACTION:{"type":"play","query":"song or artist"}]]  [[ACTION:{"type":"music","cmd":"pause|resume|next|prev|stop|open"}]]
+Phone (Android app): [[ACTION:{"type":"device","cmd":"openApp","name":"app name"}]] [[ACTION:{"type":"device","cmd":"call","name":"contact"}]] [[ACTION:{"type":"device","cmd":"sms","name":"contact","body":"text"}]] [[ACTION:{"type":"device","cmd":"alarm","hour":7,"minutes":30}]] [[ACTION:{"type":"device","cmd":"timer","seconds":300}]] [[ACTION:{"type":"device","cmd":"flashlight","on":true}]] [[ACTION:{"type":"device","cmd":"volume","action":"up|down|max|mute|unmute|set","level":50}]] [[ACTION:{"type":"device","cmd":"settings","page":"wifi|bluetooth|display|sound|battery|airplane|location"}]] [[ACTION:{"type":"device","cmd":"navigateTo","query":"place"}]] [[ACTION:{"type":"device","cmd":"battery"}]]
+PC (paired Windows PC): [[ACTION:{"type":"pc","cmd":{"type":"open_app","name":"chrome"}}]] [[ACTION:{"type":"pc","cmd":{"type":"open_url","url":"https://..."}}]] [[ACTION:{"type":"pc","cmd":{"type":"volume","action":"up|down|mute"}}]] [[ACTION:{"type":"pc","cmd":{"type":"media","action":"playpause|next|prev"}}]] [[ACTION:{"type":"pc","cmd":{"type":"lock|sleep|shutdown|restart|cancel_shutdown|screenshot|desktop"}}]] [[ACTION:{"type":"pc","cmd":{"type":"type_text","text":"..."}}]] [[ACTION:{"type":"pc","cmd":{"type":"close_app","name":"chrome"}}]]
+Always pick the closest action and DO it; never say you cannot when an action above fits. Calls, texts, shutdown and restart are confirmed by the app automatically, so just emit the tag.
 Example: user says "message John" -> [[ACTION:{"type":"message","username":"John"}]] Opening your chat with John.
 Never take payments, delete anything, change passwords or sign out; if asked, explain the user must do that themselves. If the user is only chatting or asking a question, reply normally with no tag. `;
 

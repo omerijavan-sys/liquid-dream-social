@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Mic, MicOff, Keyboard, Square } from "lucide-react";
+import { X, Mic, MicOff, Keyboard, Square, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { useNavigate } from "react-router-dom";
 import SiriOrb from "./SiriOrb";
 import AuroraAura from "./AuroraAura";
+import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
@@ -33,6 +34,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   const [transcript, setTranscript] = useState("");
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
+  const [minimized, setMinimized] = useState(false);
+  useEffect(() => { if (!open) setMinimized(false); }, [open]);
   const [history, setHistory] = useState<Msg[]>([]);
   const navigate = useNavigate();
 
@@ -181,6 +184,15 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
 
       const parsed = splitAction(full);
       let spoken = parsed.text.trim();
+      const a = parsed.action as { type?: string; cmd?: unknown } | null;
+      const risky = !!a && ((a.type === "device" && (a.cmd === "call" || a.cmd === "sms")) || (a.type === "pc" && ["shutdown", "restart", "sleep"].includes(String((a.cmd as { type?: string })?.type))));
+      if (parsed.action && risky) {
+        pendingRef.current = { action: parsed.action, say: spoken || "Done." };
+        const ask = `${(spoken || "Okay").replace(/[.!]$/, "")}. Say yes to confirm.`;
+        setReply(ask); setHistory([...convo, { role: "assistant" as const, content: ask }].slice(-16));
+        speak(ask, () => { busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); });
+        return;
+      }
       if (parsed.action) {
         const problem = await runAction(parsed.action, navigate as never).catch(() => "Sorry, I couldn't do that.");
         if (problem) spoken = problem;
@@ -287,6 +299,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
 
   const aState = phase === "listening" ? "listening" : phase === "speaking" ? "speaking" : phase === "thinking" ? "thinking" : "idle";
   const toggleMic = () => (wantListeningRef.current ? endSession() : beginSession());
+  if (open && minimized) return <AuroraDock onRestore={() => setMinimized(false)} state={aState} level={intensity} />;
   return (
     <AnimatePresence>
       {open && (
@@ -324,6 +337,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">
                 <button onClick={() => { stopSpeaking(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
+                <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>
                 <button onClick={() => { endSession(); onClose(); }} aria-label="Close assistant" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
               </div>
             </motion.div>

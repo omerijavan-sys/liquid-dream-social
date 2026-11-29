@@ -2,8 +2,9 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { authHeader } from "@/utils/authFetch";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Send, Sparkles, Mic, Paperclip, Share2, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2 } from "lucide-react";
+import { X, Send, Sparkles, Mic, Paperclip, Share2, Minus, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2 } from "lucide-react";
 import AuroraAura from "./AuroraAura";
+import AuroraDock from "./AuroraDock";
 import { setWakeEnabled, wakeEnabled } from "./AuroraWake";
 import { Capacitor } from "@capacitor/core";
 import { listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
@@ -73,6 +74,8 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
   const fileRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<Mode>("chat");
+  const [minimized, setMinimized] = useState(false);
+  useEffect(() => { if (!open) setMinimized(false); }, [open]);
   const [wake, setWake] = useState(wakeEnabled);
   const openVoiceMode = () => { stopSpeaking(); onClose(); setTimeout(() => window.dispatchEvent(new Event("aurora:voice")), 150); };
   const flipWake = async () => {
@@ -324,6 +327,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
   sendRef.current = (t) => { void send(t); };
   const aState = listening ? "listening" : speaking ? "speaking" : loading ? "thinking" : "idle";
   const chips: { m: Mode; label: string; icon: typeof ImageIcon }[] = [{ m: "chat", label: "Chat", icon: Sparkles }, { m: "image", label: "Create image", icon: ImageIcon }, { m: "song", label: "Create song", icon: Music2 }];
+  if (open && minimized) return <AuroraDock onRestore={() => setMinimized(false)} state={aState} level={voiceIntensity} />;
   return (
     <AnimatePresence>
       {open && (
@@ -336,7 +340,8 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
           <div className="safe-area-top relative z-10 flex items-center justify-between px-4 pt-3">
             <button onClick={toggleVoiceOut} aria-label={voiceOn ? "Mute Aurora's voice" : "Unmute Aurora's voice"} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-white/50" />}</button>
             <h2 className="bg-gradient-to-r from-cyan-300 via-violet-300 to-fuchsia-300 bg-clip-text text-lg font-black tracking-[0.35em] text-transparent">AURORA</h2>
-            <button onClick={() => { stopSpeaking(); onClose(); }} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><X className="h-4 w-4" /></button>
+            <div className="flex gap-2"><button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><Minus className="h-4 w-4" /></button>
+            <button onClick={() => { stopSpeaking(); onClose(); }} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><X className="h-4 w-4" /></button></div>
           </div>
 
           <div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 pb-2">
