@@ -36,6 +36,17 @@ public class AuroraWakeService extends Service {
     static final String KEY = "always_listen";
     static volatile String pendingWake = null;
     static volatile boolean running = false;
+    static volatile AuroraWakeService instance;
+
+    /** Aurora's window or the app is about to use the microphone: let go of it now, not on the next 2-second check. */
+    static void pauseNow() {
+        final AuroraWakeService s = instance;
+        if (s != null) s.h.post(s::release);
+    }
+    private void release() {
+        if (sr != null) { try { sr.cancel(); sr.destroy(); } catch (RuntimeException ignored) { } sr = null; }
+        listening = false;
+    }
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private SpeechRecognizer sr;
@@ -54,6 +65,7 @@ public class AuroraWakeService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Hey Aurora", NotificationManager.IMPORTANCE_MIN);
@@ -91,7 +103,7 @@ public class AuroraWakeService extends Service {
         if (!running) return;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         boolean free = pm.isInteractive() && !AssistantActivity.visible && !MainActivity.isForeground();
-        if (!free) { stopRec(); h.postDelayed(this::loop, 2000); return; }
+        if (!free) { if (sr != null) release(); h.postDelayed(this::loop, 2000); return; }
         if (!listening) startRec();
         h.postDelayed(this::loop, 2000);
     }
@@ -161,7 +173,7 @@ public class AuroraWakeService extends Service {
     }
 
     private void wake(String rest) {
-        stopRec();
+        release();
         pendingWake = rest;
         // Preferred: ask Android to show our assistant session (allowed because Aurora is the chosen assistant).
         if (AuroraVoiceInteractionService.instance != null) {
@@ -173,6 +185,7 @@ public class AuroraWakeService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (instance == this) instance = null;
         running = false;
         h.removeCallbacksAndMessages(null);
         if (sr != null) { try { sr.destroy(); } catch (RuntimeException ignored) { } sr = null; }

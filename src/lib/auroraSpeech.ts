@@ -156,9 +156,21 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "stopped") void finish(); });
     let started = false;
     await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "started") started = true; });
-    try { await SpeechRecognition.start({ language: "en-US", maxResults: 1, partialResults: true, popup: false }); }
-    catch (e) { o.onError?.(`start-failed: ${(e as Error)?.message ?? e}`); void finish(); }
-    setTimeout(() => { if (!started && !ended) o.onError?.("no-start"); }, 4000);
+    const opts = { language: "en-US", maxResults: 1, partialResults: true, popup: false };
+    // the mic can still be held for a moment by "Hey Aurora" or the last turn: retry quietly before giving up
+    const tryStart = async (n: number): Promise<void> => {
+      try { await SpeechRecognition.start(opts); }
+      catch (e) {
+        if (n < 2 && !ended) { await new Promise((r) => setTimeout(r, 600)); await SpeechRecognition.stop().catch(() => undefined); return tryStart(n + 1); }
+        o.onError?.(`start-failed: ${(e as Error)?.message ?? e}`); void finish();
+      }
+    };
+    void tryStart(0);
+    setTimeout(() => {
+      if (started || ended) return;
+      void SpeechRecognition.stop().catch(() => undefined).then(() => { if (!started && !ended) void tryStart(1); });
+      setTimeout(() => { if (!started && !ended) o.onError?.("no-start"); }, 3500);
+    }, 2200);
     return { stop: () => { void SpeechRecognition.stop().catch(() => undefined); void finish(); } };
   }
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;

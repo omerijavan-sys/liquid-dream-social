@@ -48,15 +48,25 @@ public class AssistantActivity extends BridgeActivity {
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(NotifyConfigPlugin.class);
         registerPlugin(AuroraDevicePlugin.class);
+        AuroraWakeService.pauseNow();
         super.onCreate(savedInstanceState);
         current = this;
+        // "Hey Aurora" stops if Android killed it (or after an update); restarting is only allowed while we're on screen
+        try { if (AuroraWakeService.enabled(this) && !AuroraWakeService.running) AuroraWakeService.setEnabled(this, true); } catch (RuntimeException ignored) { }
         // Like Siri, Aurora can be asked from the lock screen. Anything that opens an app asks you to unlock first.
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView w = getBridge().getWebView();
             w.setBackgroundColor(Color.TRANSPARENT);
+            // nothing between the page and your home screen may paint a background
+            for (android.view.ViewParent v = w.getParent(); v instanceof View; v = v.getParent()) ((View) v).setBackgroundColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) w.getSettings().setForceDark(android.webkit.WebSettings.FORCE_DARK_OFF);
             w.loadUrl(URL);
         }
         showPlaceholder();
@@ -140,7 +150,7 @@ public class AssistantActivity extends BridgeActivity {
         }).start();
     }
 
-    @Override public void onResume() { super.onResume(); visible = true; }
+    @Override public void onResume() { visible = true; AuroraWakeService.pauseNow(); super.onResume(); }
     @Override public void onPause() { visible = false; super.onPause(); }
     @Override public void onDestroy() { ui.removeCallbacksAndMessages(null); if (current == this) current = null; super.onDestroy(); }
 

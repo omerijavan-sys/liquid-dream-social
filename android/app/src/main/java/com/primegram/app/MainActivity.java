@@ -31,7 +31,7 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) { super.onNewIntent(intent); handleAssist(intent); }
 
     @Override
-    public void onStart() { super.onStart(); startedActivities++; }
+    public void onStart() { super.onStart(); startedActivities++; AuroraWakeService.pauseNow(); }
 
     @Override
     public void onStop() { super.onStop(); startedActivities = Math.max(0, startedActivities - 1); }

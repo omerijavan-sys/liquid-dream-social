@@ -10,6 +10,12 @@ public class AuroraVoiceInteractionSession extends VoiceInteractionSession {
     public AuroraVoiceInteractionSession(Context context) { super(context); }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        setUiEnabled(false); // the session's own full-screen window would cover the home screen in grey
+    }
+
+    @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
         Intent i = new Intent(getContext(), AssistantActivity.class);
