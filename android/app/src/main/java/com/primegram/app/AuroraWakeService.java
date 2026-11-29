@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -38,12 +39,43 @@ public class AuroraWakeService extends Service {
     static volatile boolean running = false;
     static volatile AuroraWakeService instance;
 
+    /* The speech service beeps every time the listener opens or closes the mic (every few seconds while idle).
+       Those beeps play on the notification / system / music streams, so we mute them for a split second around
+       each open and close, never while music is playing, and only streams we muted ourselves are restored. */
+    private final Set<Integer> mutedByUs = new HashSet<>();
+    private final Runnable unmuteTask = this::unmuteBeeps;
+    private void muteBeeps() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            int[] streams = { AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_MUSIC };
+            for (int st : streams) {
+                if (mutedByUs.contains(st)) continue;
+                if (st == AudioManager.STREAM_MUSIC && am.isMusicActive()) continue; // never silence the user's music
+                try { if (!am.isStreamMute(st)) { am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0); mutedByUs.add(st); } }
+                catch (RuntimeException ignored) { } // e.g. Do Not Disturb forbids it
+            }
+            h.removeCallbacks(unmuteTask);
+            h.postDelayed(unmuteTask, 1100);
+        } catch (RuntimeException ignored) { }
+    }
+    private void unmuteBeeps() {
+        h.removeCallbacks(unmuteTask);
+        if (mutedByUs.isEmpty()) return;
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) for (int st : mutedByUs) { try { am.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException ignored) { } }
+        } catch (RuntimeException ignored) { }
+        mutedByUs.clear();
+    }
+
     /** Aurora's window or the app is about to use the microphone: let go of it now, not on the next 2-second check. */
     static void pauseNow() {
         final AuroraWakeService s = instance;
         if (s != null) s.h.post(s::release);
     }
     private void release() {
+        muteBeeps();
         if (sr != null) { try { sr.cancel(); sr.destroy(); } catch (RuntimeException ignored) { } sr = null; }
         listening = false;
     }
@@ -93,6 +125,7 @@ public class AuroraWakeService extends Service {
             else startForeground(ID, n);
         } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; } // Android refused (e.g. started from the background)
         running = true;
+        unmuteBeeps(); // never leave a stream muted if the service restarts mid-beep
         h.removeCallbacksAndMessages(null);
         h.post(this::loop);
         return START_STICKY;
@@ -117,11 +150,12 @@ public class AuroraWakeService extends Service {
                 @Override public void onBeginningOfSpeech() { }
                 @Override public void onRmsChanged(float v) { }
                 @Override public void onBufferReceived(byte[] b) { }
-                @Override public void onEndOfSpeech() { }
+                @Override public void onEndOfSpeech() { muteBeeps(); }
                 @Override public void onEvent(int t, Bundle p) { }
                 @Override public void onPartialResults(Bundle r) { check(r); }
-                @Override public void onResults(Bundle r) { listening = false; if (!check(r)) restart(150); }
+                @Override public void onResults(Bundle r) { muteBeeps(); listening = false; if (!check(r)) restart(150); }
                 @Override public void onError(int e) {
+                    muteBeeps();
                     listening = false;
                     boolean quiet = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
                     if (!quiet) errors++;
@@ -134,6 +168,7 @@ public class AuroraWakeService extends Service {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US");
+        muteBeeps();
         try { sr.startListening(i); listening = true; } catch (RuntimeException e) { listening = false; }
     }
 
@@ -186,6 +221,7 @@ public class AuroraWakeService extends Service {
     }
 
     @Override public void onDestroy() {
+        unmuteBeeps();
         if (instance == this) instance = null;
         running = false;
         h.removeCallbacksAndMessages(null);
