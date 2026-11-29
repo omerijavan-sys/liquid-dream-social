@@ -21,6 +21,7 @@ import { themeById } from "@/utils/chatThemes";
 import { Users } from "lucide-react";
 import { X, Globe } from "lucide-react";
 import GroupChats from "@/components/GroupChats";
+import AuroraChatTools from "@/components/AuroraChatTools";
 import VideoThumb from "@/components/VideoThumb";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { getBlockedIds } from "@/utils/blocks";
@@ -692,6 +693,11 @@ const MessagesPage = () => {
                   <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); if (editing) setMsg(""); }}><X className="h-4 w-4" /></button>
                 </div>
               )}
+              <AuroraChatTools
+                otherName={activeChat.display_name || activeChat.username || "Them"}
+                lines={messages.filter((m) => !m.deleted_at && m.content && !m.media_type).map((m) => ({ mine: m.sender_id === user?.id, text: m.content as string }))}
+                onPick={(t) => setMsg(t)}
+              />
               <div className="flex gap-2 rounded-2xl border border-amber-200/20 bg-black/55 p-1.5 shadow-[0_0_22px_rgba(212,175,55,.1)] backdrop-blur-xl">
                 <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onPickFile} />
                 <button onClick={() => fileRef.current?.click()} disabled={uploading || recording} aria-label="Attach photo or video" className="depth-press flex h-10 w-10 items-center justify-center rounded-xl text-amber-200 hover:bg-amber-300/10 disabled:opacity-40">
