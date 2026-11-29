@@ -34,8 +34,6 @@ import { toast } from "sonner";
 import { CAMERA_CONSTRAINTS, VIDEO_BITRATE, pickVideoMime, videoExt, UPLOAD_CACHE, validateVideoFile, checkUploadable } from "@/utils/media";
 import MediaEditor from "@/components/MediaEditor";
 import FilterStrip from "@/components/FilterStrip";
-import { creatorShare, kes as fmtKes, priceError, uploadLocked } from "@/features/ppv/ppv";
-import { rpc as ppvRpc } from "@/features/shared/ui";
 import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import MusicClipPicker from "@/components/MusicClipPicker";
@@ -102,8 +100,6 @@ const CreatePostPage = () => {
   const [beauty, setBeauty] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [countdown, setCountdown] = useState(0);
-  const [ppvOn, setPpvOn] = useState(false);
-  const [ppvPrice, setPpvPrice] = useState("");
   const isAdult = false; // Primempire removed
 
   useEffect(() => {
@@ -473,9 +469,7 @@ const CreatePostPage = () => {
       return;
     }
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const lockIt = isAdult && ppvOn && !!file;
-    if (lockIt) { const pe = priceError(ppvPrice); if (pe) { toast.error(pe); return; } }
-    const snap = { file, caption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss, ppvPrice: lockIt ? Number(ppvPrice) : 0 };
+    const snap = { file, caption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -490,14 +484,6 @@ const CreatePostPage = () => {
         if (snap.mediaType === "video") {
           progress("Optimizing video…");
           finalFile = await compressVideo(finalFile, (p) => progress(`Optimizing video… ${p}%`));
-        }
-        if (snap.ppvPrice) { // pay-to-view: private upload, 15% platform fee is taken when someone unlocks it
-          progress("Locking your content…");
-          const lockedPath = await uploadLocked(snap.uid, finalFile, finalFile.name);
-          const { error: ppvErr } = await ppvRpc("ppv_create_post", { _caption: snap.caption || null, _price: snap.ppvPrice, _path: lockedPath, _type: snap.mediaType, _teaser: snap.caption ? snap.caption.slice(0, 60) : null });
-          if (ppvErr) throw new Error(ppvErr.message);
-          window.dispatchEvent(new Event("prime:posted"));
-          return;
         }
         const ext = finalFile.name.split(".").pop();
         const path = `${snap.uid}/${Date.now()}.${ext}`;
