@@ -1,0 +1,55 @@
+name: Build macOS app
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install installer toolchain
+        run: npm install --no-save --no-package-lock electron-builder@25.1.8 electron@33.2.1
+
+      - name: Stamp version
+        run: node -e "const f='windows-app/package.json',p=require('./'+f);p.version='1.0.${{ github.run_number }}';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+
+      - name: Build macOS disk image (Primegram-mac.dmg)
+        run: npx electron-builder --projectDir windows-app --mac dmg --universal --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: primegram-mac
+          path: electron-release/Primegram-mac.dmg
+          retention-days: 30
+
+      # One fixed release that always holds the newest Mac app, so the download link never changes.
+      - name: Publish disk image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: electron-release/Primegram-mac.dmg
+          tag_name: mac-latest
+          name: Primegram for Mac
+          body: Newest Primegram app for macOS. Download Primegram-mac.dmg.
+          draft: false
+          prerelease: false
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

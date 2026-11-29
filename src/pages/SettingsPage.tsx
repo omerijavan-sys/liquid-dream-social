@@ -17,7 +17,7 @@ import DataSaverToggle from "@/components/DataSaverToggle";
 import AiBioHelper from "@/components/AiBioHelper";
 import AssistantSetupCard from "@/components/AssistantSetupCard";
 import AuroraVoicePicker from "@/components/AuroraVoicePicker";
-import WindowsDownloadCard from "@/components/WindowsDownloadCard";
+import DownloadAppsCard from "@/components/DownloadAppsCard";
 import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
 import AppIconPicker from "@/components/AppIconPicker";
@@ -656,8 +656,7 @@ const SettingsPage = () => {
               </div>
             </section>
 
-            <AndroidDownloadCard />
-            <WindowsDownloadCard />
+            {Capacitor.isNativePlatform() ? <AndroidDownloadCard /> : <DownloadAppsCard />}
             <PcConnectCard />
             <ShareListeningToggle />
             <DataSaverToggle />

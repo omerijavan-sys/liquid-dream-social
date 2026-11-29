@@ -13,6 +13,10 @@
       "destination": "/api/download-windows"
     },
     {
+      "source": "/Primegram-mac.dmg",
+      "destination": "/api/download-mac"
+    },
+    {
       "source": "/invite/:code",
       "destination": "/api/invite?code=:code"
     },

@@ -10,10 +10,55 @@
     "productName": "Primegram",
     "electronVersion": "33.2.1",
     "copyright": "Primegram",
-    "directories": { "output": "../electron-release", "buildResources": "build" },
-    "files": ["main.cjs", "offline.html", "package.json"],
+    "directories": {
+      "output": "../electron-release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "offline.html",
+      "package.json",
+      "adhoc-sign.cjs"
+    ],
     "npmRebuild": false,
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "artifactName": "Primegram-Setup.exe" },
-    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Primegram", "runAfterFinish": true }
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Primegram-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Primegram",
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.social-networking",
+      "artifactName": "Primegram-mac.dmg",
+      "identity": null,
+      "hardenedRuntime": false
+    },
+    "afterPack": "adhoc-sign.cjs",
+    "dmg": {
+      "title": "Primegram"
+    }
   }
 }
