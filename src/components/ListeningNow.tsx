@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Music2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { looseDb } from "@/lib/nowPlayingDb";
 
 type NP = { title: string; artist: string | null; artwork: string | null; updated_at: string };
 
@@ -10,7 +11,7 @@ const ListeningNow = ({ userId }: { userId: string }) => {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const { data } = await supabase.from("now_playing").select("title, artist, artwork, updated_at").eq("user_id", userId).maybeSingle();
+      const { data } = await looseDb.from("now_playing").select("title, artist, artwork, updated_at").eq("user_id", userId).maybeSingle();
       if (alive) setNp(data && Date.now() - new Date(data.updated_at).getTime() < 15 * 60000 ? (data as NP) : null);
     };
     void load();
