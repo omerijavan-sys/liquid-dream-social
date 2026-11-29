@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { useDataSaver } from "@/lib/dataSaver";
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import AiCover, { isBrokenMedia } from "@/components/AiCover";
 import PostCarousel, { type CarouselItem } from "@/components/PostCarousel";
@@ -206,8 +207,9 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
     obs.observe(wrapRef.current);
     return () => obs.disconnect();
   }, [isVideo]);
+  const saver = useDataSaver();
   useEffect(() => {
-    if (!isVideo || !autoPlay || !wrapRef.current) return;
+    if (!isVideo || !autoPlay || saver || !wrapRef.current) return;
     const obs = new IntersectionObserver(([entry]) => {
       const el = videoRef.current;
       const active = entry.isIntersecting && entry.intersectionRatio >= 0.65;
@@ -217,7 +219,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
     }, { threshold: [0, 0.65, 1] });
     obs.observe(wrapRef.current);
     return () => obs.disconnect();
-  }, [isVideo, autoPlay, near]);
+  }, [isVideo, autoPlay, near, saver]);
 
   const togglePlayPause = () => {
     const v = videoRef.current; if (!v) return;
@@ -315,7 +317,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 {...INLINE_VIDEO_ATTRS}
                 muted={muted}
                 loop
-                preload={isVisible ? "auto" : "metadata"}
+                preload={saver ? "none" : isVisible ? "auto" : "metadata"}
                 style={{ willChange: "transform", transform: "translateZ(0)" }}
                 onStalled={() => { if (isVisible) { setVideoLoading(true); recoverRef.current = true; } }}
                 onCanPlay={e => { setVideoLoading(false); setVideoError(false); if (recoverRef.current) { recoverRef.current = false; void e.currentTarget.play().catch(() => {}); } }}

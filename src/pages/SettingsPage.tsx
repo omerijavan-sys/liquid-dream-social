@@ -13,6 +13,7 @@ import AdvancedDeveloperHub from "@/components/AdvancedDeveloperHub";
 import AndroidDownloadCard from "@/components/AndroidDownloadCard";
 import PcConnectCard from "@/components/PcConnectCard";
 import ShareListeningToggle from "@/components/ShareListeningToggle";
+import DataSaverToggle from "@/components/DataSaverToggle";
 import AssistantSetupCard from "@/components/AssistantSetupCard";
 import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
@@ -654,6 +655,7 @@ const SettingsPage = () => {
             <AndroidDownloadCard />
             <PcConnectCard />
             <ShareListeningToggle />
+            <DataSaverToggle />
             <AssistantSetupCard />
 
             <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">

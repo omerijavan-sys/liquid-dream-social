@@ -1,4 +1,5 @@
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
+import { useDataSaver } from "@/lib/dataSaver";
 import { useEffect, useRef, useState } from "react";
 import { Heart, MessageCircle, Share2, Volume2, VolumeX, Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -24,6 +25,8 @@ const HomeReelCard = ({ reel, timeAgo }: { reel: any; timeAgo: string }) => {
   const [liked, setLiked] = useState(false);
   const [likes, setLikes] = useState<number>(reel.likes_count ?? 0);
   const [shareOpen, setShareOpen] = useState(false);
+  const saver = useDataSaver();
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -49,9 +52,9 @@ const HomeReelCard = ({ reel, timeAgo }: { reel: any; timeAgo: string }) => {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (near && visible) void video.play().catch(() => {});
+    if (near && visible && (!saver || started)) void video.play().catch(() => {});
     else video.pause();
-  }, [near, visible]);
+  }, [near, visible, saver, started]);
 
   useEffect(() => {
     if (!user) return;
@@ -83,7 +86,12 @@ const HomeReelCard = ({ reel, timeAgo }: { reel: any; timeAgo: string }) => {
         {!near && reel.thumbnail_url && <img src={reel.thumbnail_url} alt="" loading="lazy" decoding="async" className="h-auto max-h-[75vh] min-h-[30vh] w-full object-contain bg-background" />}
         {!near && !reel.thumbnail_url && <div aria-hidden="true" className="flex min-h-[30vh] w-full items-center justify-center bg-gradient-to-br from-muted via-background to-muted"><Play className="size-10 fill-current text-muted-foreground" /></div>}
         {near && (
-          <video ref={videoRef} src={reel.video_url} poster={reel.thumbnail_url || BLANK_POSTER} className="h-auto max-h-[75vh] w-full bg-background object-contain" muted={muted} loop {...INLINE_VIDEO_ATTRS} preload={visible ? "auto" : "metadata"} style={{ willChange: "transform", transform: "translateZ(0)" }} onWaiting={() => { recover.current = true; setBuffering(true); }} onStalled={() => { recover.current = true; setBuffering(true); }} onPlaying={() => setBuffering(false)} onCanPlay={e => { setBuffering(false); if (recover.current) { recover.current = false; void e.currentTarget.play().catch(() => {}); } }} />
+          <video ref={videoRef} src={reel.video_url} poster={reel.thumbnail_url || BLANK_POSTER} className="h-auto max-h-[75vh] w-full bg-background object-contain" muted={muted} loop {...INLINE_VIDEO_ATTRS} preload={saver && !started ? "none" : visible ? "auto" : "metadata"} style={{ willChange: "transform", transform: "translateZ(0)" }} onWaiting={() => { recover.current = true; setBuffering(true); }} onStalled={() => { recover.current = true; setBuffering(true); }} onPlaying={() => setBuffering(false)} onCanPlay={e => { setBuffering(false); if (recover.current) { recover.current = false; void e.currentTarget.play().catch(() => {}); } }} />
+        )}
+        {saver && !started && (
+          <button aria-label="Play video" onClick={(e) => { e.stopPropagation(); setStarted(true); }} className="absolute inset-0 z-[2] flex items-center justify-center bg-black/20">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-2xl text-white backdrop-blur">▶</span>
+          </button>
         )}
         {buffering && visible && <div role="status" aria-label="Buffering video" className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden"><div className="h-full w-1/3 animate-[loadbar_1s_ease-in-out_infinite] bg-primary" /></div>}
         <button aria-label={muted ? "Unmute" : "Mute"} onClick={event => { event.stopPropagation(); toggleMuted(); }} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 ">{muted ? <VolumeX className="h-4 w-4 text-white" /> : <Volume2 className="h-4 w-4 text-white" />}</button>
