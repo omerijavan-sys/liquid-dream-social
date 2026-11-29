@@ -98,8 +98,19 @@ export interface StkResult {
   CustomerMessage?: string
 }
 
+/**
+ * Secret token added to the callback URL so only Safaricom (which received the URL from us) can report a payment.
+ * Derived from the service-role key, so there's no extra secret to manage and it never leaves the server.
+ */
+export async function callbackToken(): Promise<string> {
+  const data = new TextEncoder().encode(`mpesa-callback:${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}`)
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+  return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export async function initiateStkPush(phone: string, amount: number): Promise<StkResult> {
   let token = await getAccessToken()
+  const cbToken = await callbackToken()
   const ts = mpesaTimestamp()
   const send = async (bearer: string) =>
     fetch(`${mpesaBaseUrl()}/mpesa/stkpush/v1/processrequest`, {
@@ -114,7 +125,7 @@ export async function initiateStkPush(phone: string, amount: number): Promise<St
         PartyA: phone,
         PartyB: SHORTCODE,
         PhoneNumber: phone,
-        CallBackURL: `${Deno.env.get('SUPABASE_URL')}/functions/v1/mpesa-callback`,
+        CallBackURL: `${Deno.env.get('SUPABASE_URL')}/functions/v1/mpesa-callback?k=${cbToken}`,
         AccountReference: 'Primegram',
         TransactionDesc: 'Wallet topup',
       }),

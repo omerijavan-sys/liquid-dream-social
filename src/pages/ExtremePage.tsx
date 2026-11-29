@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import { requestPin } from "@/components/WalletPin";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Shuffle, BadgeCheck, Coins, Heart, Store, Target, Music2, Lock, Bot, Globe, Loader2, Search, X, Play, Pause, Upload, Trash2 } from "lucide-react";
@@ -65,6 +66,7 @@ const VerifiedTab = ({ balance, refresh }: { balance: number | null; refresh: ()
     }
     setSubscribing(tierId);
     try {
+      if (!(await requestPin())) return;
       const { error } = await supabase.rpc("prime_subscribe", { _tier: tierId });
       if (error) throw error;
       toast.success("Subscription paid from your wallet and active for 30 days");

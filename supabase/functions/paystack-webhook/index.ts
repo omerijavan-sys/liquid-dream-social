@@ -56,9 +56,11 @@ async function processCharge(admin: any, data: any): Promise<{ ok: boolean; dupl
     const gid = String(meta.group_id ?? "");
     if (/^[0-9a-f-]{36}$/i.test(gid)) await admin.from("chat_groups").update({ is_verified: true, verified_at: new Date().toISOString() }).eq("id", gid);
   } else if (type === "topup") {
+    // Credit exactly once per reference: a unique index on the note rejects any second insert, even when the
+    // webhook and the app's return page confirm the same payment at the same moment.
     const note = `Paystack top-up ${reference}`;
-    const { data: have } = await admin.from("wallet_transactions").select("id").eq("user_id", buyerId).eq("note", note).maybeSingle();
-    if (!have) await admin.from("wallet_transactions").insert({ user_id: buyerId, type: "topup", amount: gross, counterparty: "Paystack", note });
+    const { error: crErr } = await admin.from("wallet_transactions").insert({ user_id: buyerId, type: "topup", amount: gross, counterparty: "Paystack", note });
+    if (crErr && crErr.code !== "23505") console.error("top-up credit failed", crErr);
   }
   return { ok: true, duplicate };
 }

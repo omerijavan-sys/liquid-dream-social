@@ -53,6 +53,7 @@ async function suggest(name: string, text: string): Promise<string[]> {
 }
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+const same = (a: string, b: string) => { if (!a || a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -63,6 +64,17 @@ Deno.serve(async (req) => {
     if (!raw) return ok({ skipped: "FCM_SERVICE_ACCOUNT not set" });
     const sa = JSON.parse(raw);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    // Who may call: the database push triggers (they send the private push secret), or a signed-in user sending
+    // a test push to their own phone. Anyone else is refused, so no one can spam or fake alerts to other people.
+    const { data: sec } = await db.from("app_private").select("value").eq("key", "push_secret").maybeSingle();
+    const fromDb = same(req.headers.get("x-push-secret") ?? "", String(sec?.value ?? ""));
+    if (!fromDb) {
+      if (typeof input.test !== "string") return ok({ error: "Unauthorized" }, 401);
+      const h = req.headers.get("Authorization") ?? "";
+      const anon = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: h } } });
+      const { data: u } = h.startsWith("Bearer ") ? await anon.auth.getUser(h.slice(7)) : { data: { user: null } };
+      if (!u?.user || u.user.id !== input.test) return ok({ error: "You can only send a test to yourself." }, 403);
+    }
     const nameOf = async (uid: string) => {
       const { data } = await db.from("profiles").select("display_name,username").eq("user_id", uid).maybeSingle();
       return data?.display_name || data?.username || "Someone";

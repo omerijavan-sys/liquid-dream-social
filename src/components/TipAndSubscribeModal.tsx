@@ -71,7 +71,8 @@ const TipAndSubscribeModal = ({ open, onOpenChange, mode, creatorId, creatorName
       if (error) throw error;
       finish(`${value.toLocaleString()} KES sent to ${creatorName ?? "creator"}`);
     } else {
-      const { error } = await supabase.rpc("creator_subscribe", { _creator_id: creatorId });
+      if (!(await requestPin())) return;
+      const { error } = await supabase.rpc("creator_subscribe", { _creator_id: creatorId, _expected_price: Math.round(value) });
       if (error) throw error;
       finish("Subscribed for one month");
     }

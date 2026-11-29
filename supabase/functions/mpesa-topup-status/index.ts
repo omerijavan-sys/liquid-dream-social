@@ -45,13 +45,14 @@ Deno.serve(async (req) => {
       .single()
     if (error || !row) return json({ error: 'Top-up not found' }, 404)
 
-    if (row.status !== 'pending' || !mpesaConfigured()) {
+    if (row.status !== 'pending' || !mpesaConfigured() || row.checkout_request_id.startsWith('pending:')) {
       return json({ status: row.status, receipt: row.mpesa_receipt, amount: row.amount })
     }
 
     // Reconcile with Safaricom in case the webhook never arrives.
     const q = await queryStkStatus(row.checkout_request_id)
-    const resultCode = q.ResultCode ?? (q.ResponseCode === '0' ? '0' : undefined)
+    // ResponseCode 0 only means Safaricom accepted the question; the payment outcome is ResultCode.
+    const resultCode = q.ResultCode !== undefined && q.ResultCode !== null ? String(q.ResultCode) : undefined
     if (resultCode === '0') {
       const credited = await creditTopup(admin, row.id, null)
       console.log(`Top-up ${row.id} reconciled via query, credited: ${credited}`)

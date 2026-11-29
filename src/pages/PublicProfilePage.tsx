@@ -9,6 +9,7 @@ import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { useNavigate, useParams } from "react-router-dom";
 import ListeningNow from "@/components/ListeningNow";
+import { requestPin } from "@/components/WalletPin";
 import { motion } from "framer-motion";
 import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, X } from "lucide-react";
 import ProfileCover from "@/components/ProfileCover";
@@ -136,9 +137,10 @@ const PublicProfilePage = () => {
       navigate("/wallet");
       return;
     }
+    if (!(await requestPin())) return;
     setSubscribing(true);
     try {
-      const { data, error } = await supabase.rpc("creator_subscribe", { _creator_id: userId });
+      const { data, error } = await supabase.rpc("creator_subscribe", { _creator_id: userId, ...(creatorPrice !== null ? { _expected_price: Math.round(creatorPrice) } : {}) });
       if (error) throw error;
       setSubscribedUntil(data);
       const { data: balance, error: balanceError } = await supabase.rpc("wallet_my_balance");

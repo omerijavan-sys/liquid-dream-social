@@ -2393,7 +2393,7 @@ export type Database = {
         Returns: undefined
       }
       creator_set_price: { Args: { _price: number }; Returns: undefined }
-      creator_subscribe: { Args: { _creator_id: string }; Returns: string }
+      creator_subscribe: { Args: { _creator_id: string; _expected_price?: number }; Returns: string }
       creator_unsubscribe: { Args: { _creator_id: string }; Returns: undefined }
       crush_reveal: { Args: { _crush_id: string }; Returns: string }
       delete_my_account: { Args: never; Returns: undefined }

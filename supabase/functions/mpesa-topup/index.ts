@@ -43,8 +43,7 @@ Deno.serve(async (req) => {
       return json({ error: 'Amount must be between 10 and 150,000 KES' }, 400)
     }
 
-    const stk = await initiateStkPush(phone, amount)
-
+    // Record the request BEFORE asking the customer to pay, so a payment can never arrive for a top-up we don't know.
     const admin = serviceClient()
     const { data: row, error: insertError } = await admin
       .from('mpesa_topups')
@@ -52,8 +51,7 @@ Deno.serve(async (req) => {
         user_id: userId,
         phone,
         amount: Math.round(amount),
-        checkout_request_id: stk.CheckoutRequestID,
-        merchant_request_id: stk.MerchantRequestID,
+        checkout_request_id: `pending:${crypto.randomUUID()}`,
         status: 'pending',
       })
       .select('id')
@@ -62,6 +60,19 @@ Deno.serve(async (req) => {
       console.error('Failed to record top-up request:', insertError)
       return json({ error: 'Could not start the payment. Try again.' }, 502)
     }
+
+    let stk
+    try {
+      stk = await initiateStkPush(phone, amount)
+    } catch (e) {
+      await admin.from('mpesa_topups').update({ status: 'failed' }).eq('id', row.id)
+      throw e
+    }
+    const { error: linkError } = await admin
+      .from('mpesa_topups')
+      .update({ checkout_request_id: stk.CheckoutRequestID, merchant_request_id: stk.MerchantRequestID })
+      .eq('id', row.id)
+    if (linkError) console.error('Failed to link top-up to checkout id:', linkError)
 
     return json({ topupId: row.id, mode: ENV, message: stk.CustomerMessage ?? 'Check your phone to complete the payment' })
   } catch (e) {
