@@ -9,6 +9,18 @@ const nativeSR = () => native() && Capacitor.isPluginAvailable("SpeechRecognitio
 const nativeTTS = () => native() && Capacitor.isPluginAvailable("TextToSpeech");
 const webSR = () => !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 const FEMALE = /female|woman|samantha|karen|moira|tessa|serena|ava\b|allison|susan|zira|hazel|aria|jenny|libby|sonia|google uk english female|google us english|-x-(tpf|iob|iog|sfg|iol|enb|ene|afs|tpc)/i;
+/** Higher = more natural. Prefers neural/network voices (Google "network", Microsoft "Natural", Apple premium/enhanced). */
+const score = (name: string, local?: boolean): number => {
+  let n = 0;
+  if (/natural|neural|wavenet|studio|premium|enhanced/i.test(name)) n += 6;
+  if (/network/i.test(name)) n += 5;
+  if (/online/i.test(name)) n += 3;
+  if (/aria|jenny|ava\b|samantha|allison|serena|sonia|libby|-x-(tpf|iob|sfg|tpc|iog)/i.test(name)) n += 4;
+  if (/google us english|google uk english female/i.test(name)) n += 2;
+  if (/espeak|compact|robot/i.test(name)) n -= 8;
+  if (local === false) n += 1;
+  return n;
+};
 const MALE = /\bmale\b|daniel|david|mark|george|alex\b|fred|-x-(tpd|iom|rjs|gba)/i;
 
 export const canListen = () => nativeSR() || webSR() || native();
@@ -24,7 +36,8 @@ const loadVoices = () => new Promise<SpeechSynthesisVoice[]>((res) => {
 const pickWebVoice = async () => {
   if (webVoice !== undefined) return webVoice;
   const vs = (await loadVoices()).filter((v) => /^en/i.test(v.lang));
-  webVoice = vs.find((v) => FEMALE.test(v.name) && !MALE.test(v.name)) ?? vs.find((v) => !MALE.test(v.name)) ?? vs[0] ?? null;
+  const pool = vs.filter((v) => !MALE.test(v.name));
+  webVoice = [...(pool.length ? pool : vs)].sort((a, b) => score(b.name, b.localService) - score(a.name, a.localService) || Number(FEMALE.test(b.name)) - Number(FEMALE.test(a.name)))[0] ?? null;
   return webVoice;
 };
 
@@ -35,7 +48,11 @@ export const stopSpeaking = () => {
   if (nativeTTS()) void import("@capacitor-community/text-to-speech").then((m) => m.TextToSpeech.stop()).catch(() => undefined);
 };
 
-const clean = (t: string) => t.replace(/```[\s\S]*?```/g, " ").replace(/\[\[ACTION:[\s\S]*?\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[#*_`~>\[\]()]/g, "").replace(/\s+/g, " ").trim();
+const natural = (t: string) => t
+  .replace(/(\d+)\s?°\s?C\b/g, "$1 degrees celsius").replace(/(\d+)\s?%/g, "$1 percent").replace(/&/g, " and ")
+  .replace(/\bvs\.?\b/gi, "versus").replace(/\be\.g\./gi, "for example").replace(/\bi\.e\./gi, "that is")
+  .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ").replace(/\s*[\u2014\u2013]\s*/g, ", ");
+const clean = (t: string) => natural(t).replace(/```[\s\S]*?```/g, " ").replace(/\[\[ACTION:[\s\S]*?\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[#*_`~>\[\]()]/g, "").replace(/\s+/g, " ").trim();
 const chunks = (t: string) => t.match(/[^.!?\n]+[.!?]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [t];
 
 let nativeVoice: Promise<number | undefined> | null = null;
@@ -45,7 +62,8 @@ const getNativeVoice = () => (nativeVoice ??= (async () => {
     const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
     const { voices } = await TextToSpeech.getSupportedVoices();
     const en = voices.map((v, i) => ({ v, i })).filter((x) => /^en/i.test(x.v.lang));
-    return (en.find((x) => FEMALE.test(x.v.name) && !MALE.test(x.v.name)) ?? en.find((x) => !MALE.test(x.v.name)))?.i;
+    const pool = en.filter((x) => !MALE.test(x.v.name));
+    return [...(pool.length ? pool : en)].sort((a, b) => score(b.v.name) - score(a.v.name) || Number(FEMALE.test(b.v.name)) - Number(FEMALE.test(a.v.name)))[0]?.i;
   } catch { return undefined; }
 })());
 /** Call when Aurora opens so her voice is ready before the first reply. */
@@ -60,7 +78,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
       const voice = await getNativeVoice();
       onStart?.();
-      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1, pitch: 1.12, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
+      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1.02, pitch: 1.0, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
       return;
     } catch { /* fall through to the web voice */ }
   }
@@ -72,7 +90,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
     await new Promise<void>((done) => {
       const u = new SpeechSynthesisUtterance(c);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
-      u.rate = 1; u.pitch = 1.12; u.volume = 1;
+      u.rate = 1.03; u.pitch = 1.0; u.volume = 1;
       let started = false;
       u.onstart = () => { if (!started) { started = true; onStart?.(); } };
       u.onend = () => done(); u.onerror = () => done();
