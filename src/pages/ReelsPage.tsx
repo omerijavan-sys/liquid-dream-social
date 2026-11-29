@@ -27,6 +27,8 @@ import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
 import { readContentPrefs } from "@/components/SettingsExtras";
+import ReelAurora from "@/features/reels/ReelAurora";
+import AuroraAura from "@/components/AuroraAura";
 import { UPLOAD_CACHE, INLINE_VIDEO_ATTRS, validateVideoFile, checkUploadable } from "@/utils/media";
 
 const REEL_BATCH_SIZE = 20;
@@ -302,6 +304,7 @@ const ReelsPage = () => {
   const [openComments, setOpenComments] = useState<string | null>(null);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState("");
+  const [auroraReel, setAuroraReel] = useState<{ reel: (typeof reels)[number]; index: number } | null>(null);
 
   useEffect(() => {
     if (!user || !reelIdKey) return;
@@ -600,6 +603,10 @@ const ReelsPage = () => {
                 <button onClick={(e) => { e.stopPropagation(); void toggleSave(reel.id); }} className="depth-press flex flex-col items-center gap-0.5" aria-label={saved.has(reel.id) ? "Unsave" : "Save"}>
                   <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Bookmark className={`h-6 w-6 ${saved.has(reel.id) ? "fill-amber-300 text-amber-300" : "text-white"}`} /></div>
                 </button>
+                <button onClick={(e) => { e.stopPropagation(); setAuroraReel({ reel, index: i }); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="Ask Aurora about this reel">
+                  {Math.abs(i - anchor) <= 1 ? <AuroraAura size={44} /> : <div className="reel-glass h-11 w-11 rounded-full" />}
+                  <span className="text-[10px] font-semibold text-white">Aurora</span>
+                </button>
                 <button onClick={(e) => { e.stopPropagation(); shareReel(reel); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="Share">
                   <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Share2 className="h-6 w-6 text-white" /></div>
                 </button>
@@ -705,6 +712,19 @@ const ReelsPage = () => {
           </motion.div>
         )}
       </AnimatePresence>
+        {auroraReel && (
+          <ReelAurora
+            reel={auroraReel.reel}
+            video={videoRefs.current.get(auroraReel.index) ?? null}
+            onClose={() => setAuroraReel(null)}
+            onComment={(text) => {
+              const r = auroraReel.reel; setAuroraReel(null);
+              if (r.allow_comments === false) { toast.info("Comments are turned off for this reel"); return; }
+              void loadComments(r.id); setNewComment(text);
+            }}
+            onSearch={(q) => { setAuroraReel(null); navigate(`/search?q=${encodeURIComponent(q)}`); }}
+          />
+        )}
       {shareReelTarget && (
         <ShareSheet
           open
