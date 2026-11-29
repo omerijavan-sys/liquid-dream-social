@@ -93,6 +93,24 @@ const cloudVoiceOn = () => {
   try { return localStorage.getItem("aurora_voice_style") !== "device"; } catch { return true; }
 };
 const offForAWhile = () => { cloudOffUntil = Date.now() + 3 * 60_000; };
+/** The natural voice the user picked in Settings (Ava by default). */
+export const AURORA_VOICES = [
+  { id: "ava", name: "Ava", note: "American · warm and clear, our closest to Siri" },
+  { id: "emma", name: "Emma", note: "American · bright and friendly" },
+  { id: "jenny", name: "Jenny", note: "American · calm assistant voice" },
+  { id: "michelle", name: "Michelle", note: "American · smooth and soft" },
+  { id: "aria", name: "Aria", note: "American · confident" },
+  { id: "sonia", name: "Sonia", note: "British · polished" },
+  { id: "libby", name: "Libby", note: "British · gentle" },
+  { id: "natasha", name: "Natasha", note: "Australian · relaxed" },
+  { id: "andrew", name: "Andrew", note: "American · male" },
+] as const;
+const voiceName = () => { try { return localStorage.getItem("aurora_voice_name") || "ava"; } catch { return "ava"; } };
+const voiceSpeed = () => { try { return Number(localStorage.getItem("aurora_voice_speed") ?? 6) || 0; } catch { return 6; } };
+export const setAuroraVoice = (id: string, speed?: number) => {
+  try { localStorage.setItem("aurora_voice_name", id); if (speed !== undefined) localStorage.setItem("aurora_voice_speed", String(speed)); localStorage.setItem("aurora_voice_style", "natural"); } catch { /* ignore */ }
+  cloudOffUntil = 0; voiceCache.clear();
+};
 /** Short first part so she starts talking fast; later parts can be longer. */
 const cloudParts = (say: string) => {
   const out: string[] = []; let cur = "";
@@ -109,7 +127,7 @@ async function fetchVoice(text: string): Promise<string | null> {
     const tok = (await supabase.auth.getSession()).data.session?.access_token;
     if (!tok) return null;
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7000);
-    const r = await fetch(TTS_URL, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: "ava" }), signal: ctrl.signal });
+    const r = await fetch(TTS_URL, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: voiceName(), speed: voiceSpeed() }), signal: ctrl.signal });
     clearTimeout(t);
     if (!r.ok) { if (r.status !== 401) offForAWhile(); return null; }
     const b = await r.blob();
