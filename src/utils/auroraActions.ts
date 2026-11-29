@@ -29,6 +29,8 @@ export type AuroraAction =
   | { type: "device"; cmd: "settings"; page: string }
   | { type: "device"; cmd: "navigateTo"; query: string }
   | { type: "device"; cmd: "battery" }
+  | { type: "device"; cmd: "screen"; kind: "tap" | "type" | "scroll" | "back" | "home" | "recents" | "notifications" | "quicksettings" | "lock" | "screenshot" | "read"; text?: string; direction?: "up" | "down" }
+  | { type: "device"; cmd: "chain"; app: string; steps: Array<{ kind: "tap" | "type" | "scroll" | "back" | "home"; text?: string; direction?: "up" | "down" }> }
   | { type: "pc"; cmd: Record<string, unknown> };
 
 /** Well-known sites, so "open YouTube" works in a browser (on the phone app the real app is opened instead). */
@@ -137,6 +139,7 @@ export function parseIntent(raw: string): Intent | null {
   let m: RegExpMatchArray | null;
 
   const pc = parsePc(t); if (pc) return pc;
+  const ph = parsePhoneScreen(t); if (ph) return ph;
   if (/^(good (morning|afternoon|evening)|morning|brief me|my briefing|(morning |daily )?briefing|catch me up|what'?s (up|new|happening)( today)?)$/.test(t)) return { action: { type: "briefing" }, say: "" };
   if (/^(stop|shut up|be quiet|quiet|cancel|never ?mind)$/.test(t)) return { stop: true };
   if (/^(go back|back|previous page|return)$/.test(t)) return { action: { type: "back" }, say: "Going back." };
@@ -199,6 +202,21 @@ export function parseIntent(raw: string): Intent | null {
   return null;
 }
 
+const BLOCKED_TAP = /\b(pay|payment|buy|purchase|delete|uninstall|sign ?out|log ?out|transfer|send money|factory reset|erase|wipe)\b/i;
+type Dev = typeof import("@/services/AuroraDevice")["AuroraDevice"];
+async function needA11y(D: Dev): Promise<string> {
+  await D.openA11ySettings().catch(() => undefined);
+  return "I need one permission first. In Accessibility settings, find Aurora, switch it on, then ask me again.";
+}
+async function runScreen(D: Dev, a: Extract<AuroraAction, { type: "device"; cmd: "screen" }>): Promise<string | null> {
+  const st = await D.a11yStatus();
+  if (!st.enabled) return needA11y(D);
+  if (a.kind === "tap" && BLOCKED_TAP.test(a.text ?? "")) return "I won't tap that. Payments, deleting and signing out are yours to do.";
+  const r = await D.a11y({ kind: a.kind, text: a.text, direction: a.direction });
+  if (a.kind === "read") return r.text ? `On your screen: ${r.text}` : "I can't see any text on this screen.";
+  return r.ok ? null : r.message ?? "I couldn't do that.";
+}
+
 async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<string | null> {
   const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
   if (!deviceAvailable()) {
@@ -231,9 +249,51 @@ async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<
       case "volume": return res(await AuroraDevice.volume({ action: a.action, level: a.level }));
       case "settings": return res(await AuroraDevice.settings({ page: a.page }));
       case "navigateTo": return res(await AuroraDevice.navigateTo({ query: a.query }));
+      case "screen": return runScreen(AuroraDevice, a);
+      case "chain": {
+        const st = await AuroraDevice.a11yStatus();
+        if (!st.enabled) return needA11y(AuroraDevice);
+        const r = await AuroraDevice.openApp({ name: a.app });
+        if (!r.ok) return r.message ?? `I couldn't open ${a.app}.`;
+        let wait = 3500;
+        for (const s of a.steps) { if (s.kind === "tap" && BLOCKED_TAP.test(s.text ?? "")) return "I won't tap that. Payments, deleting and signing out are yours to do."; await AuroraDevice.a11y({ kind: s.kind, text: s.text, direction: s.direction, afterMs: wait }); wait += 2200; }
+        return null;
+      }
       case "battery": { const b = await AuroraDevice.battery(); return b.level == null ? "I can't read the battery." : `Your battery is at ${b.level} percent${b.charging ? " and charging" : ""}.`; }
     }
   } catch { return "Sorry, I couldn't do that on this phone."; }
+  return null;
+}
+
+/* ---------------- driving other apps on the phone (needs the Accessibility permission) ---------------- */
+type Step = { kind: "tap" | "type" | "scroll" | "back" | "home"; text?: string; direction?: "up" | "down" };
+function screenStep(x: string): { step: Step; say: string } | null {
+  let m: RegExpMatchArray | null;
+  if (/^(?:press |tap )?back$|^press (?:the )?back(?: button)?$/.test(x) && x !== "back") return { step: { kind: "back" }, say: "Back." };
+  if (/^(?:press home|(?:go to |show )?(?:the )?(?:phone )?home ?screen)$/.test(x)) return { step: { kind: "home" }, say: "Home screen." };
+  if ((m = x.match(/^(?:swipe|scroll) (up|down)(?: (?:on|in) (?:the |my )?(?:phone|screen|app))?$/)) && (/swipe/.test(x) || /(?:phone|screen|app)$/.test(x)))
+    return { step: { kind: "scroll", direction: (/swipe/.test(x) ? m[1] === "up" : m[1] === "down") ? "down" : "up" }, say: "Okay." };
+  if ((m = x.match(/^(?:tap|click|press|select|hit|touch)(?: on)?(?: the)? (.+?)(?: button| icon| option| tab)?$/)) && !/^(?:play|pause|next|previous|stop|resume|skip)$/.test(m[1].trim())) return { step: { kind: "tap", text: m[1].trim() }, say: `Tapping ${m[1].trim()}.` };
+  if ((m = x.match(/^(?:type|write|enter|input) (.+)$/))) return { step: { kind: "type", text: m[1].trim() }, say: "Typing." };
+  return null;
+}
+function parsePhoneScreen(t: string): Intent | null {
+  let m: RegExpMatchArray | null;
+  const sc = (kind: Extract<AuroraAction, { cmd: "screen" }>["kind"], say: string): Intent => ({ action: { type: "device", cmd: "screen", kind }, say });
+  if (/^(?:recent apps|show (?:my )?recents?|app switcher|show (?:the )?recent apps)$/.test(t)) return sc("recents", "Recent apps.");
+  if (/^(?:pull down (?:the )?notifications?|(?:show|open) (?:the )?notification (?:shade|panel|drawer)|notification (?:shade|panel|drawer))$/.test(t)) return sc("notifications", "Notifications.");
+  if (/^(?:(?:open|show) )?quick settings$/.test(t)) return sc("quicksettings", "Quick settings.");
+  if (/^(?:lock (?:the |my )?phone|lock (?:the )?screen)$/.test(t)) return sc("lock", "Locking.");
+  if (/^(?:take (?:a )?screenshot|screenshot)$/.test(t)) return sc("screenshot", "Screenshot.");
+  if (/^(?:what(?:'s| is) on (?:my |the )?screen|read (?:the |my |this )?screen|read this(?: screen)?)$/.test(t)) return sc("read", "");
+  // "open whatsapp and tap search", "open chrome then type hello"
+  if ((m = t.match(/^(?:open|launch|start)\s+(?:the\s+)?(.+?)\s+(?:and then|and|then)\s+(.+)$/))) {
+    const steps: Step[] = []; let ok = true;
+    for (const part of m[2].split(/\s+(?:and then|then)\s+/)) { const s = screenStep(part.trim()); if (!s) { ok = false; break; } steps.push(s.step); }
+    if (ok && steps.length) return { action: { type: "device", cmd: "chain", app: m[1].trim(), steps }, say: `Opening ${m[1].trim()}.` };
+  }
+  const one = screenStep(t);
+  if (one) return { action: { type: "device", cmd: "screen", ...one.step }, say: one.say };
   return null;
 }
 

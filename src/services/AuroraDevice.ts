@@ -13,6 +13,9 @@ interface AuroraDevicePlugin {
   settings(o: { page: string }): Promise<DeviceResult>;
   navigateTo(o: { query: string }): Promise<DeviceResult>;
   battery(): Promise<{ level?: number; charging?: boolean }>;
+  a11yStatus(): Promise<{ enabled: boolean }>;
+  openA11ySettings(): Promise<DeviceResult>;
+  a11y(o: { kind: string; text?: string; direction?: string; afterMs?: number }): Promise<DeviceResult & { needsSetup?: boolean; text?: string }>;
 }
 export const AuroraDevice = registerPlugin<AuroraDevicePlugin>("AuroraDevice");
 export const deviceAvailable = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("AuroraDevice");

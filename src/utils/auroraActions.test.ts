@@ -70,4 +70,13 @@ describe("PC control", () => {
   it("understands briefing requests", () => {
     for (const q of ["good morning", "brief me", "catch me up", "what's up today"]) expect(parseIntent(q)).toMatchObject({ action: { type: "briefing" } });
   });
+  it("understands phone screen control", () => {
+    expect(parseIntent("tap search")).toMatchObject({ action: { type: "device", cmd: "screen", kind: "tap", text: "search" } });
+    expect(parseIntent("type hello there")).toMatchObject({ action: { cmd: "screen", kind: "type", text: "hello there" } });
+    expect(parseIntent("go to the home screen")).toMatchObject({ action: { cmd: "screen", kind: "home" } });
+    expect(parseIntent("recent apps")).toMatchObject({ action: { cmd: "screen", kind: "recents" } });
+    expect(parseIntent("what's on my screen")).toMatchObject({ action: { cmd: "screen", kind: "read" } });
+    expect(parseIntent("open whatsapp and tap search then type john")).toMatchObject({ action: { cmd: "chain", app: "whatsapp", steps: [{ kind: "tap", text: "search" }, { kind: "type", text: "john" }] } });
+    expect(parseIntent("press play")).not.toMatchObject({ action: { cmd: "screen" } });
+  });
 });

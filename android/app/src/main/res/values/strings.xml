@@ -1,5 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="aurora_a11y_description">Lets Aurora, your Primegram assistant, tap, scroll and type in other apps when you ask her to by voice. Aurora only acts on your spoken or typed requests. You can switch this off at any time.</string>
     <string name="app_name">Primegram</string>
     <string name="title_activity_main">Primegram</string>
     <string name="package_name">com.primegram.app</string>

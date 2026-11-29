@@ -113,6 +113,10 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_primegram" />
 
+        <service android:name=".AuroraAccessibilityService" android:exported="true" android:label="Aurora" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/aurora_accessibility" />
+        </service>
         <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
     </application>

@@ -240,4 +240,54 @@ public class AuroraDevicePlugin extends Plugin {
         }
         call.resolve(r);
     }
+
+    // ---- Accessibility (tap / type / scroll / read in other apps) ----
+    @PluginMethod
+    public void a11yStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("enabled", AuroraAccessibilityService.enabled());
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openA11ySettings(PluginCall call) {
+        done(call, launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), null);
+    }
+
+    @PluginMethod
+    public void a11y(PluginCall call) {
+        AuroraAccessibilityService s = AuroraAccessibilityService.instance;
+        if (s == null) { JSObject r = new JSObject(); r.put("ok", false); r.put("needsSetup", true); r.put("message", "Switch on Aurora in Accessibility settings first."); call.resolve(r); return; }
+        String kind = call.getString("kind", "");
+        String text = call.getString("text", "");
+        int afterMs = call.getInt("afterMs", 0);
+        if (afterMs > 0 && !"read".equals(kind)) {
+            // Queued natively so it still runs after Aurora's app has gone to the background (e.g. "open WhatsApp then tap search").
+            final String k = kind, tx = text, dir = call.getString("direction", "down");
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                AuroraAccessibilityService svc = AuroraAccessibilityService.instance;
+                if (svc == null) return;
+                switch (k) {
+                    case "tap": svc.tap(tx); break;
+                    case "type": svc.typeText(tx); break;
+                    case "scroll": svc.scroll("down".equals(dir)); break;
+                    default: svc.global(k);
+                }
+            }, afterMs);
+            done(call, true, null);
+            return;
+        }
+        boolean ok;
+        switch (kind) {
+            case "tap": ok = s.tap(text); break;
+            case "type": ok = s.typeText(text); break;
+            case "scroll": ok = s.scroll("down".equals(call.getString("direction", "down"))); break;
+            case "read": {
+                String t = s.readScreen();
+                JSObject r = new JSObject(); r.put("ok", !t.isEmpty()); r.put("text", t); call.resolve(r); return;
+            }
+            default: ok = s.global(kind);
+        }
+        done(call, ok, ok ? null : "tap".equals(kind) ? "I couldn't find " + text + " on the screen." : "I couldn't do that here.");
+    }
 }
