@@ -35,6 +35,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
   const [minimized, setMinimized] = useState(false);
+  /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
+  const dockIfRemote = (a: { type?: string } | null | undefined) => { if (a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
   useEffect(() => { if (!open) setMinimized(false); }, [open]);
   const [history, setHistory] = useState<Msg[]>([]);
   const navigate = useNavigate();
@@ -122,7 +124,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       if (pendingRef.current) {
         const p = pendingRef.current; pendingRef.current = null;
         const yes = /^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm|please do|affirmative|correct)\b/i.test(lower);
-        if (yes) { const problem = await runAction(p.action, navigate as never).catch(() => "Sorry, I couldn't do that."); done(problem ?? p.say); return; }
+        if (yes) { const problem = await runAction(p.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(p.action); done(problem ?? p.say); return; }
         done("Okay, cancelled."); return;
       }
       const intent = parseIntent(text);
@@ -135,7 +137,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       }
       if (intent?.stop) { stopSpeaking(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); return; }
       if (intent?.action) {
-        const problem = await runAction(intent.action, navigate as never).catch(() => "Sorry, I couldn't do that.");
+        const problem = await runAction(intent.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(intent.action);
         done(problem ?? intent.say);
         return;
       }
@@ -194,7 +196,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
         return;
       }
       if (parsed.action) {
-        const problem = await runAction(parsed.action, navigate as never).catch(() => "Sorry, I couldn't do that.");
+        const problem = await runAction(parsed.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(parsed.action);
         if (problem) spoken = problem;
         if (!spoken) spoken = "Done.";
         setReply(spoken);
