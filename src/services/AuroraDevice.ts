@@ -14,8 +14,13 @@ interface AuroraDevicePlugin {
   navigateTo(o: { query: string }): Promise<DeviceResult>;
   battery(): Promise<{ level?: number; charging?: boolean }>;
   a11yStatus(): Promise<{ enabled: boolean }>;
-  consumeAssist(): Promise<{ pending: boolean; path?: string }>;
-  closeAssistant(): Promise<void>;
+  consumeAssist(): Promise<{ pending: boolean; path?: string; wake?: string }>;
+  closeAssistant(o?: { keepAlive?: boolean }): Promise<void>;
+  whatsapp(o: { number: string; body: string; send?: boolean }): Promise<DeviceResult & { sent?: boolean }>;
+  pinShortcut(): Promise<DeviceResult>;
+  addTile(): Promise<DeviceResult>;
+  getAlwaysListen(): Promise<{ on: boolean; running: boolean }>;
+  setAlwaysListen(o: { on: boolean }): Promise<DeviceResult>;
   openPrimegram(o: { path: string }): Promise<void>;
   openAssistantSettings(): Promise<DeviceResult>;
   openA11ySettings(): Promise<DeviceResult>;

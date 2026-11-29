@@ -79,4 +79,13 @@ describe("PC control", () => {
     expect(parseIntent("open whatsapp and tap search then type john")).toMatchObject({ action: { cmd: "chain", app: "whatsapp", steps: [{ kind: "tap", text: "search" }, { kind: "type", text: "john" }] } });
     expect(parseIntent("press play")).not.toMatchObject({ action: { cmd: "screen" } });
   });
+  it("understands reminders and WhatsApp", () => {
+    expect(parseIntent("remind me to call mum in 20 minutes")).toMatchObject({ action: { cmd: "timer", seconds: 1200, label: "call mum" } });
+    expect(parseIntent("remind me in an hour to drink water")).toMatchObject({ action: { cmd: "timer", seconds: 3600, label: "drink water" } });
+    expect(parseIntent("remind me at 5 pm to pray")).toMatchObject({ action: { cmd: "alarm", hour: 17, minutes: 0, label: "pray" } });
+    expect(parseIntent("remind me to take medicine at 8:30 am")).toMatchObject({ action: { cmd: "alarm", hour: 8, minutes: 30, label: "take medicine" } });
+    expect(parseIntent("send john a whatsapp saying i'm on my way")).toMatchObject({ action: { cmd: "whatsapp", name: "john", body: "i'm on my way" }, confirm: true });
+    expect(parseIntent("whatsapp mum saying good night")).toMatchObject({ action: { cmd: "whatsapp", name: "mum", body: "good night" } });
+    expect(parseIntent("text mary saying hello")).toMatchObject({ action: { cmd: "sms", name: "mary" } });
+  });
 });

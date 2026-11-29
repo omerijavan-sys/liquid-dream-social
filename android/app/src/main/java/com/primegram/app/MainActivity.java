@@ -56,5 +56,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AuroraDevicePlugin.class);
         super.onCreate(savedInstanceState);
         handleAssist(getIntent());
+        // keep "Hey Aurora" running if the user switched always-listening on (allowed while the app is open)
+        try { if (AuroraWakeService.enabled(this) && !AuroraWakeService.running) AuroraWakeService.setEnabled(this, true); } catch (RuntimeException ignored) { }
     }
 }

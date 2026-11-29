@@ -39,6 +39,7 @@ public class AuroraDevicePlugin extends Plugin {
     private Context ctx() { return getContext(); }
 
     private boolean launch(Intent i) {
+        unlockIfLocked();
         try {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx().startActivity(i);
@@ -46,6 +47,14 @@ public class AuroraDevicePlugin extends Plugin {
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    /** On the lock screen, ask Android to unlock (PIN/fingerprint) so the app you asked for actually appears. */
+    private void unlockIfLocked() {
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) ctx().getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked() && getActivity() != null && android.os.Build.VERSION.SDK_INT >= 26) km.requestDismissKeyguard(getActivity(), null);
+        } catch (RuntimeException ignored) { }
     }
 
     private void done(PluginCall call, boolean ok, String msg) {
@@ -298,6 +307,7 @@ public class AuroraDevicePlugin extends Plugin {
         r.put("pending", MainActivity.assistPending);
         MainActivity.assistPending = false;
         if (MainActivity.pendingPath != null) { r.put("path", MainActivity.pendingPath); MainActivity.pendingPath = null; }
+        if (AuroraWakeService.pendingWake != null) { r.put("wake", AuroraWakeService.pendingWake); AuroraWakeService.pendingWake = null; }
         call.resolve(r);
     }
 
@@ -309,7 +319,8 @@ public class AuroraDevicePlugin extends Plugin {
     /** Closes the see-through assistant window. */
     @PluginMethod
     public void closeAssistant(PluginCall call) {
-        if (getActivity() != null) getActivity().finish();
+        // keepAlive: music is playing from the overlay, so hide it instead of closing (closing would stop the song)
+        if (getActivity() != null) { if (call.getBoolean("keepAlive", false)) getActivity().moveTaskToBack(true); else getActivity().finish(); }
         call.resolve();
     }
 
@@ -317,11 +328,82 @@ public class AuroraDevicePlugin extends Plugin {
     @PluginMethod
     public void openPrimegram(PluginCall call) {
         String path = call.getString("path", "/");
+        unlockIfLocked();
         Intent i = new Intent(getContext(), MainActivity.class);
         i.putExtra("aurora_path", path.startsWith("/") ? path : "/");
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         getContext().startActivity(i);
         if (getActivity() != null) getActivity().finish();
         call.resolve();
+    }
+
+    /** Opens WhatsApp on a chat with the message typed in. With Accessibility on, Aurora also taps Send. */
+    @PluginMethod
+    public void whatsapp(PluginCall call) {
+        String raw = call.getString("number", "");
+        String iso = "KE";
+        try {
+            android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) ctx().getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm != null && tm.getSimCountryIso() != null && !tm.getSimCountryIso().isEmpty()) iso = tm.getSimCountryIso().toUpperCase(Locale.ROOT);
+        } catch (RuntimeException ignored) { }
+        String e164 = android.telephony.PhoneNumberUtils.formatNumberToE164(raw, iso);
+        String digits = (e164 != null ? e164 : raw).replaceAll("[^0-9]", "");
+        if (digits.length() < 7) { done(call, false, "That number doesn't look right for WhatsApp."); return; }
+        Uri u = Uri.parse("https://api.whatsapp.com/send?phone=" + digits + "&text=" + Uri.encode(call.getString("body", "")));
+        boolean ok = false;
+        for (String pkg : new String[] { "com.whatsapp", "com.whatsapp.w4b" }) {
+            Intent i = new Intent(Intent.ACTION_VIEW, u).setPackage(pkg);
+            if (launch(i)) { ok = true; break; }
+        }
+        if (!ok) { done(call, false, "WhatsApp isn't installed."); return; }
+        boolean autoSend = call.getBoolean("send", false) && AuroraAccessibilityService.enabled();
+        if (autoSend) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                AuroraAccessibilityService svc = AuroraAccessibilityService.instance;
+                if (svc != null) svc.tap("send");
+            }, 3500);
+        }
+        JSObject r = new JSObject(); r.put("ok", true); r.put("sent", autoSend); call.resolve(r);
+    }
+
+    /** Puts an "Ask Aurora" icon on the home screen (the launcher asks you to confirm). */
+    @PluginMethod
+    public void pinShortcut(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT < 26) { done(call, false, "Long-press the Primegram icon and drag out Ask Aurora."); return; }
+        android.content.pm.ShortcutManager sm = ctx().getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) { done(call, false, "Your launcher doesn't allow adding shortcuts. Long-press the Primegram icon instead."); return; }
+        Intent i = new Intent(ctx(), AssistantActivity.class).setAction(MainActivity.ACTION_AURORA_ASSIST);
+        android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(ctx(), "ask_aurora_pin")
+            .setShortLabel("Aurora").setLongLabel("Ask Aurora")
+            .setIcon(android.graphics.drawable.Icon.createWithResource(ctx(), R.drawable.aurora_orb))
+            .setIntent(i).build();
+        done(call, sm.requestPinShortcut(info, null), null);
+    }
+
+    /** Opens the quick-settings tile picker (Android 13+) or explains where to add the tile. */
+    @PluginMethod
+    public void addTile(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.app.StatusBarManager sbm = ctx().getSystemService(android.app.StatusBarManager.class);
+            if (sbm != null) {
+                sbm.requestAddTileService(new android.content.ComponentName(ctx(), AuroraTileService.class), "Aurora",
+                    android.graphics.drawable.Icon.createWithResource(ctx(), R.drawable.ic_aurora_tile), ctx().getMainExecutor(), (res) -> { });
+                done(call, true, null);
+                return;
+            }
+        }
+        done(call, false, "Pull down quick settings, tap the pencil (edit) button and drag the Aurora tile in.");
+    }
+
+    @PluginMethod
+    public void getAlwaysListen(PluginCall call) {
+        JSObject r = new JSObject(); r.put("on", AuroraWakeService.enabled(ctx())); r.put("running", AuroraWakeService.running); call.resolve(r);
+    }
+
+    @PluginMethod
+    public void setAlwaysListen(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        try { AuroraWakeService.setEnabled(ctx(), on); done(call, true, null); }
+        catch (RuntimeException e) { done(call, false, "Android didn't allow it: " + e.getMessage()); }
     }
 }

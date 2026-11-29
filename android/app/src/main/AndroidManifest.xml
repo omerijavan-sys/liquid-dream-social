@@ -26,6 +26,7 @@
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -126,6 +127,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <service android:name=".AuroraWakeService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".AuroraTileService" android:exported="true" android:label="Aurora" android:icon="@drawable/ic_aurora_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <service android:name=".AuroraVoiceInteractionService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION" android:label="Aurora">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/aurora_voice_interaction" />
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
@@ -151,6 +157,7 @@
     <!-- Background music (MusicService is a media-playback foreground service; Android 14 crashes without these). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- In-app gallery picker for posting (GalleryPlugin). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

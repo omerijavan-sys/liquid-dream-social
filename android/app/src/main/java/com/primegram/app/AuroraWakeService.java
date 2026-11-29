@@ -1,0 +1,181 @@
+package com.primegram.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Optional "always listening" mode: keeps listening for "Hey Aurora" while the phone is unlocked and in use, even when
+ * Primegram is closed, then opens Aurora's overlay. It shows a permanent notification (Android requires it) and uses
+ * more battery, so it is off until the user switches it on. Pauses while the screen is off and while Aurora is open.
+ */
+public class AuroraWakeService extends Service {
+    static final String CHANNEL = "aurora_wake";
+    static final int ID = 4231;
+    static final String PREFS = "aurora";
+    static final String KEY = "always_listen";
+    static volatile String pendingWake = null;
+    static volatile boolean running = false;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer sr;
+    private int errors = 0;
+    private boolean listening = false;
+
+    static boolean enabled(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY, false); }
+    static void setEnabled(Context c, boolean on) {
+        SharedPreferences.Editor e = c.getSharedPreferences(PREFS, MODE_PRIVATE).edit(); e.putBoolean(KEY, on); e.apply();
+        Intent i = new Intent(c, AuroraWakeService.class);
+        if (on) { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); }
+        else c.stopService(i);
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Hey Aurora", NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "STOP".equals(intent.getAction())) { setEnabled(this, false); stopSelf(); return START_NOT_STICKY; }
+        Intent open = new Intent(this, AssistantActivity.class).setAction(MainActivity.ACTION_AURORA_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent tap = PendingIntent.getActivity(this, 1, open, pf | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this, 2, new Intent(this, AuroraWakeService.class).setAction("STOP"), pf | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification n = b.setSmallIcon(R.drawable.ic_stat_primegram)
+            .setContentTitle("Aurora is listening for \"Hey Aurora\"")
+            .setContentText("Tap to talk to her now")
+            .setContentIntent(tap)
+            .setOngoing(true)
+            .addAction(new Notification.Action.Builder(null, "Turn off", stop).build())
+            .build();
+        try {
+            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(ID, n);
+        } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; } // Android refused (e.g. started from the background)
+        running = true;
+        h.removeCallbacksAndMessages(null);
+        h.post(this::loop);
+        return START_STICKY;
+    }
+
+    /** Listens only while the screen is on and Aurora isn't already open; checks again every couple of seconds. */
+    private void loop() {
+        if (!running) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean free = pm.isInteractive() && !AssistantActivity.visible && !MainActivity.isForeground();
+        if (!free) { stopRec(); h.postDelayed(this::loop, 2000); return; }
+        if (!listening) startRec();
+        h.postDelayed(this::loop, 2000);
+    }
+
+    private void startRec() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return;
+        if (sr == null) {
+            sr = SpeechRecognizer.createSpeechRecognizer(this);
+            sr.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle p) { errors = 0; }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float v) { }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onEvent(int t, Bundle p) { }
+                @Override public void onPartialResults(Bundle r) { check(r); }
+                @Override public void onResults(Bundle r) { listening = false; if (!check(r)) restart(150); }
+                @Override public void onError(int e) {
+                    listening = false;
+                    boolean quiet = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+                    if (!quiet) errors++;
+                    restart(quiet ? 150 : Math.min(10000, 1000L * errors));
+                }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US");
+        try { sr.startListening(i); listening = true; } catch (RuntimeException e) { listening = false; }
+    }
+
+    private void restart(long ms) { h.postDelayed(() -> { if (running && !listening) loop(); }, ms); }
+
+    private void stopRec() {
+        if (sr != null) { try { sr.cancel(); } catch (RuntimeException ignored) { } }
+        listening = false;
+    }
+
+    private static final Set<String> SOUNDS = new HashSet<>(Arrays.asList("aurora", "auroras", "arora", "orora", "aurore", "aurara", "urora", "laura", "lora", "dora", "aura", "eurora", "ororo", "arura", "aurola"));
+    private static int lev(String a, String b) {
+        int[] d = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) d[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int prev = d[0]; d[0] = i;
+            for (int j = 1; j <= b.length(); j++) { int t = d[j]; d[j] = Math.min(Math.min(d[j] + 1, d[j - 1] + 1), prev + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1)); prev = t; }
+        }
+        return d[b.length()];
+    }
+
+    /** Looks for "Aurora" near the start of what was heard; anything after it becomes the first request. */
+    private boolean check(Bundle r) {
+        ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (m == null || m.isEmpty()) return false;
+        String[] w = m.get(0).toLowerCase(Locale.ROOT).replaceAll("[^a-z' ]+", " ").trim().split("\\s+");
+        for (int i = 0; i < w.length && i <= 2; i++) {
+            String x = w[i].replaceAll("'s$", "");
+            if (SOUNDS.contains(x) || (x.length() >= 4 && lev(x, "aurora") <= 2)) {
+                StringBuilder rest = new StringBuilder();
+                for (int k = i + 1; k < w.length; k++) rest.append(k > i + 1 ? " " : "").append(w[k]);
+                wake(rest.toString());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void wake(String rest) {
+        stopRec();
+        pendingWake = rest;
+        // Preferred: ask Android to show our assistant session (allowed because Aurora is the chosen assistant).
+        if (AuroraVoiceInteractionService.instance != null) {
+            try { AuroraVoiceInteractionService.instance.showSession(new Bundle(), 0); return; } catch (RuntimeException ignored) { }
+        }
+        try {
+            startActivity(new Intent(this, AssistantActivity.class).setAction(MainActivity.ACTION_AURORA_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException ignored) { }
+    }
+
+    @Override public void onDestroy() {
+        running = false;
+        h.removeCallbacksAndMessages(null);
+        if (sr != null) { try { sr.destroy(); } catch (RuntimeException ignored) { } sr = null; }
+        super.onDestroy();
+    }
+}

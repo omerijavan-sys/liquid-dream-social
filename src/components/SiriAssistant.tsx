@@ -203,7 +203,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       const parsed = splitAction(full);
       let spoken = parsed.text.trim();
       const a = parsed.action as { type?: string; cmd?: unknown } | null;
-      const risky = !!a && ((a.type === "device" && (a.cmd === "call" || a.cmd === "sms")) || (a.type === "pc" && ["shutdown", "restart", "sleep"].includes(String((a.cmd as { type?: string })?.type))));
+      const risky = !!a && ((a.type === "device" && (a.cmd === "call" || a.cmd === "sms" || a.cmd === "whatsapp")) || (a.type === "pc" && ["shutdown", "restart", "sleep"].includes(String((a.cmd as { type?: string })?.type))));
       if (parsed.action && risky) {
         pendingRef.current = { action: parsed.action, say: spoken || "Done." };
         const ask = `${(spoken || "Okay").replace(/[.!]$/, "")}. Say yes to confirm.`;

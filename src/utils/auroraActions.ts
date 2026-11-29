@@ -22,8 +22,9 @@ export type AuroraAction =
   | { type: "device"; cmd: "openApp"; name: string }
   | { type: "device"; cmd: "call"; name: string }
   | { type: "device"; cmd: "sms"; name: string; body: string }
-  | { type: "device"; cmd: "alarm"; hour: number; minutes: number }
-  | { type: "device"; cmd: "timer"; seconds: number }
+  | { type: "device"; cmd: "alarm"; hour: number; minutes: number; label?: string }
+  | { type: "device"; cmd: "timer"; seconds: number; label?: string }
+  | { type: "device"; cmd: "whatsapp"; name: string; body: string }
   | { type: "device"; cmd: "flashlight"; on: boolean }
   | { type: "device"; cmd: "volume"; action: "up" | "down" | "max" | "mute" | "unmute" | "set"; level?: number }
   | { type: "device"; cmd: "settings"; page: string }
@@ -160,6 +161,9 @@ export function parseIntent(raw: string): Intent | null {
 
   // phone & PC control
   const num = (w: string) => ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60 } as Record<string, number>)[w] ?? Number(w);
+  const rem = parseReminder(t, num); if (rem) return rem;
+  if ((m = t.match(/^(?:send (?:a |an )?whatsapp(?: message)? to|whatsapp|send)\s+(.+?)(?:\s+(?:a |an )?whatsapp(?: message)?)?\s+(?:saying|that says|that|say|with the message|the message|:)\s+(.+)$/)) && /whatsapp/.test(t))
+    return { action: { type: "device", cmd: "whatsapp", name: m[1].replace(/\s+(?:a |an )?whatsapp(?: message)?$/, "").trim(), body: m[2].trim() }, say: `Sending ${m[1].replace(/\s+(?:a |an )?whatsapp(?: message)?$/, "").trim()} a WhatsApp.`, confirm: true };
   if ((m = t.match(/^(?:set (?:a |an |the )?)?timer(?: for)? (\w+)(?: and a half)? (second|seconds|minute|minutes|min|mins|hour|hours)$/)) || (m = t.match(/^(?:set (?:a |an |the )?)?(\w+)[ -](second|minute|min|hour)s? timer$/))) {
     const n = num(m[1]); if (n > 0) { const u = m[2][0]; const seconds = n * (u === "h" ? 3600 : u === "m" ? 60 : 1); return { action: { type: "device", cmd: "timer", seconds }, say: `Timer set for ${n} ${m[2].replace(/s$/, "")}${n === 1 ? "" : "s"}.` }; }
   }
@@ -243,8 +247,20 @@ async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<
         }
         return a.cmd === "call" ? res(await AuroraDevice.call({ number })) : res(await AuroraDevice.sms({ number, body: a.body }));
       }
-      case "alarm": return res(await AuroraDevice.alarm({ hour: a.hour, minutes: a.minutes }));
-      case "timer": return res(await AuroraDevice.timer({ seconds: a.seconds }));
+      case "alarm": return res(await AuroraDevice.alarm({ hour: a.hour, minutes: a.minutes, label: a.label }));
+      case "timer": return res(await AuroraDevice.timer({ seconds: a.seconds, label: a.label }));
+      case "whatsapp": {
+        let number = a.name.replace(/[^\d+]/g, "");
+        if (number.length < 5) {
+          const c = await AuroraDevice.findContact({ name: a.name });
+          if (c.denied) return "I need permission to read your contacts. Allow it and ask again.";
+          if (!c.found || !c.number) return `I couldn't find ${a.name} in your contacts.`;
+          number = c.number;
+        }
+        const r = await AuroraDevice.whatsapp({ number, body: a.body, send: true });
+        if (!r.ok) return r.message ?? "I couldn't open WhatsApp.";
+        return r.sent ? null : "It's ready in WhatsApp. Tap send. Switch on Aurora in Accessibility settings and I'll send them for you.";
+      }
       case "flashlight": return res(await AuroraDevice.flashlight({ on: a.on }));
       case "volume": return res(await AuroraDevice.volume({ action: a.action, level: a.level }));
       case "settings": return res(await AuroraDevice.settings({ page: a.page }));
@@ -262,6 +278,36 @@ async function runDevice(a: Extract<AuroraAction, { type: "device" }>): Promise<
       case "battery": { const b = await AuroraDevice.battery(); return b.level == null ? "I can't read the battery." : `Your battery is at ${b.level} percent${b.charging ? " and charging" : ""}.`; }
     }
   } catch { return "Sorry, I couldn't do that on this phone."; }
+  return null;
+}
+
+/* ---------------- reminders: "remind me to call mum in 20 minutes", "remind me at 5 pm to pray" ---------------- */
+function parseReminder(t: string, num: (w: string) => number): Intent | null {
+  if (!/^remind me\b/.test(t)) return null;
+  let rest = t.replace(/^remind me\s*/, "");
+  let what = "";
+  let m: RegExpMatchArray | null;
+  const takeWhat = (s: string) => s.replace(/^(?:to|that|about)\s+/, "").trim();
+  // in N units
+  if ((m = rest.match(/^(?:(.*?)\s+)?in (\w+|an?|half an?) (second|seconds|minute|minutes|min|mins|hour|hours)(?:\s+(.*))?$/))) {
+    what = takeWhat(m[1] || m[4] || "");
+    const n = /^(a|an)$/.test(m[2]) ? 1 : /^half/.test(m[2]) ? 0.5 : num(m[2]);
+    if (!(n > 0)) return null;
+    const u = m[3][0];
+    const seconds = Math.round(n * (u === "h" ? 3600 : u === "m" ? 60 : 1));
+    const label = what || "Reminder";
+    return { action: { type: "device", cmd: "timer", seconds, label }, say: `Okay, I'll remind you${what ? ` to ${what}` : ""} in ${m[2]} ${m[3]}.` };
+  }
+  // at H[:MM] am/pm
+  if ((m = rest.match(/^(?:(.*?)\s+)?(?:at|by) (\w+)(?:[: ](\d{2}))?\s*(am|pm|a m|p m)?(?: (?:tonight|this evening|in the evening|in the afternoon|in the morning|tomorrow(?: morning)?))?(?:\s+(.*))?$/))) {
+    what = takeWhat(m[1] || m[5] || "");
+    let h = num(m[2]); const min = m[3] ? Number(m[3]) : 0;
+    if (!(h >= 0 && h <= 24) || min > 59) return null;
+    const mer = (m[4] || "").replace(" ", "") || (/evening|tonight|afternoon/.test(rest) ? "pm" : /morning/.test(rest) ? "am" : "");
+    if (mer === "pm" && h < 12) h += 12; if (mer === "am" && h === 12) h = 0;
+    const label = what || "Reminder";
+    return { action: { type: "device", cmd: "alarm", hour: h, minutes: min, label }, say: `Okay, I'll remind you${what ? ` to ${what}` : ""} at ${h % 12 || 12}${min ? ":" + String(min).padStart(2, "0") : ""} ${h >= 12 ? "PM" : "AM"}.` };
+  }
   return null;
 }
 
