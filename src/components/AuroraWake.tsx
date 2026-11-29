@@ -24,7 +24,7 @@ const AuroraWake = () => {
     const run = () => {
       stop();
       if (!wanted()) return;
-      let heard = false;
+      let heard = false, errored = false;
       const hit = (t: string) => {
         const rest = findWake(t); if (rest === null || heard) return;
         heard = true; chime();
@@ -35,13 +35,14 @@ const AuroraWake = () => {
       void listen({
         continuous: true,
         onPartial: hit, onFinal: hit,
-        onError: (e) => { if (e === "not-allowed" || e === "service-not-allowed") { fails = 99; } },
+        onError: (e) => { errored = true; if (e === "not-allowed" || e === "service-not-allowed") fails = 99; },
         onEnd: () => {
           if (heard) return;
-          fails++;
-          timer.current = window.setTimeout(run, Math.min(5000, 400 * fails));
+          // a normal end (silence timeout) restarts at once so there's no deaf gap; only errors slow it down
+          if (errored) fails++; else fails = 0;
+          timer.current = window.setTimeout(run, errored ? Math.min(5000, 500 * fails) : 150);
         },
-      }).then((l) => { cur.current = l; fails = Math.max(0, fails - 1); });
+      }).then((l) => { cur.current = l; });
     };
 
     const refresh = () => { if (wanted() && fails < 99) run(); else stop(); };

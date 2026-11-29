@@ -112,20 +112,25 @@ export interface ListenOpts {
   continuous?: boolean;
 }
 
+let srReady = false;
+
 /** Starts one recognition run. Always call the returned stop() when done. */
 export async function listen(o: ListenOpts): Promise<Listener> {
   if (native() && !nativeSR() && !webSR()) { o.onError?.("update-app"); o.onEnd?.(); return { stop() {} }; }
   if (nativeSR()) {
     const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-    try {
-      const av = await SpeechRecognition.available();
-      if (!av.available) { o.onError?.("no-service"); o.onEnd?.(); return { stop() {} }; }
-    } catch (e) { o.onError?.(`plugin: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
-    try {
-      let perm = await SpeechRecognition.checkPermissions();
-      if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
-      if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
-    } catch (e) { o.onError?.(`permission: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
+    if (!srReady) {
+      try {
+        const av = await SpeechRecognition.available();
+        if (!av.available) { o.onError?.("no-service"); o.onEnd?.(); return { stop() {} }; }
+      } catch (e) { o.onError?.(`plugin: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
+      try {
+        let perm = await SpeechRecognition.checkPermissions();
+        if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
+        if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
+      } catch (e) { o.onError?.(`permission: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
+      srReady = true; // checked once per app run, so every later turn starts listening straight away
+    }
     let last = ""; let ended = false;
     const finish = async () => {
       if (ended) return; ended = true;

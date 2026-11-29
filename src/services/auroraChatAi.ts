@@ -3,11 +3,11 @@ import { authHeader } from "@/utils/authFetch";
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
 /** One-shot Aurora call (no web search, no actions): returns the full text. */
-export async function askAurora(instruction: string, transcript: string): Promise<string> {
+export async function askAurora(instruction: string, transcript = ""): Promise<string> {
   const r = await fetch(CHAT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: await authHeader() },
-    body: JSON.stringify({ mode: "tool", messages: [{ role: "user", content: `${instruction}\n\n---\n${transcript}` }] }),
+    body: JSON.stringify({ mode: "tool", messages: [{ role: "user", content: transcript ? `${instruction}\n\n---\n${transcript}` : instruction }] }),
   });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Aurora is unavailable right now.");
   const reader = r.body!.getReader(); const dec = new TextDecoder(); let buf = "", out = "";

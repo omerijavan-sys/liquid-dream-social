@@ -4,7 +4,6 @@ import { X, Mic, MicOff, Keyboard, Square, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { useNavigate } from "react-router-dom";
-import SiriOrb from "./SiriOrb";
 import AuroraAura from "./AuroraAura";
 import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";

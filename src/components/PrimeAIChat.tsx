@@ -7,6 +7,7 @@ import AuroraAura from "./AuroraAura";
 import AuroraDock from "./AuroraDock";
 import { setWakeEnabled, wakeEnabled } from "./AuroraWake";
 import { Capacitor } from "@capacitor/core";
+import { askAurora } from "@/services/auroraChatAi";
 import { listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 import { ImageCard, SongCard } from "./AuroraCreations";
 import { parseSongSpec, type SongSpec } from "@/features/aurora/songComposer";
@@ -200,23 +201,9 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; if (docRef.current) docRef.current.value = ""; }
   };
 
-  const askOnce = async (prompt: string) => {
-    const resp = await fetch(CHAT_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: await authHeader() }, body: JSON.stringify({ messages: [{ role: "user", content: prompt }] }) });
-    if (!resp.ok) { const e = await resp.json().catch(() => ({})); throw new Error(e.error || `Error ${resp.status}`); }
-    const reader = resp.body?.getReader(); if (!reader) throw new Error("No stream");
-    const dec = new TextDecoder(); let buf = "", out = "";
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buf.indexOf("\n")) !== -1) {
-        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
-        if (!line.startsWith("data: ")) continue;
-        try { out += JSON.parse(line.slice(6)).choices?.[0]?.delta?.content ?? ""; } catch { /* partial */ }
-      }
-    }
-    return out;
-  };
+  // one-shot requests (song lyrics, image prompts) skip web search and chat persona: faster and cleaner
+  const askOnce = (prompt: string) => askAurora(prompt);
+
 
   /** Image / song requests, from the mode chips or natural phrases. Returns true when handled. */
   const create = async (text: string): Promise<boolean> => {

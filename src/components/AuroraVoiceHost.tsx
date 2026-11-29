@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuroraWake from "./AuroraWake";
+import { warmSpeech } from "@/lib/auroraSpeech";
 
-const SiriAssistant = lazy(() => import("./SiriAssistant"));
+const loadSiri = () => import("./SiriAssistant");
+const SiriAssistant = lazy(loadSiri);
 
 /** App-wide home of Aurora's hands-free voice mode: opens from the chat's Voice mode button or the "Hey Aurora" wake phrase. */
 const AuroraVoiceHost = () => {
@@ -23,6 +25,10 @@ const AuroraVoiceHost = () => {
       } catch { /* not on Android */ }
     };
     void check();
+    // preload voice mode while the app is idle, so tapping Voice mode or "Hey Aurora" opens instantly
+    const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
+    const pre = () => { void loadSiri(); warmSpeech(); };
+    if (idle) idle(pre); else setTimeout(pre, 3000);
     window.addEventListener("auroraAssist", check);
     return () => { window.removeEventListener("aurora:voice", on); window.removeEventListener("auroraAssist", check); };
   }, [navigate]);
