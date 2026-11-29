@@ -45,7 +45,7 @@ const ACTIONS = `When the user asks you to DO something in the app (open a page,
 [[ACTION:{"type":"play","query":"song or artist"}]]  [[ACTION:{"type":"music","cmd":"pause|resume|next|prev|stop|open"}]]
 Phone (Android app): [[ACTION:{"type":"device","cmd":"openApp","name":"app name"}]] [[ACTION:{"type":"device","cmd":"call","name":"contact"}]] [[ACTION:{"type":"device","cmd":"sms","name":"contact","body":"text"}]] [[ACTION:{"type":"device","cmd":"alarm","hour":7,"minutes":30}]] [[ACTION:{"type":"device","cmd":"timer","seconds":300}]] [[ACTION:{"type":"device","cmd":"flashlight","on":true}]] [[ACTION:{"type":"device","cmd":"volume","action":"up|down|max|mute|unmute|set","level":50}]] [[ACTION:{"type":"device","cmd":"settings","page":"wifi|bluetooth|display|sound|battery|airplane|location"}]] [[ACTION:{"type":"device","cmd":"navigateTo","query":"place"}]] [[ACTION:{"type":"device","cmd":"battery"}]]
 PC (paired Windows PC): [[ACTION:{"type":"pc","cmd":{"type":"open_app","name":"chrome"}}]] [[ACTION:{"type":"pc","cmd":{"type":"open_url","url":"https://..."}}]] [[ACTION:{"type":"pc","cmd":{"type":"volume","action":"up|down|mute"}}]] [[ACTION:{"type":"pc","cmd":{"type":"media","action":"playpause|next|prev"}}]] [[ACTION:{"type":"pc","cmd":{"type":"lock|sleep|shutdown|restart|cancel_shutdown|screenshot|desktop"}}]] [[ACTION:{"type":"pc","cmd":{"type":"type_text","text":"..."}}]] [[ACTION:{"type":"pc","cmd":{"type":"close_app","name":"chrome"}}]]
-Always pick the closest action and DO it; never say you cannot when an action above fits. Calls, texts, shutdown and restart are confirmed by the app automatically, so just emit the tag.
+Always pick the closest action and DO it, then always add a short spoken sentence after the tag; never say you cannot when an action above fits. Calls, texts, shutdown and restart are confirmed by the app automatically, so just emit the tag.
 Example: user says "message John" -> [[ACTION:{"type":"message","username":"John"}]] Opening your chat with John.
 Never take payments, delete anything, change passwords or sign out; if asked, explain the user must do that themselves. If the user is only chatting or asking a question, reply normally with no tag. `;
 
@@ -124,51 +124,60 @@ serve(async (req) => {
       ],
       stream: true,
     });
-    // Try each provider in turn: a rate limit or outage on one just moves on to the next.
-    let response: Response | null = null; let lastStatus = 0;
+    // Try each provider in turn. A provider only counts if it actually produces answer text: some return 200
+    // but stream nothing useful (reasoning only), so we peek at the stream and move on if it comes back empty.
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const contentOf = (j: string): string => { try { return JSON.parse(j).choices?.[0]?.delta?.content ?? ""; } catch { return ""; } };
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null; let lastStatus = 0;
+    let pre: string[] = []; let buf = "";
     for (const c of candidates(mode === "voice", hasImage)) {
       try {
-        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 9000);
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12000);
         const r = await fetch(c.url, { method: "POST", headers: c.headers, body: payload(c.model, c.extra), signal: ctrl.signal });
+        if (!r.ok) { clearTimeout(t); lastStatus = r.status; console.error("AI provider failed:", c.label, r.status, (await r.text()).slice(0, 200)); if (r.status === 429) await new Promise((x) => setTimeout(x, 700)); continue; }
+        const rd = r.body!.getReader(); let got = false; pre = []; buf = "";
+        while (!got) {
+          const { done, value } = await rd.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i: number;
+          while ((i = buf.indexOf("\n")) !== -1) {
+            const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+            if (!line.startsWith("data: ") || line.slice(6) === "[DONE]") continue;
+            const txt = contentOf(line.slice(6));
+            if (txt) { pre.push(txt); got = true; }
+          }
+        }
         clearTimeout(t);
-        if (r.ok) { response = r; break; }
-        lastStatus = r.status; console.error("AI provider failed:", c.label, r.status, (await r.text()).slice(0, 200));
-        if (r.status === 429) await new Promise((x) => setTimeout(x, 700));
+        if (got) { reader = rd; break; }
+        console.error("AI provider returned no answer:", c.label, c.model); lastStatus = lastStatus || 502;
       } catch (e) { console.error("AI provider error:", c.label, e instanceof Error ? e.message : e); }
     }
 
-    if (!response) {
-      const msg = lastStatus === 429 ? "Aurora is busy right now. Please try again in a few seconds." : "AI service unavailable";
+    if (!reader) {
+      const msg = lastStatus === 429 ? "Aurora is busy right now. Please try again in a few seconds." : "Aurora couldn't think of an answer just now. Please try again.";
       return new Response(JSON.stringify({ error: msg }), { status: lastStatus === 429 ? 429 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // Some free models stream hundreds of internal "reasoning" chunks before the answer. Forward only real
-    // answer text so the app shows it as soon as it exists, and say so plainly if nothing useful comes back.
-    const enc = new TextEncoder(), dec = new TextDecoder();
-    let buf = "", gotAnswer = false;
+    const rdr = reader;
     const out = new ReadableStream({
       async start(controller) {
-        const reader = response.body!.getReader();
         const send = (o: unknown) => controller.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`));
+        for (const txt of pre) send({ choices: [{ delta: { content: txt } }] });
         try {
           while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await rdr.read();
             if (done) break;
             buf += dec.decode(value, { stream: true });
             let i: number;
             while ((i = buf.indexOf("\n")) !== -1) {
               const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-              if (!line.startsWith("data: ")) continue;
-              const j = line.slice(6);
-              if (j === "[DONE]") continue;
-              try {
-                const c = JSON.parse(j).choices?.[0]?.delta?.content;
-                if (c) { gotAnswer = true; send({ choices: [{ delta: { content: c } }] }); }
-              } catch (_) { /* ignore malformed chunk */ }
+              if (!line.startsWith("data: ") || line.slice(6) === "[DONE]") continue;
+              const txt = contentOf(line.slice(6));
+              if (txt) send({ choices: [{ delta: { content: txt } }] });
             }
           }
         } catch (e) { console.error("stream error:", e); }
-        if (!gotAnswer) send({ choices: [{ delta: { content: "Sorry, I couldn't come up with an answer just now. Please try again in a moment." } }] });
         controller.enqueue(enc.encode("data: [DONE]\n\n"));
         controller.close();
       },
