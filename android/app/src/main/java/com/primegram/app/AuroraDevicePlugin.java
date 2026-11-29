@@ -316,6 +316,14 @@ public class AuroraDevicePlugin extends Plugin {
         done(call, launch(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) || launch(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)), null);
     }
 
+    /** The assistant page has drawn Aurora: remove the native placeholder orb. */
+    @PluginMethod
+    public void assistantReady(PluginCall call) {
+        final AssistantActivity a = AssistantActivity.current;
+        if (a != null) a.runOnUiThread(a::webReady);
+        call.resolve();
+    }
+
     /** Closes the see-through assistant window. */
     @PluginMethod
     public void closeAssistant(PluginCall call) {

@@ -16,6 +16,8 @@ interface AuroraDevicePlugin {
   a11yStatus(): Promise<{ enabled: boolean }>;
   consumeAssist(): Promise<{ pending: boolean; path?: string; wake?: string }>;
   closeAssistant(o?: { keepAlive?: boolean }): Promise<void>;
+  /** Removes the native placeholder orb once the assistant page is on screen (older apps lack it). */
+  assistantReady?(): Promise<void>;
   whatsapp(o: { number: string; body: string; send?: boolean }): Promise<DeviceResult & { sent?: boolean }>;
   pinShortcut(): Promise<DeviceResult>;
   shareFile(o: { data?: string; url?: string; name: string; mime: string; text?: string; app?: "whatsapp" | "any" }): Promise<DeviceResult & { app?: string }>;
