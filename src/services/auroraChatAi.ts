@@ -96,3 +96,20 @@ export async function transcribe(audio: Blob): Promise<string> {
   if (!r.ok) throw new Error(j.error ?? "Couldn't transcribe");
   return String(j.text ?? "").trim();
 }
+
+/**
+ * Gentle safety check before something is posted: returns a short reason if the text looks like harassment, hate,
+ * threats, sexual content about minors or a scam; null when fine (or if the check can't run in time).
+ */
+export async function safetyNote(text: string): Promise<string | null> {
+  const t = text.trim();
+  if (t.length < 4) return null;
+  try {
+    const raw = await Promise.race([
+      askAurora("You are a content safety checker for a social app in Kenya. Reply with exactly OK if the text is fine. Otherwise reply WARN: and a reason of at most 10 words. Only warn for harassment or bullying, hate speech (including tribal), threats, sexual content involving minors, or scams. Swearing, jokes, slang and strong opinions are fine.", t),
+      new Promise<string>((res) => setTimeout(() => res("OK"), 4000)),
+    ]);
+    const m = raw.trim().match(/^WARN:?\s*(.+)/i);
+    return m ? m[1].slice(0, 120) : null;
+  } catch { return null; }
+}

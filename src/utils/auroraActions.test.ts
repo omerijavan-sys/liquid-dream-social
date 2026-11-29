@@ -88,4 +88,8 @@ describe("PC control", () => {
     expect(parseIntent("whatsapp mum saying good night")).toMatchObject({ action: { cmd: "whatsapp", name: "mum", body: "good night" } });
     expect(parseIntent("text mary saying hello")).toMatchObject({ action: { cmd: "sms", name: "mary" } });
   });
+  it("understands AI playlist requests", () => {
+    expect(parseIntent("make me a playlist for studying")).toMatchObject({ action: { type: "playlist", mood: "studying" } });
+    expect(parseIntent("play some music for the gym")).toMatchObject({ action: { type: "playlist", mood: "the gym" } });
+  });
 });

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { askAurora } from "@/services/auroraChatAi";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import VideoThumb from "@/components/VideoThumb";
 import { motion } from "framer-motion";
@@ -16,6 +17,7 @@ const HISTORY_KEY = "primegram-search-history";
 const readHistory = (): string[] => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } };
 
 const SearchPage = () => {
+  const [aiTerms, setAiTerms] = useState<string[]>([]);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [results, setResults] = useState<any[]>([]);
   const [following, setFollowing] = useState<Set<string>>(new Set());
@@ -84,7 +86,25 @@ const SearchPage = () => {
       ).ilike("caption", `%${q}%`).order("created_at", { ascending: false }).limit(60),
     ]);
     setResults(data || []);
-    setPostResults(await dropDeadMedia(posts || [], postMediaUrls));
+    let found = posts || [];
+    setAiTerms([]);
+    // Ask in plain words ("funny videos from Nairobi"): Aurora turns the request into keywords (English + Swahili)
+    if (q.split(/\s+/).length >= 3 || found.length === 0) {
+      try {
+        const raw = await askAurora(`Turn this social media search into up to 6 short search keywords or hashtags that would appear in post captions (include Swahili/Sheng equivalents where natural). Output only the keywords, comma-separated, no #.`, q);
+        const terms = [...new Set(raw.split(/[,\n]/).map((t) => t.replace(/[#%,()"]/g, "").trim().toLowerCase()).filter((t) => t.length > 1))].slice(0, 6);
+        if (terms.length) {
+          setAiTerms(terms);
+          let qb = supabase.from("posts").select("*").neq("media_type", "story");
+          if (readContentPrefs().safeSearch) qb = qb.eq("is_adult", false);
+          const { data: more } = await qb.or(terms.map((t) => `caption.ilike.%${t}%`).join(",")).order("created_at", { ascending: false }).limit(60);
+          const seen = new Set(found.map((x) => x.id));
+          found = [...found, ...(more ?? []).filter((x) => !seen.has(x.id))];
+          if (!(data || []).length) setMode("posts");
+        }
+      } catch { /* plain results only */ }
+    }
+    setPostResults(await dropDeadMedia(found, postMediaUrls));
   };
 
   const toggleFollow = async (targetId: string) => {
@@ -110,7 +130,7 @@ const SearchPage = () => {
             onFocus={() => setFocused(true)}
             onKeyDown={e => e.key === "Enter" && void search()}
             autoComplete="off" enterKeyHint="search"
-            placeholder="Search users..."
+            placeholder="Search people, or ask: funny videos from Nairobi"
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
           />
           {focused && query.trim() && (
@@ -142,6 +162,9 @@ const SearchPage = () => {
           ))}
         </div>
 
+        {aiTerms.length > 0 && (
+          <p className="mb-3 text-xs text-muted-foreground">✨ Aurora also searched: {aiTerms.join(", ")}</p>
+        )}
         {mode === "posts" && (
           postResults.length === 0 ? (
             <p className="text-center text-sm text-muted-foreground py-16">No posts found</p>

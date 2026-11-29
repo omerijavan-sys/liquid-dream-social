@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { getBlockedIds } from "@/utils/blocks";
 import AiTranslate from "@/components/AiTranslate";
-import { askAurora, previewForAI } from "@/services/auroraChatAi";
+import { askAurora, previewForAI, safetyNote } from "@/services/auroraChatAi";
 
 interface Comment {
   id: string;
@@ -68,6 +68,8 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
     if (!content) return;
     if (content.length > 1000) return toast.error("Comment is too long");
     setSending(true);
+    const note = await safetyNote(content);
+    if (note && !window.confirm(`Aurora thinks this comment may hurt someone: ${note}.\n\nPost it anyway?`)) { setSending(false); return; }
     const { error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user.id, content });
     setSending(false);
     if (error) return toast.error("Couldn't post comment");

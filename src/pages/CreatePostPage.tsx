@@ -26,7 +26,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { aiCaptions, polishCaption } from "@/services/auroraChatAi";
+import { aiCaptions, polishCaption, safetyNote } from "@/services/auroraChatAi";
 import { suggestCaptions } from "@/utils/aiCaption";
 import { readContentPrefs } from "@/components/SettingsExtras";
 import { runInBackground } from "@/utils/backgroundUpload";
@@ -465,11 +465,14 @@ const CreatePostPage = () => {
     );
   };
 
-  const handlePost = () => {
+  const handlePost = async () => {
     if (!user || (!file && !caption.trim())) {
       toast.error("Add a photo, video, or some text first");
       return;
     }
+    // Aurora's gentle safety check on the caption (never blocks, only asks)
+    const note = caption.trim() ? await safetyNote(caption) : null;
+    if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
     const snap = { file, caption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss };
     const hadMedia = Boolean(file);

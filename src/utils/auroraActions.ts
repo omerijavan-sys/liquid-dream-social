@@ -14,6 +14,7 @@ export type AuroraAction =
   | { type: "message"; username: string }
   | { type: "profile"; username: string }
   | { type: "briefing" }
+  | { type: "playlist"; mood: string }
   | { type: "back" }
   | { type: "reload" }
   | { type: "scroll"; direction: "up" | "down" }
@@ -111,6 +112,11 @@ export async function runAction(a: AuroraAction, navigate: (to: string | number)
     }
     case "device": return runDevice(a);
     case "pc": return runPc(a.cmd);
+    case "playlist": {
+      const { playAiPlaylist } = await import("@/features/aurora/aiPlaylist");
+      const r = await playAiPlaylist(a.mood).catch(() => ({ count: 0, first: undefined }));
+      return r.count ? `Here's a ${a.mood} playlist. Starting with ${r.first}.` : "I couldn't build that playlist right now.";
+    }
     case "briefing": return (await import("./auroraBriefing")).buildBriefing().catch(() => "I couldn't put your briefing together just now.");
     case "back": navigate(-1); return null;
     case "reload": window.location.reload(); return null;
@@ -141,6 +147,7 @@ export function parseIntent(raw: string): Intent | null {
 
   const pc = parsePc(t); if (pc) return pc;
   const ph = parsePhoneScreen(t); if (ph) return ph;
+  if ((m = t.match(/^(?:make|create|build|give|play)(?: me)? (?:a |some )?(?:playlist|mix|songs|music)(?: for| to| about| of)? (.+)$/))) return { action: { type: "playlist", mood: m[1].trim() }, say: "" };
   if (/^(good (morning|afternoon|evening)|morning|brief me|my briefing|(morning |daily )?briefing|catch me up|what'?s (up|new|happening)( today)?)$/.test(t)) return { action: { type: "briefing" }, say: "" };
   if (/^(stop|shut up|be quiet|quiet|cancel|never ?mind)$/.test(t)) return { stop: true };
   if (/^(go back|back|previous page|return)$/.test(t)) return { action: { type: "back" }, say: "Going back." };

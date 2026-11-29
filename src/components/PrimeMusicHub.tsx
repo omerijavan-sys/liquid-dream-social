@@ -231,6 +231,17 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
     </div>
   );
 
+  const [aiBusy, setAiBusy] = useState(false);
+  const aiList = async (mood: string) => {
+    setAiBusy(true);
+    try {
+      const { playAiPlaylist } = await import("@/features/aurora/aiPlaylist");
+      const r = await playAiPlaylist(mood);
+      if (r.count) toast.success(`${r.count} songs for "${mood}". Playing ${r.first}`); else toast.error("Aurora couldn't build that playlist");
+    } catch { toast.error("Aurora couldn't build that playlist"); }
+    setAiBusy(false);
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -261,6 +272,15 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
               <Search className="h-4 w-4 text-white/60" />
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search songs, artists, playlists…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-white/40" />
               {query && <button onClick={() => setQuery("")} aria-label="Clear"><X className="h-4 w-4 text-white/60" /></button>}
+            </div>
+            <div className={`rounded-2xl p-3 ${glass}`}>
+              <p className="text-xs font-semibold text-white/80">✨ Aurora's playlist for…</p>
+              <div className="mt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                {["Studying", "Gym", "Sunday chill", "Road trip", "Heartbreak", "Party", "Worship"].map(m => (
+                  <button key={m} disabled={aiBusy} onClick={() => void aiList(m)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs disabled:opacity-50">{m}</button>
+                ))}
+                <button disabled={aiBusy} onClick={() => { const m = window.prompt("What's the mood or moment?"); if (m?.trim()) void aiList(m.trim()); }} className="shrink-0 rounded-full bg-emerald-400/25 px-3 py-1.5 text-xs disabled:opacity-50">{aiBusy ? "Picking…" : "Your own…"}</button>
+              </div>
             </div>
             <div className="flex gap-2">
               {TABS.map(t => (
