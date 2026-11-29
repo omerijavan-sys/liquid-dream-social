@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import AiTranslate from "@/components/AiTranslate";
 import { useDataSaver } from "@/lib/dataSaver";
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import AiCover, { isBrokenMedia } from "@/components/AiCover";
@@ -421,6 +422,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               <span className="text-foreground/70">{caption}</span>
             </p>
           )}
+          {caption && <AiTranslate text={caption} className="mb-1 block" />}
           {allowComments && !showComments && commentCount > 0 && (
             <button onClick={() => setShowComments(true)} className="text-sm text-muted-foreground mt-1">View all {commentCount} comments</button>
           )}

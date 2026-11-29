@@ -86,3 +86,13 @@ export async function aiBios(about: string, name: string): Promise<string[]> {
   const raw = await askAurora(`Write 3 different short Instagram-style bios (max 80 characters each, 1-2 emojis) for ${name || "this person"}. About them: "${about || "creative person on Primegram"}". Output only the 3 bios, one per line.`);
   return lines(raw, 3);
 }
+
+/** Speech to text (Whisper on Primegram's server), e.g. for voice notes. */
+export async function transcribe(audio: Blob): Promise<string> {
+  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/aurora-stt`, {
+    method: "POST", headers: { "Content-Type": audio.type || "audio/webm", Authorization: await authHeader() }, body: audio,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error ?? "Couldn't transcribe");
+  return String(j.text ?? "").trim();
+}

@@ -5,6 +5,8 @@ import { Send, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { getBlockedIds } from "@/utils/blocks";
+import AiTranslate from "@/components/AiTranslate";
+import { askAurora, previewForAI } from "@/services/auroraChatAi";
 
 interface Comment {
   id: string;
@@ -20,6 +22,22 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [thinking, setThinking] = useState(false);
+  // Aurora suggests friendly comments based on the post (its caption, or the photo itself) and what others said
+  const suggest = async () => {
+    setThinking(true);
+    try {
+      const { data: p } = await supabase.from("posts").select("caption, media_url, media_type").eq("id", postId).maybeSingle();
+      let img: string | undefined;
+      if (p?.media_url && p.media_type === "image") {
+        try { const b = await (await fetch(p.media_url)).blob(); img = (await previewForAI(new File([b], "p.jpg", { type: b.type || "image/jpeg" }))) ?? undefined; } catch { /* caption only */ }
+      }
+      const raw = await askAurora(`Suggest 3 short, warm, natural comments (max 10 words each, 0-1 emoji) someone could leave on this post. Caption: "${p?.caption ?? ""}". Earlier comments: ${comments.slice(-5).map((c) => `"${c.content}"`).join(", ") || "none"}. Kenyan audience; English or light Sheng. Output only the 3 comments, one per line.`, "", img);
+      setIdeas(raw.split("\n").map((s) => s.replace(/^[-*\d.)\s"]+|"$/g, "").trim()).filter(Boolean).slice(0, 3));
+    } catch { toast.error("Aurora couldn't think of one right now"); }
+    setThinking(false);
+  };
 
   const load = async () => {
     const { data, error } = await supabase
@@ -75,6 +93,7 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
             <div key={c.id} className="flex items-start gap-2 text-sm">
               <p className="flex-1 text-foreground/90">
                 <span className="font-semibold">{c.username || "user"}</span> {c.content}
+                <AiTranslate text={c.content} className="ml-1" />
                 <span className="block text-xs text-muted-foreground">
                   {formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}
                 </span>
@@ -88,7 +107,13 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
           ))}
         </div>
       )}
+      {ideas.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {ideas.map((i) => <button key={i} type="button" onClick={() => { setText(i); setIdeas([]); }} className="shrink-0 rounded-full bg-primary/15 px-3 py-1.5 text-xs text-primary">{i}</button>)}
+        </div>
+      )}
       <form onSubmit={submit} className="flex items-center gap-2">
+        <button type="button" disabled={thinking} onClick={() => void suggest()} aria-label="Suggest a comment with Aurora" className="depth-press text-base disabled:opacity-50">{thinking ? <Loader2 className="h-4 w-4 animate-spin" /> : "✨"}</button>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}

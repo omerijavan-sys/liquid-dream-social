@@ -19,6 +19,7 @@ import { Users } from "lucide-react";
 import { X, Globe } from "lucide-react";
 import GroupChats from "@/components/GroupChats";
 import AuroraChatTools from "@/components/AuroraChatTools";
+import VoiceNoteText from "@/components/VoiceNoteText";
 import VideoThumb from "@/components/VideoThumb";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { getBlockedIds } from "@/utils/blocks";
@@ -596,7 +597,7 @@ const MessagesPage = () => {
                     )}
                     {m.media_type === "image" && m.media_url && <button type="button" onClick={() => openLink(m.media_url!)}><img src={m.media_url} alt="Photo" className="mb-1 max-h-64 rounded-xl object-cover" /></button>}
                     {m.media_type === "video" && m.media_url && <video src={m.media_url} controls playsInline preload="none" className="mb-1 max-h-64 rounded-xl" />}
-                    {m.media_type === "audio" && m.media_url && <audio src={m.media_url} controls className="h-10 max-w-full" />}
+                    {m.media_type === "audio" && m.media_url && <><audio src={m.media_url} controls className="h-10 max-w-full" /><VoiceNoteText url={m.media_url} /></>}
                     {(m.media_type === "post" || m.media_type === "reel") && (
                       <button
                         onClick={() => navigate(m.media_type === "reel" ? `/reels?r=${m.shared_ref}` : `/?post=${m.shared_ref}`)}
