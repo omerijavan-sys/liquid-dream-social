@@ -14,6 +14,7 @@ import AndroidDownloadCard from "@/components/AndroidDownloadCard";
 import PcConnectCard from "@/components/PcConnectCard";
 import ShareListeningToggle from "@/components/ShareListeningToggle";
 import DataSaverToggle from "@/components/DataSaverToggle";
+import AiBioHelper from "@/components/AiBioHelper";
 import AssistantSetupCard from "@/components/AssistantSetupCard";
 import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
@@ -301,6 +302,7 @@ const SettingsPage = () => {
             <div>
               <label className="text-caption text-muted-foreground block mb-1.5">Bio</label>
               <textarea value={bio} onChange={e => setBio(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm outline-none resize-none h-20" />
+              <AiBioHelper name={displayName || username} current={bio} onPick={setBio} />
             </div>
             <button onClick={saveProfile} disabled={saving} className="depth-press w-full py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
               {saving ? "Saving..." : "Save Changes"}

@@ -26,6 +26,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { aiCaptions, polishCaption } from "@/services/auroraChatAi";
 import { suggestCaptions } from "@/utils/aiCaption";
 import { readContentPrefs } from "@/components/SettingsExtras";
 import { runInBackground } from "@/utils/backgroundUpload";
@@ -706,13 +707,20 @@ const CreatePostPage = () => {
                 <div className="mt-2 border-t border-white/10 pt-2">
                   <button type="button" disabled={suggesting} onClick={async () => {
                     setSuggesting(true);
-                    const r = await suggestCaptions({ mediaType: file ? mediaType : "text", music: track?.title, hint: caption });
-                    setSuggestions(r.captions);
-                    if (!r.ai) toast.info("Showing built-in ideas — the AI service isn't connected yet");
+                    // Aurora looks at the actual photo / video frame; built-in ideas only if the AI can't be reached
+                    try { const c = await aiCaptions({ file: file ?? null, hint: caption, music: track?.title }); if (c.length) setSuggestions(c); else throw new Error("empty"); }
+                    catch { const r = await suggestCaptions({ mediaType: file ? mediaType : "text", music: track?.title, hint: caption }); setSuggestions(r.captions); }
                     setSuggesting(false);
                   }} className="depth-press rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary disabled:opacity-60">
-                    {suggesting ? "Thinking…" : "✨ Suggest caption"}
+                    {suggesting ? "Aurora is looking…" : file ? "✨ Caption from my photo" : "✨ Suggest caption"}
                   </button>
+                  {caption.trim().length > 3 && (
+                    <button type="button" disabled={suggesting} onClick={async () => {
+                      setSuggesting(true);
+                      try { const t = await polishCaption(caption); if (t) setCaption(t); } catch { toast.error("Aurora couldn't polish it right now"); }
+                      setSuggesting(false);
+                    }} className="depth-press ml-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold disabled:opacity-60">🪄 Polish my caption</button>
+                  )}
                   <div className="mt-2 flex flex-col gap-1.5">
                     {suggestions.map(c => <button key={c} type="button" onClick={() => { setCaption(c); setSuggestions([]); }} className="rounded-xl bg-secondary/50 px-3 py-2 text-left text-xs text-foreground">{c}</button>)}
                   </div>
