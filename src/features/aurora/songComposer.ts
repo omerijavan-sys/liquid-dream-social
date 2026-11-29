@@ -143,3 +143,6 @@ export async function encodeSong(buf: AudioBuffer): Promise<{ blob: Blob; ext: s
   } catch { /* fall back to WAV */ }
   return { blob: toWav(buf), ext: "wav" };
 }
+
+/** Instruction for the AI to write a song as JSON that parseSongSpec understands. */
+export const SONG_PROMPT = `You are a songwriter and music producer. Reply with ONLY one JSON object, no prose, no code fences, with keys: title (string), lyrics (string, 2 verses and a chorus, lines separated by \\n, section tags like [Chorus] allowed), bpm (number 70-150), key (one of C,C#,D,Eb,E,F,F#,G,Ab,A,Bb,B), mode ("major" or "minor"), style (one of afrobeat,pop,lofi,trap,rnb,gospel,dance), progression (array of 4 scale degrees 1-7). Song request: `;

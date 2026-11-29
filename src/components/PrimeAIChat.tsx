@@ -10,7 +10,7 @@ import { Capacitor } from "@capacitor/core";
 import { askAurora } from "@/services/auroraChatAi";
 import { listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 import { ImageCard, SongCard } from "./AuroraCreations";
-import { parseSongSpec, type SongSpec } from "@/features/aurora/songComposer";
+import { parseSongSpec, SONG_PROMPT, type SongSpec } from "@/features/aurora/songComposer";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -26,7 +26,7 @@ type Mode = "chat" | "image" | "song";
 
 const IMAGE_INTENT = /\b(?:create|generate|draw|make|paint|design|imagine)\s+(?:me\s+)?(?:an?\s+|some\s+)?(?:image|picture|photo|artwork|art|illustration|logo|wallpaper|poster|cover)\b\s*(?:of|for|showing|with|about)?\s*(.*)/i;
 const SONG_INTENT = /\b(?:create|write|make|compose|produce|generate)\s+(?:me\s+)?(?:an?\s+)?(?:\w+\s+)?(?:song|beat|track|tune|jingle)\b\s*(?:about|on|for|called|named|with)?\s*(.*)/i;
-const SONG_PROMPT = `You are a songwriter and music producer. Reply with ONLY one JSON object, no prose, no code fences, with keys: title (string), lyrics (string, 2 verses and a chorus, lines separated by \\n, section tags like [Chorus] allowed), bpm (number 70-150), key (one of C,C#,D,Eb,E,F,F#,G,Ab,A,Bb,B), mode ("major" or "minor"), style (one of afrobeat,pop,lofi,trap,rnb,gospel,dance), progression (array of 4 scale degrees 1-7). Song request: `;
+
 
 const toDataUrl = (file: File, max = 1280) => new Promise<string>((resolve, reject) => {
   const img = new Image();
