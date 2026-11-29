@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import TopNavBar from "@/components/TopNavBar";
 import GlassTabBar from "@/components/GlassTabBar";
 import DailyDrops from "@/features/drops/DailyDrops";
+import ChallengeBanner from "@/features/challenges/ChallengeBanner";
 import { FeedSkeleton } from "@/components/PostSkeleton";
 import WrappedBanner from "@/features/vibe/WrappedBanner";
 import { getBlockedIds } from "@/utils/blocks";
@@ -172,6 +173,7 @@ const Index = () => {
           <StoriesBar />
         </div>
         <DailyDrops />
+        <ChallengeBanner />
         <WrappedBanner />
         <SuggestedPeopleStrip />
         <TrendingStrip />

@@ -103,7 +103,8 @@ const CreatePostPage = () => {
   const isAdult = false; // Primempire removed
 
   useEffect(() => {
-    const state = location.state as { track?: PickedTrack } | null;
+    const state = location.state as { track?: PickedTrack; caption?: string } | null;
+    if (state?.caption) setCaption((c) => (c.includes(state.caption!.trim()) ? c : state.caption + c));
     if (state?.track) {
       setTrack(state.track);
       toast.success(`Added "${state.track.title}" to your post`);

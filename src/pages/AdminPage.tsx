@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ChallengeAdmin from "@/features/challenges/ChallengeAdmin";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -451,6 +452,7 @@ const AdminPage = () => {
               {full && <TabsTrigger value="tickets">Support ({(tickets ?? []).filter((t: any) => t.status === "open").length})</TabsTrigger>}
               {full && <TabsTrigger value="audit">Audit log</TabsTrigger>}
               {full && <TabsTrigger value="team">Team</TabsTrigger>}
+              {full && <TabsTrigger value="challenges">Challenges</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="users" className="mt-4 space-y-3">
@@ -759,6 +761,7 @@ const AdminPage = () => {
             </TabsContent>}
 
             {full && <TabsContent value="team" className="mt-4 space-y-3"><TeamPanel profiles={profiles ?? []} glass={glass} /></TabsContent>}
+            {full && <TabsContent value="challenges" className="mt-4 space-y-3"><ChallengeAdmin /></TabsContent>}
           </Tabs>
         </main>
       </div>
