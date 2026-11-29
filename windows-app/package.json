@@ -1,0 +1,19 @@
+{
+  "name": "primegram",
+  "productName": "Primegram",
+  "version": "1.0.0",
+  "description": "Primegram X for Windows",
+  "author": "Java Prime",
+  "main": "main.cjs",
+  "build": {
+    "appId": "ke.co.primegramx.desktop",
+    "productName": "Primegram",
+    "electronVersion": "33.2.1",
+    "copyright": "Primegram",
+    "directories": { "output": "../electron-release", "buildResources": "build" },
+    "files": ["main.cjs", "offline.html", "package.json"],
+    "npmRebuild": false,
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "artifactName": "Primegram-Setup.exe" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Primegram", "runAfterFinish": true }
+  }
+}

@@ -20,39 +20,33 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install installer toolchain
+        run: npm install --no-save --no-package-lock electron-builder@25.1.8 electron@33.2.1
 
-      - name: Install Electron toolchain
-        run: npm install --no-save electron@33.2.1 @electron/packager@18.3.6
-
-      - name: Build web assets (relative base for file://)
-        run: npx vite build --base=./
-
-      - name: Package Windows app
-        run: npx @electron/packager . "Primegram" --platform=win32 --arch=x64 --electron-version=33.2.1 --app-copyright="Primegram" --win32metadata.CompanyName="Primegram" --win32metadata.ProductName="Primegram" --out=electron-release --overwrite --ignore="^/src" --ignore="^/public" --ignore="^/android" --ignore="^/electron-release"
-
-      - name: Zip release
-        run: Compress-Archive -Path electron-release/Primegram-win32-x64/* -DestinationPath Primegram-windows.zip
-        shell: pwsh
+      - name: Build Windows installer (Primegram-Setup.exe)
+        run: npx electron-builder --projectDir windows-app --win nsis --x64 --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: primegram-windows
-          path: Primegram-windows.zip
+          path: electron-release/Primegram-Setup.exe
           retention-days: 30
 
-      - name: Attach to release
+      # One fixed release that always holds the newest installer, so the download link never changes.
+      - name: Publish installer
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: Primegram-windows.zip
-          tag_name: v${{ github.run_number }}
-          name: Primegram Build ${{ github.run_number }}
+          files: electron-release/Primegram-Setup.exe
+          tag_name: windows-latest
+          name: Primegram for Windows
+          body: Newest Primegram installer for Windows. Download Primegram-Setup.exe.
           draft: false
-          prerelease: true
+          prerelease: false
+          make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

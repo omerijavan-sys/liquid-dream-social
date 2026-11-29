@@ -9,6 +9,10 @@
       "destination": "/api/download"
     },
     {
+      "source": "/Primegram-Setup.exe",
+      "destination": "/api/download-windows"
+    },
+    {
       "source": "/invite/:code",
       "destination": "/api/invite?code=:code"
     },
