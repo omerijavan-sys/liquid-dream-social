@@ -6,9 +6,9 @@ const bearer = (k: string) => ({ "Content-Type": "application/json", Authorizati
 /** Free, fast providers first (Groq, Gemini), then your own key, then anonymous Pollinations as a last resort. */
 function candidates(voice: boolean, hasImage: boolean): Cand[] {
   const groq = Deno.env.get("GROQ_API_KEY"), gem = Deno.env.get("GEMINI_API_KEY"), own = Deno.env.get("AI_API_KEY");
-  const G: Cand | null = groq ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: Deno.env.get("GROQ_MODEL") ?? (voice ? "openai/gpt-oss-20b" : "openai/gpt-oss-120b"), label: "groq", extra: { reasoning_effort: "low" } } : null;
-  const G2: Cand | null = groq && voice ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: "openai/gpt-oss-120b", label: "groq-120b", extra: { reasoning_effort: "low" } } : null;
-  const M: Cand | null = gem ? { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", headers: bearer(gem), model: Deno.env.get("GEMINI_MODEL") ?? (voice ? "gemini-flash-lite-latest" : "gemini-2.5-flash"), label: "gemini", extra: { reasoning_effort: "low" } } : null;
+  const G: Cand | null = groq ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: Deno.env.get("GROQ_MODEL") ?? (voice ? "openai/gpt-oss-20b" : "openai/gpt-oss-120b"), label: "groq", extra: { reasoning_effort: "low", include_reasoning: false } } : null;
+  const G2: Cand | null = groq && voice ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: "openai/gpt-oss-120b", label: "groq-120b", extra: { reasoning_effort: "low", include_reasoning: false } } : null;
+  const M: Cand | null = gem ? { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", headers: bearer(gem), model: Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-lite-latest", label: "gemini", extra: { reasoning_effort: "low" } } : null;
   const O: Cand | null = own ? { url: `${(Deno.env.get("AI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`, headers: bearer(own), model: Deno.env.get("AI_MODEL") ?? "gpt-4o-mini", label: "key" } : null;
   const out: (Cand | null)[] = hasImage ? [M, O] : [G, M, G2, O]; // photos need a vision model: Gemini
   for (const m of ["openai-fast"]) out.push({ url: "https://text.pollinations.ai/openai", headers: { "Content-Type": "application/json" }, model: m, label: m });
