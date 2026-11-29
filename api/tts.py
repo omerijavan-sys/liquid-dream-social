@@ -59,6 +59,14 @@ class handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._send(204, b"")
 
+    def do_GET(self):
+        """Health check: synthesizes a fixed word (no user text accepted), so the voice can be tested without signing in."""
+        try:
+            n = len(asyncio.run(synth("Hi, I'm Aurora.", VOICES["ava"], "+6%", "+0Hz")))
+            self._send(200 if n else 502, json.dumps({"ok": bool(n), "bytes": n}).encode())
+        except Exception as e:  # noqa: BLE001
+            self._send(502, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}).encode())
+
     def do_POST(self):
         try:
             n = int(self.headers.get("content-length") or 0)
