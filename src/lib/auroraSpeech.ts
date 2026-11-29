@@ -38,6 +38,19 @@ export const stopSpeaking = () => {
 const clean = (t: string) => t.replace(/```[\s\S]*?```/g, " ").replace(/\[\[ACTION:[\s\S]*?\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[#*_`~>\[\]()]/g, "").replace(/\s+/g, " ").trim();
 const chunks = (t: string) => t.match(/[^.!?\n]+[.!?]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [t];
 
+let nativeVoice: Promise<number | undefined> | null = null;
+/** Looks up the phone's female voice once (this call is slow on Android, so never repeat it per reply). */
+const getNativeVoice = () => (nativeVoice ??= (async () => {
+  try {
+    const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+    const { voices } = await TextToSpeech.getSupportedVoices();
+    const en = voices.map((v, i) => ({ v, i })).filter((x) => /^en/i.test(x.v.lang));
+    return (en.find((x) => FEMALE.test(x.v.name) && !MALE.test(x.v.name)) ?? en.find((x) => !MALE.test(x.v.name)))?.i;
+  } catch { return undefined; }
+})());
+/** Call when Aurora opens so her voice is ready before the first reply. */
+export const warmSpeech = () => { if (nativeTTS()) void getNativeVoice(); else void pickWebVoice(); };
+
 /** Speaks `text` in a woman's voice. Resolves when finished (or immediately if no voice is available). */
 export async function speakAurora(text: string, onStart?: () => void): Promise<void> {
   const say = clean(text); if (!say) return;
@@ -45,12 +58,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
   if (nativeTTS()) {
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
-      let voice: number | undefined;
-      try {
-        const { voices } = await TextToSpeech.getSupportedVoices();
-        const en = voices.map((v, i) => ({ v, i })).filter((x) => /^en/i.test(x.v.lang));
-        voice = (en.find((x) => FEMALE.test(x.v.name) && !MALE.test(x.v.name)) ?? en.find((x) => !MALE.test(x.v.name)))?.i;
-      } catch { /* default voice */ }
+      const voice = await getNativeVoice();
       onStart?.();
       for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1, pitch: 1.12, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
       return;

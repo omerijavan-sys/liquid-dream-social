@@ -10,7 +10,7 @@ import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
-import { listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
+import { warmSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
@@ -42,6 +42,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   const navigate = useNavigate();
 
   const recognitionRef = useRef<Listener | null>(null);
+  const speakGenRef = useRef(0);
+  const halt = () => { speakGenRef.current++; stopSpeaking(); };
   const pendingRef = useRef<{ action: Parameters<typeof runAction>[0]; say: string } | null>(null);
   const wantListeningRef = useRef(false);
   const phaseRef = useRef<Phase>("idle");
@@ -135,7 +137,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
         speak(ask, () => { busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); });
         return;
       }
-      if (intent?.stop) { stopSpeaking(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); return; }
+      if (intent?.stop) { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); return; }
       if (intent?.action) {
         const problem = await runAction(intent.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(intent.action);
         done(problem ?? intent.say);
@@ -145,6 +147,13 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       const userMsg: Msg = { role: "user", content: text };
       const convo = [...history, userMsg].slice(-16);
       let full = "";
+      // Speak each finished sentence while the rest is still being written, so Aurora starts talking straight away.
+      let spokenLen = 0, streamedAny = false, chain: Promise<void> = Promise.resolve();
+      const gen = ++speakGenRef.current;
+      const sayNow = (sentence: string) => {
+        streamedAny = true;
+        chain = chain.then(() => (speakGenRef.current === gen ? speakAurora(sentence, () => setPhaseSafe("speaking")).catch(() => undefined) : undefined));
+      };
       try {
         const resp = await fetch(CHAT_URL, {
           method: "POST",
@@ -174,7 +183,12 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
               const delta = JSON.parse(json).choices?.[0]?.delta?.content;
               if (delta) {
                 full += delta;
-                setReply(splitAction(full).text);
+                const visible = splitAction(full).text;
+                setReply(visible);
+                if (!full.trimStart().startsWith("[[")) {
+                  const m = visible.slice(spokenLen).match(/^([\s\S]*?[.!?])\s+(?=\S)/);
+                  if (m) { spokenLen += m[0].length; sayNow(m[1]); }
+                }
               }
             } catch {}
           }
@@ -202,11 +216,19 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
         setReply(spoken);
       }
       setHistory([...convo, { role: "assistant" as const, content: spoken }].slice(-16));
-      speak(spoken, () => {
+      const afterSpeech = () => {
         busyRef.current = false;
         if (wantListeningRef.current) startRecognition();
         else setPhaseSafe("idle");
-      });
+      };
+      if (streamedAny && !parsed.action) {
+        const rest = spoken.slice(spokenLen).trim();
+        if (rest) sayNow(rest);
+        setPhaseSafe("speaking");
+        void chain.finally(afterSpeech);
+      } else {
+        speak(spoken, afterSpeech);
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [history, navigate, speak, stopRecognition],
@@ -265,7 +287,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       recognitionRef.current?.stop();
     } catch {}
     recognitionRef.current = null;
-    stopSpeaking();
+    halt();
     stopMeter();
     setPhaseSafe("idle");
   }, [stopMeter]);
@@ -274,6 +296,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("aurora:overlay", { detail: open }));
     if (open) {
+      warmSpeech();
       setTranscript("");
       setReply("");
       setNote("");
@@ -338,7 +361,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
                 </div>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">
-                <button onClick={() => { stopSpeaking(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
                 <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>
                 <button onClick={() => { endSession(); onClose(); }} aria-label="Close assistant" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
               </div>
