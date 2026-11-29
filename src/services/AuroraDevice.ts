@@ -14,7 +14,9 @@ interface AuroraDevicePlugin {
   navigateTo(o: { query: string }): Promise<DeviceResult>;
   battery(): Promise<{ level?: number; charging?: boolean }>;
   a11yStatus(): Promise<{ enabled: boolean }>;
-  consumeAssist(): Promise<{ pending: boolean }>;
+  consumeAssist(): Promise<{ pending: boolean; path?: string }>;
+  closeAssistant(): Promise<void>;
+  openPrimegram(o: { path: string }): Promise<void>;
   openAssistantSettings(): Promise<DeviceResult>;
   openA11ySettings(): Promise<DeviceResult>;
   a11y(o: { kind: string; text?: string; direction?: string; afterMs?: number }): Promise<DeviceResult & { needsSetup?: boolean; text?: string }>;

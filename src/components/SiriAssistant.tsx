@@ -21,6 +21,9 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onOpenTextChat?: () => void;
+  /** Assistant window over the home screen: pages open in the full app, and there is no minimize. */
+  overlay?: boolean;
+  externalNavigate?: (to: string | number) => void;
 }
 
 /**
@@ -28,7 +31,7 @@ interface Props {
  * Continuous speech recognition -> streamed AI reply -> spoken response,
  * then automatically resumes listening for a natural back-and-forth.
  */
-const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
+const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigate }: Props) => {
   const [phase, setPhase] = useState<Phase>("idle");
   const [intensity, setIntensity] = useState(0);
   const [transcript, setTranscript] = useState("");
@@ -36,7 +39,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
   const [note, setNote] = useState("");
   const [minimized, setMinimized] = useState(false);
   /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
-  const dockIfRemote = (a: { type?: string } | null | undefined) => { if (a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
+  const dockIfRemote = (a: { type?: string } | null | undefined) => { if (!overlay && a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
   useEffect(() => { if (!open) setMinimized(false); }, [open]);
   const [history, setHistory] = useState<Msg[]>([]);
   const navigate = useNavigate();
@@ -126,7 +129,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       if (pendingRef.current) {
         const p = pendingRef.current; pendingRef.current = null;
         const yes = /^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm|please do|affirmative|correct)\b/i.test(lower);
-        if (yes) { const problem = await runAction(p.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(p.action); done(problem ?? p.say); return; }
+        if (yes) { const problem = await runAction(p.action, (externalNavigate ?? navigate) as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(p.action); done(problem ?? p.say); return; }
         done("Okay, cancelled."); return;
       }
       const intent = parseIntent(text);
@@ -139,7 +142,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
       }
       if (intent?.stop) { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); return; }
       if (intent?.action) {
-        const problem = await runAction(intent.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(intent.action);
+        const problem = await runAction(intent.action, (externalNavigate ?? navigate) as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(intent.action);
         done(problem ?? intent.say);
         return;
       }
@@ -210,7 +213,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
         return;
       }
       if (parsed.action) {
-        const problem = await runAction(parsed.action, navigate as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(parsed.action);
+        const problem = await runAction(parsed.action, (externalNavigate ?? navigate) as never).catch(() => "Sorry, I couldn't do that."); dockIfRemote(parsed.action);
         if (problem) spoken = problem;
         if (!spoken) spoken = "Done.";
         setReply(spoken);
@@ -362,7 +365,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">
                 <button onClick={() => { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
-                <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>
+                {!overlay && <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>}
                 <button onClick={() => { endSession(); onClose(); }} aria-label="Close assistant" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
               </div>
             </motion.div>

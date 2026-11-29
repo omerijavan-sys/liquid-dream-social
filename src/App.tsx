@@ -100,7 +100,20 @@ const AuthRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-const App = () => (
+const AssistantOverlay = lazy(() => import("./pages/AssistantOverlay"));
+
+/** Android's assistant window (/assistant): just Aurora over the home screen, none of the app around it. */
+const AssistantApp = () => (
+  <QueryClientProvider client={queryClient}>
+    <BrowserRouter>
+      <AuthProvider>
+        <Suspense fallback={null}><AssistantOverlay /></Suspense>
+      </AuthProvider>
+    </BrowserRouter>
+  </QueryClientProvider>
+);
+
+const MainApp = () => (
   <ServiceStatusGate>
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -181,5 +194,7 @@ const App = () => (
   </QueryClientProvider>
   </ServiceStatusGate>
 );
+
+const App = () => (window.location.pathname === "/assistant" ? <AssistantApp /> : <MainApp />);
 
 export default App;

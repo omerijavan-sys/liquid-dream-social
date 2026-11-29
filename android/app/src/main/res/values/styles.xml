@@ -20,4 +20,16 @@
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">#060914</item>
     </style>
+
+    <!-- See-through window for the assistant overlay -->
+    <style name="AppTheme.Assistant" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

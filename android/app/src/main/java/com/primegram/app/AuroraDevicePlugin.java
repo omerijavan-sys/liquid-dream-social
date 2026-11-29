@@ -297,11 +297,31 @@ public class AuroraDevicePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("pending", MainActivity.assistPending);
         MainActivity.assistPending = false;
+        if (MainActivity.pendingPath != null) { r.put("path", MainActivity.pendingPath); MainActivity.pendingPath = null; }
         call.resolve(r);
     }
 
     @PluginMethod
     public void openAssistantSettings(PluginCall call) {
         done(call, launch(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) || launch(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)), null);
+    }
+
+    /** Closes the see-through assistant window. */
+    @PluginMethod
+    public void closeAssistant(PluginCall call) {
+        if (getActivity() != null) getActivity().finish();
+        call.resolve();
+    }
+
+    /** From the assistant window: open the full Primegram app at a page, then close the overlay. */
+    @PluginMethod
+    public void openPrimegram(PluginCall call) {
+        String path = call.getString("path", "/");
+        Intent i = new Intent(getContext(), MainActivity.class);
+        i.putExtra("aurora_path", path.startsWith("/") ? path : "/");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        getContext().startActivity(i);
+        if (getActivity() != null) getActivity().finish();
+        call.resolve();
     }
 }

@@ -33,14 +33,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.primegram.app" android:host="auth-callback" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.primegram.app.AURORA_ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
 
         </activity>
 
@@ -121,6 +113,19 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_primegram" />
 
+        <activity android:name=".AssistantActivity" android:exported="true" android:theme="@style/AppTheme.Assistant"
+            android:launchMode="singleTask" android:taskAffinity="com.primegram.app.assistant" android:excludeFromRecents="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.primegram.app.AURORA_ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <service android:name=".AuroraVoiceInteractionService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION" android:label="Aurora">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/aurora_voice_interaction" />
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>

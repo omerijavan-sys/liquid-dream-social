@@ -13,9 +13,13 @@ public class MainActivity extends BridgeActivity {
     public static final String ACTION_AURORA_ASSIST = "com.primegram.app.AURORA_ASSIST";
     /** Set when Android launched us as the digital assistant; the web app collects it with consumeAssist(). */
     public static volatile boolean assistPending = false;
+    /** A page the assistant overlay asked the full app to open (for example /profile). */
+    public static volatile String pendingPath = null;
 
     private void handleAssist(Intent i) {
         if (i == null) return;
+        String path = i.getStringExtra("aurora_path");
+        if (path != null && path.startsWith("/")) { pendingPath = path; if (getBridge() != null) getBridge().triggerWindowJSEvent("auroraAssist"); }
         String a = i.getAction();
         if (Intent.ACTION_ASSIST.equals(a) || ACTION_AURORA_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) {
             assistPending = true;

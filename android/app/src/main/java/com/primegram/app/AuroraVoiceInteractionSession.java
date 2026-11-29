@@ -12,7 +12,7 @@ public class AuroraVoiceInteractionSession extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
-        Intent i = new Intent(getContext(), MainActivity.class);
+        Intent i = new Intent(getContext(), AssistantActivity.class);
         i.setAction(MainActivity.ACTION_AURORA_ASSIST);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { startAssistantActivity(i); } catch (RuntimeException e) { getContext().startActivity(i); }
