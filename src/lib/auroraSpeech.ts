@@ -207,6 +207,49 @@ export interface ListenOpts {
   continuous?: boolean;
   /** Don't fall back to cloud transcription (used by the always-on wake listener, which would upload constantly). */
   noCloud?: boolean;
+  /** Microphone loudness 0-1 while listening (Android app). */
+  onLevel?: (v: number) => void;
+  /** The microphone is open and waiting for speech. */
+  onReady?: () => void;
+}
+
+let ownEars: boolean | undefined; // undefined = not tried yet; false = this app version doesn't have them
+/** Listens with Aurora's own native recognizer (accurate "ready" signal and real error codes). Null if this app lacks it. */
+async function ownListen(o: ListenOpts): Promise<Listener | null> {
+  if (ownEars === false) return null;
+  const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
+  if (!deviceAvailable()) { ownEars = false; return null; }
+  let last = "", ended = false, tries = 0;
+  const finish = () => {
+    if (ended) return; ended = true;
+    void handle.then((h) => h.remove()).catch(() => undefined);
+    if (last.trim()) o.onFinal(last.trim());
+    o.onEnd?.();
+  };
+  const start = () => AuroraDevice.listenStart({ lang: "en-US" });
+  const handle = AuroraDevice.addListener("auroraListen", (e) => {
+    if (ended) return;
+    if (e.type === "ready") o.onReady?.();
+    else if (e.type === "level") o.onLevel?.(e.value ?? 0);
+    else if (e.type === "partial") { last = e.text ?? last; o.onPartial?.(last); }
+    else if (e.type === "final") { last = e.text || last; finish(); }
+    else if (e.type === "error") {
+      const code = e.code ?? "error";
+      // the mic is still being handed over (from "Hey Aurora" or the last turn): try again quietly
+      if ((code === "busy" || code === "client" || code === "audio-capture") && tries < 3 && !last) { tries++; setTimeout(() => { if (!ended) void start().catch(() => undefined); }, 400 * tries); return; }
+      if (code !== "no-match" && code !== "speech-timeout") o.onError?.(code === "server" || code.startsWith("error-") ? "start-failed" : code);
+      finish();
+    }
+  });
+  await handle;
+  try { await start(); }
+  catch (err) {
+    const msg = String((err as { message?: string })?.message ?? err);
+    if (/not implemented|unimplemented/i.test(msg)) { ownEars = false; void handle.then((h) => h.remove()); return null; }
+    o.onError?.(msg === "not-allowed" || msg === "no-service" ? msg : "start-failed"); finish();
+  }
+  ownEars = true;
+  return { stop: () => { void AuroraDevice.listenStop().catch(() => undefined); setTimeout(finish, 1500); } };
 }
 
 let srReady = false;
@@ -214,6 +257,19 @@ let srReady = false;
 /** Starts one recognition run. Always call the returned stop() when done. */
 export async function listen(o: ListenOpts): Promise<Listener> {
   if (native() && !nativeSR() && !webSR()) { o.onError?.("update-app"); o.onEnd?.(); return { stop() {} }; }
+  if (native()) {
+    // ask for the microphone once (the older plugin still owns the permission prompt), then use Aurora's own ears
+    if (!srReady && nativeSR()) {
+      try {
+        const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
+        let perm = await SpeechRecognition.checkPermissions();
+        if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
+        if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
+      } catch { /* let Android decide */ }
+    }
+    const own = await ownListen(o);
+    if (own) { srReady = true; return own; }
+  }
   if (nativeSR()) {
     const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
     if (!srReady) {
@@ -249,11 +305,9 @@ export async function listen(o: ListenOpts): Promise<Listener> {
       }
     };
     void tryStart(0);
-    setTimeout(() => {
-      if (started || ended) return;
-      void SpeechRecognition.stop().catch(() => undefined).then(() => { if (!started && !ended) void tryStart(1); });
-      setTimeout(() => { if (!started && !ended) o.onError?.("no-start"); }, 3500);
-    }, 2200);
+    // this plugin only says "started" once you begin talking, and swallows errors after silence:
+    // if nothing happens for a while, end this run quietly so the conversation starts a fresh one
+    setTimeout(() => { if (!started && !ended) { void SpeechRecognition.stop().catch(() => undefined); void finish(); } }, 9000);
     return { stop: () => { void SpeechRecognition.stop().catch(() => undefined); void finish(); } };
   }
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;

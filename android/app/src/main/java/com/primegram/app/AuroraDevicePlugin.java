@@ -15,6 +15,11 @@ import android.os.BatteryManager;
 import android.provider.AlarmClock;
 import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.os.Bundle;
+import java.util.ArrayList;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -315,6 +320,99 @@ public class AuroraDevicePlugin extends Plugin {
     public void openAssistantSettings(PluginCall call) {
         done(call, launch(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) || launch(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)), null);
     }
+
+    /* ---------- Aurora's own ears: reports when the mic is really ready, every partial word, and the real error ---------- */
+    private SpeechRecognizer ears;
+    private long lastLevel = 0;
+
+    private static String errName(int e) {
+        switch (e) {
+            case SpeechRecognizer.ERROR_NO_MATCH: return "no-match";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "speech-timeout";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "busy";
+            case SpeechRecognizer.ERROR_CLIENT: return "client";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "not-allowed";
+            case SpeechRecognizer.ERROR_AUDIO: return "audio-capture";
+            case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "network";
+            case SpeechRecognizer.ERROR_SERVER: return "server";
+            default: return "error-" + e;
+        }
+    }
+
+    private void emitListen(String type, String key, Object value) {
+        JSObject o = new JSObject();
+        o.put("type", type);
+        if (key != null) o.put(key, value);
+        notifyListeners("auroraListen", o);
+    }
+
+    private void dropEars() {
+        if (ears != null) { try { ears.cancel(); ears.destroy(); } catch (RuntimeException ignored) { } ears = null; }
+    }
+
+    @PluginMethod
+    public void listenStart(PluginCall call) {
+        final String lang = call.getString("lang", "en-US");
+        if (getActivity() == null) { call.reject("no-activity"); return; }
+        AuroraWakeService.pauseNow();
+        getActivity().runOnUiThread(() -> {
+            try {
+                dropEars();
+                if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("no-service"); return; }
+                if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { call.reject("not-allowed"); return; }
+                ears = SpeechRecognizer.createSpeechRecognizer(getActivity());
+                final SpeechRecognizer mine = ears;
+                ears.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle p) { if (ears == mine) emitListen("ready", null, null); }
+                    @Override public void onBeginningOfSpeech() { if (ears == mine) emitListen("begin", null, null); }
+                    @Override public void onRmsChanged(float v) {
+                        long now = System.currentTimeMillis();
+                        if (ears == mine && now - lastLevel > 90) { lastLevel = now; emitListen("level", "value", Math.max(0f, Math.min(1f, (v + 2f) / 12f))); }
+                    }
+                    @Override public void onBufferReceived(byte[] b) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onEvent(int t, Bundle p) { }
+                    @Override public void onPartialResults(Bundle r) {
+                        ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (ears == mine && m != null && !m.isEmpty() && m.get(0) != null && !m.get(0).isEmpty()) emitListen("partial", "text", m.get(0));
+                    }
+                    @Override public void onResults(Bundle r) {
+                        if (ears != mine) return;
+                        ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        emitListen("final", "text", m != null && !m.isEmpty() && m.get(0) != null ? m.get(0) : "");
+                    }
+                    @Override public void onError(int e) { if (ears == mine) emitListen("error", "code", errName(e)); }
+                });
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
+                ears.startListening(i);
+                call.resolve();
+            } catch (RuntimeException ex) { call.reject("start-failed: " + ex.getMessage()); }
+        });
+    }
+
+    /** Stop listening and deliver what was heard so far. */
+    @PluginMethod
+    public void listenStop(PluginCall call) {
+        if (getActivity() != null) getActivity().runOnUiThread(() -> { if (ears != null) { try { ears.stopListening(); } catch (RuntimeException ignored) { } } });
+        call.resolve();
+    }
+
+    /** Stop listening and throw away what was heard. */
+    @PluginMethod
+    public void listenCancel(PluginCall call) {
+        if (getActivity() != null) getActivity().runOnUiThread(this::dropEars);
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() { dropEars(); super.handleOnDestroy(); }
 
     /** The assistant page has drawn Aurora: remove the native placeholder orb. */
     @PluginMethod

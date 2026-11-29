@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
 export interface DeviceResult { ok?: boolean; message?: string; label?: string }
 interface AuroraDevicePlugin {
@@ -27,6 +27,11 @@ interface AuroraDevicePlugin {
   openPrimegram(o: { path: string }): Promise<void>;
   openAssistantSettings(): Promise<DeviceResult>;
   openA11ySettings(): Promise<DeviceResult>;
+  /** Aurora's own speech recognition (newer apps): results arrive as "auroraListen" events. */
+  listenStart(o: { lang?: string }): Promise<void>;
+  listenStop(): Promise<void>;
+  listenCancel(): Promise<void>;
+  addListener(event: "auroraListen", fn: (e: { type: "ready" | "begin" | "level" | "partial" | "final" | "error"; text?: string; code?: string; value?: number }) => void): Promise<PluginListenerHandle>;
   a11y(o: { kind: string; text?: string; direction?: string; afterMs?: number }): Promise<DeviceResult & { needsSetup?: boolean; text?: string }>;
 }
 export const AuroraDevice = registerPlugin<AuroraDevicePlugin>("AuroraDevice");

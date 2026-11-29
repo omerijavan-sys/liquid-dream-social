@@ -250,6 +250,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     let mine: Listener | null = null;
     void listen({
       continuous: true,
+      onReady: () => setNote(""),
+      onLevel: (v) => setIntensity(v),
       onPartial: (t) => { setTranscript(t); setNote(""); },
       onFinal: (t) => { if (!busyRef.current) askAI(t); },
       onError: (err) => {

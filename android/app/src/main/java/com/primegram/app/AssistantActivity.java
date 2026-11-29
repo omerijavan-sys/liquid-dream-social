@@ -38,6 +38,10 @@ public class AssistantActivity extends BridgeActivity {
     private final Runnable slow = () -> { if (label != null) label.setText("Still connecting… check your internet"); };
     private final Runnable failed = () -> { if (label != null) label.setText("Couldn't reach Aurora. Tap to close."); };
 
+    /** Capacitor calls setTheme(AppTheme.NoActionBar) in onCreate, an opaque grey theme; keep the see-through one. */
+    @Override
+    public void setTheme(int resid) { super.setTheme(R.style.AppTheme_Assistant); }
+
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override
