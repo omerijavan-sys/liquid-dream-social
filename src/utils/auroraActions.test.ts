@@ -67,4 +67,7 @@ describe("PC control", () => {
     expect(c("type hello world on my pc")).toBe("type_text:hello world!");
     expect(c("put my pc to sleep")).toBe("sleep:!");
   });
+  it("understands briefing requests", () => {
+    for (const q of ["good morning", "brief me", "catch me up", "what's up today"]) expect(parseIntent(q)).toMatchObject({ action: { type: "briefing" } });
+  });
 });

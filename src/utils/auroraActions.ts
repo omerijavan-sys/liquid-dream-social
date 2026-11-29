@@ -13,6 +13,7 @@ export type AuroraAction =
   | { type: "search"; query: string }
   | { type: "message"; username: string }
   | { type: "profile"; username: string }
+  | { type: "briefing" }
   | { type: "back" }
   | { type: "reload" }
   | { type: "scroll"; direction: "up" | "down" }
@@ -107,6 +108,7 @@ export async function runAction(a: AuroraAction, navigate: (to: string | number)
     }
     case "device": return runDevice(a);
     case "pc": return runPc(a.cmd);
+    case "briefing": return (await import("./auroraBriefing")).buildBriefing().catch(() => "I couldn't put your briefing together just now.");
     case "back": navigate(-1); return null;
     case "reload": window.location.reload(); return null;
     case "scroll": window.scrollBy({ top: (a.direction === "up" ? -1 : 1) * window.innerHeight * 0.8, behavior: "smooth" }); return null;
@@ -135,6 +137,7 @@ export function parseIntent(raw: string): Intent | null {
   let m: RegExpMatchArray | null;
 
   const pc = parsePc(t); if (pc) return pc;
+  if (/^(good (morning|afternoon|evening)|morning|brief me|my briefing|(morning |daily )?briefing|catch me up|what'?s (up|new|happening)( today)?)$/.test(t)) return { action: { type: "briefing" }, say: "" };
   if (/^(stop|shut up|be quiet|quiet|cancel|never ?mind)$/.test(t)) return { stop: true };
   if (/^(go back|back|previous page|return)$/.test(t)) return { action: { type: "back" }, say: "Going back." };
   if (/^(scroll|go) (down|up)( a bit| more)?$/.test(t) || /^scroll$/.test(t)) return { action: { type: "scroll", direction: /up/.test(t) ? "up" : "down" }, say: "Okay." };
