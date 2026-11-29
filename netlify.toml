@@ -1,0 +1,48 @@
+[build]
+  command = "npm run test && npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/primegram.apk"
+  to = "/.netlify/functions/download"
+  status = 200
+
+[[redirects]]
+  from = "/Primegram-Setup.exe"
+  to = "/.netlify/functions/download-windows"
+  status = 200
+
+[[redirects]]
+  from = "/Primegram-mac.dmg"
+  to = "/.netlify/functions/download-mac"
+  status = 200
+
+[[redirects]]
+  from = "/invite/:code"
+  to = "/.netlify/functions/invite?code=:code"
+  status = 200
+
+[[redirects]]
+  from = "/api/upload-url"
+  to = "/.netlify/functions/upload-url"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    X-XSS-Protection = "1; mode=block"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://www.google.com https://apis.google.com https://js.paystack.co https://checkout.paystack.com https://open.spotify.com https://sdk.scdn.co https://www.youtube.com https://s.ytimg.com https://*.spotifycdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://*.paystack.co; font-src 'self' https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: https: blob:; connect-src 'self' https: wss: https://*.supabase.co https://*.lovable.app wss://*.supabase.co; media-src 'self' blob: https:; frame-src 'self' https: https://www.google.com https://www.youtube.com https://js.paystack.co https://checkout.paystack.com https://*.paystack.com https://open.spotify.com; worker-src 'self' blob:"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
