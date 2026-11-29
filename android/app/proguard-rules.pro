@@ -31,3 +31,9 @@
 # AndroidX core pieces used by notifications (RemoteInput / DecoratedCustomViewStyle).
 -keep class androidx.core.app.** { *; }
 -dontwarn kotlin.**
+
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.** { public *; }
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**

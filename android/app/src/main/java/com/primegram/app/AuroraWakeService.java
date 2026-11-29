@@ -75,6 +75,7 @@ public class AuroraWakeService extends Service {
         if (s != null) s.h.post(s::release);
     }
     private void release() {
+        if (vosk != null) vosk.stop();
         muteBeeps();
         if (sr != null) { try { sr.cancel(); sr.destroy(); } catch (RuntimeException ignored) { } sr = null; }
         listening = false;
@@ -82,6 +83,7 @@ public class AuroraWakeService extends Service {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private SpeechRecognizer sr;
+    private VoskWake vosk;
     private int errors = 0;
     private boolean listening = false;
 
@@ -136,9 +138,34 @@ public class AuroraWakeService extends Service {
         if (!running) return;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         boolean free = pm.isInteractive() && !AssistantActivity.visible && !MainActivity.isForeground();
-        if (!free) { if (sr != null) release(); h.postDelayed(this::loop, 2000); return; }
-        if (!listening) startRec();
+        if (!free) { if (sr != null || (vosk != null && vosk.running())) release(); h.postDelayed(this::loop, 2000); return; }
+        if (vosk == null) vosk = new VoskWake(this, new VoskWake.Listener() {
+            @Override public void onWake() { h.post(() -> wake("")); }
+            @Override public void onStatus(String t) { h.post(() -> note(t)); }
+        });
+        // The keyword spotter reads the mic without audio focus, so music keeps playing. The system recogniser (which
+        // pauses music) is only a fallback while the spotter's model is unavailable and nothing is playing.
+        vosk.start();
+        if (vosk.ready()) { if (sr != null) stopRec(); }
+        else if (!vosk.busy() && vosk.unavailable() && !musicOn() && !listening) startRec();
         h.postDelayed(this::loop, 2000);
+    }
+
+    private boolean musicOn() {
+        try { AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE); return am != null && am.isMusicActive(); }
+        catch (RuntimeException e) { return false; }
+    }
+
+    private String lastNote = "";
+    /** Shows setup progress (the speech model downloads once) in the permanent notification. */
+    private void note(String t) {
+        if (t == null || t.equals(lastNote) || !running) return;
+        lastNote = t;
+        try {
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+            Notification n = b.setSmallIcon(R.drawable.ic_stat_primegram).setContentTitle("Aurora is listening for \"Hey Aurora\"").setContentText(t).setOngoing(true).build();
+            ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(ID, n);
+        } catch (RuntimeException ignored) { }
     }
 
     private void startRec() {
@@ -222,6 +249,7 @@ public class AuroraWakeService extends Service {
 
     @Override public void onDestroy() {
         unmuteBeeps();
+        if (vosk != null) { vosk.destroy(); vosk = null; }
         if (instance == this) instance = null;
         running = false;
         h.removeCallbacksAndMessages(null);
