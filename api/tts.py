@@ -64,6 +64,8 @@ class handler(BaseHTTPRequestHandler):
         self._send(204, b"")
 
     def do_GET(self):
+        if "ping" in self.path:  # keeps the function warm: no synthesis, answers instantly
+            return self._send(200, b'{"ok":true}')
         """Health check: synthesizes a fixed word (no user text accepted), so the voice can be tested without signing in."""
         try:
             n = len(asyncio.run(synth("Hi, I'm Aurora.", VOICES["ava"], "+6%", "+0Hz")))
