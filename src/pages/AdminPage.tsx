@@ -499,6 +499,16 @@ const AdminPage = () => {
                       <option value="black">Founder Black</option>
                       <option value="all_access">All Access</option>
                     </select>)}
+                    {full && (() => {
+                      const until = (p as { founding_creator_until?: string | null }).founding_creator_until;
+                      const on = !!until && new Date(until) > new Date();
+                      return (
+                        <Button size="sm" variant={on ? "secondary" : "outline"} title={on ? `Keeps 100% until ${new Date(until!).toLocaleDateString()}` : "Keep 100% of tips, gifts and subscriptions for 3 months"}
+                          onClick={async () => { const { error } = await supabase.rpc("admin_set_founding_creator" as never, { _user: p.user_id, _on: !on } as never); if (error) toast.error(error.message); else { toast.success(on ? "Founding creator removed" : "Founding creator for 90 days: no fees"); qc.invalidateQueries({ queryKey: ["admin", "profiles"] }); } }}>
+                          {on ? "★ Founding" : "Make founding"}
+                        </Button>
+                      );
+                    })()}
                     {(bans ?? []).some((b: any) => b.user_id === p.user_id)
                       ? <Button size="sm" variant="secondary" onClick={() => unbanUser(p.user_id)}>Unban</Button>
                       : <Button size="sm" variant="destructive" onClick={() => { const r = window.prompt("Reason for ban:", "Violated community rules"); if (r) void banUser(p.user_id, r); }}>Ban</Button>}

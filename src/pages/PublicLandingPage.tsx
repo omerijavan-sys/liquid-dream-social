@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { motion } from "framer-motion";
-import { ArrowRight, Bookmark, Download, Flame, Heart, MessageCircle, Phone, Radio, Repeat2, Share2, ShieldCheck, Sparkles, Users, Wallet, Film, Lock } from "lucide-react";
+import { ArrowRight, Bookmark, Download, Flame, Heart, MessageCircle, Phone, Radio, Repeat2, Share2, ShieldCheck, Sparkles, Users, Wallet, Film } from "lucide-react";
 import { ANDROID_APK_URL } from "@/components/AndroidDownloadCard";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
@@ -8,14 +8,14 @@ const features = [
   { icon: Film, title: "Reels that fly", text: "Full-screen video with repost, save and tips built in.", tone: "from-violet-500/25" },
   { icon: Flame, title: "Daily Drops", text: "One moment a day. Keep your streak alive and get seen.", tone: "from-amber-400/25" },
   { icon: Radio, title: "Go live", text: "Stream to your fans, chat with them and get tipped in real time.", tone: "from-rose-500/25" },
-  { icon: Lock, title: "Pay-to-view", text: "Put a price on a post or send a paid message. You keep 85%.", tone: "from-fuchsia-500/25" },
+  { icon: Sparkles, title: "Aurora, your AI", text: "Ask anything, make songs and art in seconds, and control your phone by voice.", tone: "from-fuchsia-500/25" },
   { icon: Phone, title: "Calls & chat", text: "Voice, video and group chats with friends, anywhere.", tone: "from-sky-500/25" },
   { icon: Users, title: "Invite & earn", text: "Bring friends. Earn a share when they pay or earn on Primegram.", tone: "from-emerald-500/25" },
 ];
 const steps = [
   { n: "1", title: "Join in 30 seconds", text: "Sign up free, follow a few people and say hi with your first Drop." },
   { n: "2", title: "Share what you do", text: "Post Reels, go live and build a streak. Your people find you." },
-  { n: "3", title: "Get paid", text: "Earn from tips, paid posts and friends you invite. Withdraw to M-Pesa." },
+  { n: "3", title: "Get paid", text: "Earn from tips, live gifts, subscriptions and friends you invite. Withdraw to M-Pesa." },
 ];
 
 const Chip = ({ className, delay, children }: { className: string; delay: number; children: React.ReactNode }) => (
@@ -84,7 +84,7 @@ const PublicLandingPage = () => {
             Post. Go live.<br /><span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">Get paid.</span>
           </h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-white/70 sm:text-lg">
-            Primegram X (Primegram Extreme) is the social app for Reels, Daily Drops, live rooms and chat, where creators earn from every post.
+            The Kenyan social app with its own AI. Make songs and art with Aurora, post Reels and Drops, go live, and get tipped straight to M-Pesa.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href="/auth" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 px-7 py-3.5 text-sm font-bold text-white shadow-[0_10px_40px_rgba(168,85,247,.45)] transition-transform hover:scale-[1.03]">Join free <ArrowRight className="h-4 w-4" /></a>
