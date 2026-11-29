@@ -324,7 +324,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat }: Props) => {
             <motion.div
               initial={{ y: 80, opacity: 0, scale: 0.95 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 80, opacity: 0 }}
               transition={{ type: "spring", stiffness: 320, damping: 28 }}
-              className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-[2rem] border border-white/20 bg-black/55 p-3 pr-4 text-white shadow-2xl backdrop-blur-2xl"
+              className="pointer-events-auto flex w-full max-w-md items-center gap-3 aurora-glass rounded-[2rem] p-3 pr-4"
             >
               <button onClick={toggleMic} aria-label={wantListeningRef.current ? "Mute microphone" : "Start listening"} className="shrink-0">
                 <AuroraAura size={76} level={phase === "speaking" ? 0.5 : intensity} state={aState} />

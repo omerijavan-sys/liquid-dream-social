@@ -290,4 +290,18 @@ public class AuroraDevicePlugin extends Plugin {
         }
         done(call, ok, ok ? null : "tap".equals(kind) ? "I couldn't find " + text + " on the screen." : "I couldn't do that here.");
     }
+
+    /** True once if Android opened us as the digital assistant (long-press home, power button, corner swipe). */
+    @PluginMethod
+    public void consumeAssist(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("pending", MainActivity.assistPending);
+        MainActivity.assistPending = false;
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openAssistantSettings(PluginCall call) {
+        done(call, launch(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) || launch(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)), null);
+    }
 }

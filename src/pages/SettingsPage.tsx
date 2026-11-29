@@ -13,6 +13,7 @@ import AdvancedDeveloperHub from "@/components/AdvancedDeveloperHub";
 import AndroidDownloadCard from "@/components/AndroidDownloadCard";
 import PcConnectCard from "@/components/PcConnectCard";
 import ShareListeningToggle from "@/components/ShareListeningToggle";
+import AssistantSetupCard from "@/components/AssistantSetupCard";
 import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
 import AppIconPicker from "@/components/AppIconPicker";
@@ -653,6 +654,7 @@ const SettingsPage = () => {
             <AndroidDownloadCard />
             <PcConnectCard />
             <ShareListeningToggle />
+            <AssistantSetupCard />
 
             <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">
               <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>

@@ -359,7 +359,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
             <div className="space-y-3">
               {messages.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm ${msg.role === "user" ? "bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white" : "border border-white/10 bg-white/10 backdrop-blur"}`}>
+                  <div className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm aurora-glass ${msg.role === "user" ? "aurora-glass-user" : ""}`}>
                     {msg.role === "assistant" ? (
                       <div className="prose prose-sm prose-invert max-w-none"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
                     ) : msg.content}
@@ -380,7 +380,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
                 </div>
               ))}
               {loading && (messages[messages.length - 1]?.role === "user" || mode === "song") && (
-                <div className="flex justify-start"><div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/10 px-4 py-2.5 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" />{mode === "song" ? "Composing…" : "Thinking…"}</div></div>
+                <div className="flex justify-start"><div className="aurora-glass flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm text-white/80"><Loader2 className="h-4 w-4 animate-spin" />{mode === "song" ? "Composing…" : "Thinking…"}</div></div>
               )}
               <div ref={bottomRef} />
             </div>
@@ -407,7 +407,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
             {/* photo/video only, so the Android app shows its own gallery instead of the system Files browser */}
             <input ref={fileRef} type="file" multiple accept="image/*,video/*" hidden onChange={e => void attach(e.target.files)} />
             <input ref={docRef} type="file" multiple accept="audio/*,application/pdf,text/*" hidden onChange={e => void attach(e.target.files)} />
-            <div className="flex items-center gap-2 rounded-[1.75rem] border border-white/15 bg-white/10 p-1.5 backdrop-blur-xl">
+            <div className="aurora-glass flex items-center gap-2 rounded-[1.75rem] p-1.5">
               <button onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Add photo or video" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 disabled:opacity-40">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
               <button onClick={() => docRef.current?.click()} disabled={uploading} aria-label="Add audio or document" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 disabled:opacity-40"><FileText className="h-4 w-4" /></button>
               <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && void send()} placeholder={listening ? "Listening…" : mode === "image" ? "Describe the image…" : mode === "song" ? "What's the song about?" : "Ask Aurora…"} className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-white/40" />

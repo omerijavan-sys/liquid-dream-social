@@ -1,5 +1,6 @@
 package com.primegram.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import com.getcapacitor.BridgeActivity;
@@ -8,6 +9,22 @@ public class MainActivity extends BridgeActivity {
     /** True while the app is on screen: pushes then stay inside the app instead of showing a system notification. */
     public static volatile int startedActivities = 0;
     public static boolean isForeground() { return startedActivities > 0; }
+
+    public static final String ACTION_AURORA_ASSIST = "com.primegram.app.AURORA_ASSIST";
+    /** Set when Android launched us as the digital assistant; the web app collects it with consumeAssist(). */
+    public static volatile boolean assistPending = false;
+
+    private void handleAssist(Intent i) {
+        if (i == null) return;
+        String a = i.getAction();
+        if (Intent.ACTION_ASSIST.equals(a) || ACTION_AURORA_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) {
+            assistPending = true;
+            if (getBridge() != null) getBridge().triggerWindowJSEvent("auroraAssist");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) { super.onNewIntent(intent); handleAssist(intent); }
 
     @Override
     public void onStart() { super.onStart(); startedActivities++; }
@@ -34,5 +51,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NotifyConfigPlugin.class);
         registerPlugin(AuroraDevicePlugin.class);
         super.onCreate(savedInstanceState);
+        handleAssist(getIntent());
     }
 }

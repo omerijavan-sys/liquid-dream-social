@@ -10,7 +10,16 @@ const AuroraVoiceHost = () => {
   useEffect(() => {
     const on = () => { setLoaded(true); setOpen(true); };
     window.addEventListener("aurora:voice", on);
-    return () => window.removeEventListener("aurora:voice", on);
+    // Android launched us as the default digital assistant (home long-press, power button, corner swipe): open voice mode.
+    const check = async () => {
+      try {
+        const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
+        if (deviceAvailable() && (await AuroraDevice.consumeAssist()).pending) on();
+      } catch { /* not on Android */ }
+    };
+    void check();
+    window.addEventListener("auroraAssist", check);
+    return () => { window.removeEventListener("aurora:voice", on); window.removeEventListener("auroraAssist", check); };
   }, []);
   return (
     <>
