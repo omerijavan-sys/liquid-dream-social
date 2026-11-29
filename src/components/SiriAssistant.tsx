@@ -37,6 +37,11 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
   const [debug, setDebug] = useState("");
+  const [hud, setHud] = useState("");
+  useEffect(() => {
+    if (!overlay) return;
+    void (async () => { try { const { App } = await import("@capacitor/app"); setHud(`v${(await App.getInfo()).build}`); } catch { setHud("web"); } })();
+  }, [overlay]);
   const [minimized, setMinimized] = useState(false);
   /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
   const dockIfRemote = (a: { type?: string } | null | undefined) => { if (!overlay && a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
@@ -377,6 +382,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
                   {reply ? <p className="text-sm leading-snug text-white">{reply}</p> : !transcript && !note && <p className="text-sm text-white/60">{phase === "idle" ? "Tap the orb to talk" : "Go ahead, I'm listening"}</p>}
                   {note && <p className="mt-1 text-xs text-amber-300">{note}</p>}
                   {note && debug && <p className="mt-0.5 text-[10px] text-white/40">{debug}</p>}
+                  {overlay && hud && <p className="mt-0.5 text-[10px] text-white/30">{hud} · {earsUsed} · {phase}</p>}
                 </div>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">

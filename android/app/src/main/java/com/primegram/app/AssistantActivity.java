@@ -60,6 +60,8 @@ public class AssistantActivity extends BridgeActivity {
         // Like Siri, Aurora can be asked from the lock screen. Anything that opens an app asks you to unlock first.
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT); // a window with an alpha channel, so transparent pixels show the home screen
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -68,6 +70,7 @@ public class AssistantActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView w = getBridge().getWebView();
             w.setBackgroundColor(Color.TRANSPARENT);
+            w.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             // nothing between the page and your home screen may paint a background
             for (android.view.ViewParent v = w.getParent(); v instanceof View; v = v.getParent()) ((View) v).setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) w.getSettings().setForceDark(android.webkit.WebSettings.FORCE_DARK_OFF);
