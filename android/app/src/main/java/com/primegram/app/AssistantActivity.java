@@ -74,6 +74,7 @@ public class AssistantActivity extends BridgeActivity {
             w.loadUrl(URL);
         }
         showPlaceholder();
+        AuroraChime.play(this);
     }
 
     /** Aurora's orb and glow at the bottom of the screen, drawn natively so it shows on the very first frame. */
@@ -162,6 +163,7 @@ public class AssistantActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
+        AuroraChime.play(this);
         if (getBridge() != null) getBridge().triggerWindowJSEvent("auroraAssist");
     }
 }

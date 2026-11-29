@@ -174,6 +174,7 @@ public class AuroraWakeService extends Service {
 
     private void wake(String rest) {
         release();
+        AuroraChime.play(this); // she heard you
         pendingWake = rest;
         // Preferred: ask Android to show our assistant session (allowed because Aurora is the chosen assistant).
         if (AuroraVoiceInteractionService.instance != null) {

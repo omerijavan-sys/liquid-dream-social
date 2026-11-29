@@ -289,12 +289,14 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   }, [askAI]);
 
   const beginSession = useCallback(() => {
+    // Siri-style chime when she starts listening (the Android assistant window plays its own natively)
+    if (!overlay || !Capacitor.isNativePlatform()) { try { const a = new Audio("/aurora/chime.wav"); a.volume = 0.7; void a.play().catch(() => undefined); } catch { /* ignore */ } }
     wantListeningRef.current = true;
     // Start recognition synchronously inside the tap so the browser keeps the user gesture
     startRecognition();
     // Level meter is cosmetic; start it after recognition has claimed the mic
     if (!Capacitor.isNativePlatform()) setTimeout(() => { startMeter(); }, 600);
-  }, [startMeter, startRecognition]);
+  }, [startMeter, startRecognition, overlay]);
 
   const endSession = useCallback(() => {
     wantListeningRef.current = false;
