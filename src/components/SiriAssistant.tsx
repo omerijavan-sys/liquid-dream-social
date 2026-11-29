@@ -188,7 +188,9 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
                 const visible = splitAction(full).text;
                 setReply(visible);
                 if (!full.trimStart().startsWith("[[")) {
-                  const m = visible.slice(spokenLen).match(/^([\s\S]*?[.!?])\s+(?=\S)/);
+                  // speak each sentence as soon as it ends; a long sentence is spoken up to its last comma
+                  const rest = visible.slice(spokenLen);
+                  const m = rest.match(/^([\s\S]*?[.!?])\s/) ?? (rest.length > 90 ? rest.match(/^([\s\S]{40,}[,;:])\s/) : null);
                   if (m) { spokenLen += m[0].length; sayNow(m[1]); }
                 }
               }

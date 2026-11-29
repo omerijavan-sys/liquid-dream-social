@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
 import { listen, canListen, findWake, chime, type Listener } from "@/lib/auroraSpeech";
+
+const native = Capacitor.isNativePlatform();
 
 export const WAKE_KEY = "aurora_wake";
 export const wakeEnabled = () => { try { return localStorage.getItem(WAKE_KEY) === "1"; } catch { return false; } };
@@ -35,12 +38,18 @@ const AuroraWake = () => {
       void listen({
         continuous: true, noCloud: true,
         onPartial: hit, onFinal: hit,
-        onError: (e) => { errored = true; if (e === "not-allowed" || e === "service-not-allowed" || e === "unsupported" || e === "network") fails = 99; },
+        onError: (e) => {
+          // silence ("no-speech") and our own restarts ("aborted") are normal: keep listening without a pause
+          if (e === "no-speech" || e === "aborted") return;
+          if (e === "not-allowed" || e === "service-not-allowed" || e === "unsupported") { fails = 99; return; }
+          errored = true; // network blips, busy recogniser: retry shortly
+        },
         onEnd: () => {
-          if (heard) return;
-          // a normal end (silence timeout) restarts at once so there's no deaf gap; only errors slow it down
+          if (heard || fails >= 99) return;
           if (errored) fails++; else fails = 0;
-          timer.current = window.setTimeout(run, errored ? Math.min(5000, 500 * fails) : 150);
+          // restart at once after silence; the phone's recogniser needs a moment to free up between runs
+          const base = native ? 350 : 120;
+          timer.current = window.setTimeout(run, errored ? Math.min(3000, base + 400 * fails) : base);
         },
       }).then((l) => { cur.current = l; });
     };

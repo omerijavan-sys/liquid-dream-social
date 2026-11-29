@@ -9,16 +9,19 @@ const nativeSR = () => native() && Capacitor.isPluginAvailable("SpeechRecognitio
 const nativeTTS = () => native() && Capacitor.isPluginAvailable("TextToSpeech");
 const webSR = () => !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 const FEMALE = /female|woman|samantha|karen|moira|tessa|serena|ava\b|allison|susan|zira|hazel|aria|jenny|libby|sonia|google uk english female|google us english|-x-(tpf|iob|iog|sfg|iol|enb|ene|afs|tpc)/i;
-/** Higher = more natural. Prefers neural/network voices (Google "network", Microsoft "Natural", Apple premium/enhanced). */
+/**
+ * Higher = better. Natural-sounding voices that live ON the device win: cloud voices ("network", "Online") sound good
+ * but every sentence is downloaded first, which is what made Aurora's voice lag behind her text.
+ */
 const score = (name: string, local?: boolean): number => {
   let n = 0;
-  if (/natural|neural|wavenet|studio|premium|enhanced/i.test(name)) n += 6;
-  if (/network/i.test(name)) n += 5;
-  if (/online/i.test(name)) n += 3;
+  if (/natural|neural|wavenet|studio|premium|enhanced/i.test(name)) n += 4;
   if (/aria|jenny|ava\b|samantha|allison|serena|sonia|libby|-x-(tpf|iob|sfg|tpc|iog)/i.test(name)) n += 4;
-  if (/google us english|google uk english female/i.test(name)) n += 2;
+  if (/-local$/i.test(name)) n += 5;            // Android: the same Google voice, stored on the phone
+  if (/network/i.test(name)) n -= 6;            // Android: streamed from Google, adds a delay per sentence
+  if (local === true) n += 6;                   // browser voice that runs offline
+  if (local === false || /online/i.test(name)) n -= 4;
   if (/espeak|compact|robot/i.test(name)) n -= 8;
-  if (local === false) n += 1;
   return n;
 };
 const MALE = /\bmale\b|daniel|david|mark|george|alex\b|fred|-x-(tpd|iom|rjs|gba)/i;
@@ -68,7 +71,15 @@ const getNativeVoice = () => (nativeVoice ??= (async () => {
   } catch { return undefined; }
 })());
 /** Call when Aurora opens so her voice is ready before the first reply. */
-export const warmSpeech = () => { if (nativeTTS()) void getNativeVoice(); else void pickWebVoice(); };
+let engineWarm = false;
+export const warmSpeech = () => {
+  if (!nativeTTS()) { void pickWebVoice(); return; }
+  void getNativeVoice().then(async (voice) => {
+    if (engineWarm) return; engineWarm = true;
+    // a silent, tiny utterance starts the phone's TTS engine now, not when Aurora first answers
+    try { const { TextToSpeech } = await import("@capacitor-community/text-to-speech"); await TextToSpeech.speak({ text: ".", volume: 0, rate: 2, lang: "en-US", category: "ambient", ...(voice !== undefined ? { voice } : {}) }); } catch { /* ignore */ }
+  });
+};
 
 /** Speaks `text` in a woman's voice. Resolves when finished (or immediately if no voice is available). */
 export async function speakAurora(text: string, onStart?: () => void): Promise<void> {
