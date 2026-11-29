@@ -23,7 +23,8 @@ const score = (name: string, local?: boolean): number => {
 };
 const MALE = /\bmale\b|daniel|david|mark|george|alex\b|fred|-x-(tpd|iom|rjs|gba)/i;
 
-export const canListen = () => nativeSR() || webSR() || native();
+const canRecord = () => typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+export const canListen = () => nativeSR() || webSR() || native() || canRecord();
 
 /* ---------------- voice ---------------- */
 let webVoice: SpeechSynthesisVoice | null | undefined;
@@ -110,6 +111,8 @@ export interface ListenOpts {
   onEnd?: () => void;
   onError?: (code: string) => void;
   continuous?: boolean;
+  /** Don't fall back to cloud transcription (used by the always-on wake listener, which would upload constantly). */
+  noCloud?: boolean;
 }
 
 let srReady = false;
@@ -148,7 +151,14 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     return { stop: () => { void SpeechRecognition.stop().catch(() => undefined); void finish(); } };
   }
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-  if (!SR) { o.onError?.("unsupported"); o.onEnd?.(); return { stop() {} }; }
+  if (!SR || cloudMode) {
+    if (o.noCloud || !canRecord()) { o.onError?.("unsupported"); o.onEnd?.(); return { stop() {} }; }
+    return cloudListen(o);
+  }
+  // If the browser's speech service fails (Brave, Firefox flags, offline Google service), switch to cloud
+  // transcription for the rest of the visit and carry on with this same request.
+  let inner: Listener | null = null; let switched = false;
+  const outer: Listener = { stop: () => { if (inner) inner.stop(); else { try { rec.abort(); } catch { /* ignore */ } } } };
   const rec = new SR();
   rec.continuous = !!o.continuous; rec.interimResults = true; rec.lang = "en-US";
   rec.onresult = (e: any) => {
@@ -157,10 +167,75 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     if (interim || fin) o.onPartial?.((fin || interim).trim());
     if (fin.trim()) o.onFinal(fin.trim());
   };
-  rec.onerror = (e: any) => o.onError?.(e?.error ?? "error");
-  rec.onend = () => o.onEnd?.();
+  rec.onerror = (e: any) => {
+    const code = e?.error ?? "error";
+    if ((code === "network" || code === "service-not-allowed" || code === "language-not-supported") && !o.noCloud && canRecord()) {
+      cloudMode = true; switched = true;
+      void cloudListen(o).then((l) => { inner = l; });
+      return;
+    }
+    o.onError?.(code);
+  };
+  rec.onend = () => { if (!switched) o.onEnd?.(); };
   try { rec.start(); } catch { o.onError?.("start-failed"); }
-  return { stop: () => { try { rec.abort(); } catch { /* ignore */ } } };
+  return outer;
+}
+
+/* ---------------- cloud ears: record one request, transcribe on Primegram's server (works in every browser) ---------------- */
+// Brave exposes the Speech API but its Google service never answers, so go straight to cloud there.
+let cloudMode = typeof navigator !== "undefined" && !!(navigator as unknown as { brave?: unknown }).brave;
+const GHOST = /^(thank you\.?|thanks for watching!?|you\.?|bye\.?)$/i;
+
+async function cloudListen(o: ListenOpts): Promise<Listener> {
+  let done = false, cancelled = false, spoke = false;
+  let stream: MediaStream | null = null, ctx: AudioContext | null = null, rec: MediaRecorder | null = null, tick = 0;
+  const finish = () => {
+    if (done) return; done = true;
+    clearInterval(tick);
+    stream?.getTracks().forEach((t) => t.stop());
+    void ctx?.close().catch(() => undefined);
+    o.onEnd?.();
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    o.onError?.((e as Error)?.name === "NotAllowedError" ? "not-allowed" : "audio-capture"); finish(); return { stop() {} };
+  }
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  ctx = new AC(); void ctx.resume().catch(() => undefined);
+  const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    if (cancelled || !spoke) { finish(); return; }
+    try {
+      const blob = new Blob(chunks, { type: rec?.mimeType || "audio/webm" });
+      const { authHeader } = await import("@/utils/authFetch");
+      const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/aurora-stt`, { method: "POST", headers: { "Content-Type": blob.type, Authorization: await authHeader() }, body: blob });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) o.onError?.(j.error ? `stt: ${j.error}` : "stt-failed");
+      else { const text = String(j.text ?? "").trim(); if (text && !GHOST.test(text)) { o.onPartial?.(text); o.onFinal(text); } }
+    } catch { o.onError?.("stt-failed"); }
+    finish();
+  };
+  rec.start(250);
+  // simple voice-activity detection: learn the room's noise, then stop ~1s after you finish speaking
+  const t0 = Date.now(); let floor = 0, samples = 0, lastVoice = 0;
+  tick = window.setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length), now = Date.now();
+    if (samples < 4) { floor = (floor * samples + rms) / (samples + 1); samples++; return; }
+    const loud = rms > Math.max(0.018, floor * 3);
+    if (loud) { if (!spoke) o.onPartial?.("…"); spoke = true; lastVoice = now; }
+    else if (!spoke) floor = floor * 0.95 + rms * 0.05;
+    const stopNow = (spoke && now - lastVoice > 1000) || (!spoke && now - t0 > 8000) || now - t0 > 15000;
+    if (stopNow && rec?.state === "recording") { clearInterval(tick); rec.stop(); }
+  }, 100);
+  return { stop: () => { cancelled = true; clearInterval(tick); if (rec?.state === "recording") rec.stop(); else finish(); } };
 }
 
 const lev = (a: string, b: string) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };

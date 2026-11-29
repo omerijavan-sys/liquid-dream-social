@@ -33,9 +33,9 @@ const AuroraWake = () => {
         window.dispatchEvent(new Event("aurora:voice"));
       };
       void listen({
-        continuous: true,
+        continuous: true, noCloud: true,
         onPartial: hit, onFinal: hit,
-        onError: (e) => { errored = true; if (e === "not-allowed" || e === "service-not-allowed") fails = 99; },
+        onError: (e) => { errored = true; if (e === "not-allowed" || e === "service-not-allowed" || e === "unsupported" || e === "network") fails = 99; },
         onEnd: () => {
           if (heard) return;
           // a normal end (silence timeout) restarts at once so there's no deaf gap; only errors slow it down

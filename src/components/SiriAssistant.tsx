@@ -254,7 +254,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           "not-allowed": "Microphone is blocked. Allow microphone access for Primegram in your browser or phone settings, then tap the orb.",
           "service-not-allowed": "Speech recognition is blocked. Allow microphone access, then tap the orb.",
           "audio-capture": "No microphone found.",
-          network: "Voice recognition needs an internet connection (some browsers like Brave don't support it; try Chrome or Edge).",
+          network: "I couldn't reach the speech service. Check your internet connection and tap the orb.",
+          "stt-failed": "I couldn't make out what you said. Tap the orb and try again.",
           unsupported: "This browser can't listen. Try Chrome or Edge, or use the Android app.",
           "update-app": "Voice needs the newest Primegram app. Install the latest APK from primegramx.co.ke/primegram.apk, then open Aurora again.",
           "no-service": "This phone has no speech recognition service. Install or enable the Google app (Google Speech Services), then try again.",
@@ -262,6 +263,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           "start-failed": "Couldn't start the microphone. Tap the orb to try again.",
         };
         if (err === "no-speech" || err === "aborted") return;
+        if (err.startsWith("stt: ")) { setNote(err.slice(5)); return; }
         setNote(why[err] ?? `Voice problem — ${err}. Tap the orb to retry.`);
         if (err === "not-allowed" || err === "service-not-allowed" || err === "unsupported" || err === "update-app") { wantListeningRef.current = false; setPhaseSafe("idle"); }
       },
