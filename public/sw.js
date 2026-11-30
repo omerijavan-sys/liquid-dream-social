@@ -1,4 +1,24 @@
-const CACHE_NAME = 'primegram-v4';
+const CACHE_NAME = 'primegram-v5';
+// Holds what was shared to the app until New Post reads it (names match src/features/connect/inbox.ts).
+const SHARE_CACHE = 'primegram-share';
+
+async function receiveShare(request) {
+  try {
+    const form = await request.formData();
+    await caches.delete(SHARE_CACHE);
+    const cache = await caches.open(SHARE_CACHE);
+    const file = form.getAll('media').find(item => item && typeof item !== 'string' && item.size > 0);
+    const meta = {
+      title: form.get('title') || '', text: form.get('text') || '', url: form.get('url') || '',
+      name: file ? file.name : '', type: file ? file.type : '',
+    };
+    await cache.put('/__share/meta', new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+    if (file) await cache.put('/__share/file', new Response(file));
+  } catch (error) {
+    console.warn('Could not receive the shared item', error);
+  }
+  return Response.redirect('/create?shared=1', 303);
+}
 const urlsToCache = [
   '/',
   '/manifest.json',
@@ -15,6 +35,10 @@ self.addEventListener('install', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
+  if (request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/share-target') {
+    event.respondWith(receiveShare(request));
+    return;
+  }
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Always live: the update check and server endpoints. Range requests (media seeking) are left to the network.
   if (url.pathname === '/version.json' || url.pathname.startsWith('/api/') || request.headers.has('range')) return;
@@ -55,7 +79,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(cacheNames => Promise.all(
         cacheNames
-          .filter(cacheName => cacheName !== CACHE_NAME)
+          .filter(cacheName => cacheName !== CACHE_NAME && cacheName !== SHARE_CACHE)
           .map(cacheName => caches.delete(cacheName))
       ))
       .then(() => self.clients.claim())

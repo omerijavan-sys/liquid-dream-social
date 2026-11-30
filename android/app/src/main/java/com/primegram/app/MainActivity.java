@@ -27,8 +27,12 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void handleShare(Intent i) {
+        if (ShareInboxPlugin.offer(i) && getBridge() != null) getBridge().triggerWindowJSEvent("primegramShare");
+    }
+
     @Override
-    protected void onNewIntent(Intent intent) { super.onNewIntent(intent); handleAssist(intent); }
+    protected void onNewIntent(Intent intent) { super.onNewIntent(intent); handleAssist(intent); handleShare(intent); }
 
     @Override
     public void onStart() { super.onStart(); startedActivities++; AuroraWakeService.pauseNow(); }
@@ -54,8 +58,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(NotifyConfigPlugin.class);
         registerPlugin(AuroraDevicePlugin.class);
+        registerPlugin(ShareInboxPlugin.class);
         super.onCreate(savedInstanceState);
         handleAssist(getIntent());
+        // not when Android rebuilds the screen: that would add the same shared item twice
+        if (savedInstanceState == null) handleShare(getIntent());
         // keep "Hey Aurora" running if the user switched always-listening on (allowed while the app is open)
         try { if (AuroraWakeService.enabled(this) && !AuroraWakeService.running) AuroraWakeService.setEnabled(this, true); } catch (RuntimeException ignored) { }
     }

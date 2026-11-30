@@ -11,6 +11,7 @@ import type React from "react";
 import SplashLoader from "@/components/SplashLoader";
 import AuroraVoiceHost from "@/components/AuroraVoiceHost";
 import ReferralClaimer from "@/features/referrals/ReferralClaimer";
+import ShareReceiver from "@/features/connect/ShareReceiver";
 import BackButtonHandler from "@/components/BackButtonHandler";
 import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -141,6 +142,7 @@ const MainApp = () => (
         <DInAppBrowser />
         <AuthProvider>
           <ReferralClaimer />
+          <ShareReceiver />
           <DOnboardingGate />
           <MuteProvider>
           <OnlineProvider>

@@ -24,6 +24,9 @@ import type { PostMusic } from "@/components/PostMusicPlayer";
 import { BOOSTS } from "@/lib/extreme";
 import ReportDialog from "@/components/ReportDialog";
 import CreatorTipButton from "@/components/CreatorTipButton";
+import PostCrushButton from "@/features/connect/PostCrushButton";
+import { CrushLinkButton } from "@/features/connect/CrushLink";
+import { findCrushLink } from "@/features/connect/links";
 
 interface FeedPostProps {
   allowComments?: boolean;
@@ -101,6 +104,9 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   };
 
   const isVideo = mediaType === "video";
+  // An Aurora Crush link shows as a button, so the words are shown without the address.
+  const crushLinked = findCrushLink(caption);
+  const words = crushLinked ? crushLinked.rest : caption;
   const postLink = postId ? `${window.location.origin}/?post=${postId}` : window.location.origin;
 
   // Load my like + follow state and the real comment count.
@@ -297,10 +303,10 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
         <div className="relative bg-background/40 flex items-center justify-center" onClick={handleTap}>
           {mediaType === "text" || !image ? (
             <div className="w-full min-h-40 px-6 py-10 flex items-center justify-center">
-              <p className="max-w-prose whitespace-pre-wrap text-center text-lg text-foreground">{caption}</p>
+              <p className="max-w-prose whitespace-pre-wrap text-center text-lg text-foreground">{words || "Send me an anonymous note 💘"}</p>
             </div>
           ) : isBrokenMedia(image) || imgFailed ? (
-            <AiCover postId={String(postId)} caption={caption} username={username} />
+            <AiCover postId={String(postId)} caption={words} username={username} />
           ) : mediaItems && mediaItems.length > 1 ? (
             <PostCarousel items={mediaItems} alt={`Post by ${username}`} />
           ) : isVideo ? (
@@ -409,6 +415,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             <button onClick={() => { if (!allowComments) { toast.info("Comments are turned off for this post"); return; } setShowComments((s) => !s); }} className={`depth-press ${allowComments ? "" : "opacity-50"}`} aria-label="Comments"><MessageCircle className="w-6 h-6 text-foreground" /></button>
             <button onClick={sharePost} className="depth-press" aria-label="Share"><Send className="w-6 h-6 text-foreground" /></button>
             {authorId && <CreatorTipButton creatorId={authorId} creatorName={username} />}
+            {me && authorId && authorId !== me && <PostCrushButton me={me} authorId={authorId} username={username} />}
             <div className="flex-1" />
             <button onClick={toggleSave} className="depth-press" aria-label={saved ? "Unsave" : "Save"}>
               <Bookmark className={`w-6 h-6 transition-colors ${saved ? "fill-foreground text-foreground" : "text-foreground"}`} />
@@ -416,13 +423,14 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
           </div>
           {(!hideLikes || authorId === me) && <p className="text-sm font-semibold text-foreground mb-1">{likeCount.toLocaleString()} {likeCount === 1 ? "like" : "likes"}</p>}
           {location && <p className="mb-0.5 text-[11px] text-muted-foreground">📍 {location}</p>}
-          {caption && (
+          {words && (
             <p className="text-sm text-foreground/90">
               <span className="font-semibold">{username}</span>{" "}
-              <span className="text-foreground/70">{caption}</span>
+              <span className="text-foreground/70">{words}</span>
             </p>
           )}
-          {caption && <AiTranslate text={caption} className="mb-1 block" />}
+          {words && <AiTranslate text={words} className="mb-1 block" />}
+          {crushLinked && <div className="my-2"><CrushLinkButton url={crushLinked.url} username={username} /></div>}
           {allowComments && !showComments && commentCount > 0 && (
             <button onClick={() => setShowComments(true)} className="text-sm text-muted-foreground mt-1">View all {commentCount} comments</button>
           )}
@@ -467,7 +475,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
           </div>
           <div className="flex-1 min-h-0 flex items-center justify-center">
             {mediaType === "text" || !image
-              ? <p className="max-w-2xl whitespace-pre-wrap p-8 text-center text-lg text-foreground">{caption}</p>
+              ? <p className="max-w-2xl whitespace-pre-wrap p-8 text-center text-lg text-foreground">{words || "Send me an anonymous note 💘"}</p>
               : isVideo
                 ? <video src={image} controls autoPlay playsInline muted={muted} className="max-w-full max-h-full object-contain" />
                 : <img src={image} alt={`Post by ${username}`} className="max-w-full max-h-full object-contain" />}
@@ -481,7 +489,8 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             </div>
             <p className="text-sm font-semibold text-foreground">{likeCount.toLocaleString()} likes</p>
             <p className="flex items-center gap-1 text-xs text-muted-foreground"><Eye className="h-3.5 w-3.5" />{viewCount.toLocaleString()} views</p>
-            {caption && <p className="text-sm text-foreground/80"><span className="font-semibold">{username}</span> {caption}</p>}
+            {words && <p className="text-sm text-foreground/80"><span className="font-semibold">{username}</span> {words}</p>}
+            {crushLinked && <CrushLinkButton url={crushLinked.url} username={username} />}
             {postId && <CommentsSection postId={postId} onCountChange={setCommentCount} />}
           </div>
         </DialogContent>

@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRoles } from "@/hooks/useRole";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import AuroraAppsPanel from "@/features/connect/AuroraAppsPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -447,6 +448,7 @@ const AdminPage = () => {
               <TabsTrigger value="chat">Chat reports ({(chatReports ?? []).filter((r: any) => r.status === "open").length})</TabsTrigger>
               <TabsTrigger value="bans">Bans ({(bans ?? []).length})</TabsTrigger>
               {full && <TabsTrigger value="health">Health &amp; usage</TabsTrigger>}
+              {full && <TabsTrigger value="apps">Aurora apps</TabsTrigger>}
               {full && <TabsTrigger value="revenue">Revenue</TabsTrigger>}
               {full && <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>}
               {full && <TabsTrigger value="tickets">Support ({(tickets ?? []).filter((t: any) => t.status === "open").length})</TabsTrigger>}
@@ -656,6 +658,8 @@ const AdminPage = () => {
                 );
               })()}
             </TabsContent>}
+
+            {full && <TabsContent value="apps" className="mt-4"><AuroraAppsPanel glass={glass} /></TabsContent>}
 
             {full && <TabsContent value="revenue" className="mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

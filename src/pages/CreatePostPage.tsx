@@ -40,6 +40,11 @@ import { captureVideoThumb } from "@/utils/videoThumb";
 import MusicClipPicker from "@/components/MusicClipPicker";
 import { playSong, seekMusic, stopMusic } from "@/services/MusicEngine";
 import MusicPicker, { type PickedTrack } from "@/components/MusicPicker";
+import { CrushLinkRow, rememberHandle, savedHandle } from "@/features/connect/CrushLink";
+import { readWebShare, takeShare, type IncomingShare } from "@/features/connect/inbox";
+import { captionFromQuery, crushLink, isHandle, STUDIO_STORE } from "@/features/connect/links";
+import { editInStudio } from "@/features/connect/studio";
+import { openLink } from "@/utils/openLink";
 
 type Mode = "upload" | "camera";
 
@@ -102,6 +107,63 @@ const CreatePostPage = () => {
   const [showFilters, setShowFilters] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const isAdult = false; // Primempire removed
+  const [crushOn, setCrushOn] = useState(false);
+  const [crushHandle, setCrushHandle] = useState(savedHandle);
+  const [studioBusy, setStudioBusy] = useState<string | null>(null);
+  /** The words that get posted: the caption, plus the Aurora Crush link when it is switched on. */
+  const fullCaption = [caption.trim() && caption, crushOn && isHandle(crushHandle) && crushLink(crushHandle)].filter(Boolean).join("\n");
+
+  /** Fills the form with what another app or a link handed over. The person still has to tap Share. */
+  const applyShare = (share: IncomingShare) => {
+    const f = share.file;
+    const usable = f && /^(image|video)\//.test(f.type) ? f : null;
+    if (f && !usable) toast.error("Only photos and videos can be added to a post.");
+    const problem = usable?.type.startsWith("video") ? validateVideoFile(usable) : null;
+    if (problem) toast.error(problem);
+    if (usable && !problem) {
+      setFile(usable);
+      setPreview(URL.createObjectURL(usable));
+      setMediaType(usable.type.startsWith("video") ? "video" : "image");
+      setOverlays([]);
+      setFilterCss("none");
+    }
+    if (share.text) setCaption((c) => (c.includes(share.text) ? c : [c.trim(), share.text].filter(Boolean).join("\n")));
+    if ((usable && !problem) || share.text) {
+      setMode("upload");
+      setTextOnly(!usable || Boolean(problem));
+      toast.success("Added from another app. Check it, then tap Share.");
+    }
+  };
+
+  useEffect(() => {
+    void (async () => {
+      const query = new URLSearchParams(location.search);
+      const fromWebApp = query.has("shared") ? await readWebShare() : null;
+      const words = captionFromQuery(location.search);
+      const waiting = takeShare();
+      const share = fromWebApp ?? (words ? { text: words, file: null } : waiting);
+      if (!share) return;
+      applyShare(share);
+      // Take the words out of the address so a refresh does not add them again.
+      if (location.search) navigate("/create", { replace: true });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
+  const openStudio = async () => {
+    if (!file || studioBusy) return;
+    setStudioBusy("Preparing…");
+    try {
+      const result = await editInStudio(file, (percent) => setStudioBusy(`Preparing… ${percent}%`));
+      if (result === "sent") toast.success("Opened in Aurora Studio. Export there, then choose Primegram to come back.");
+      else if (result === "missing") toast.error("Aurora Studio isn't on this phone yet.", { action: { label: "Get it", onClick: () => void openLink(STUDIO_STORE) } });
+      else if (result === "update") toast.info("Update Primegram to send videos straight to Aurora Studio.", { action: { label: "Get Studio", onClick: () => void openLink(STUDIO_STORE) } });
+      else if (result === "unsupported") toast.info("Open this video from Aurora Studio on your Android phone.", { action: { label: "Get Studio", onClick: () => void openLink(STUDIO_STORE) } });
+    } catch {
+      toast.error("Couldn't send the video to Aurora Studio.");
+    }
+    setStudioBusy(null);
+  };
 
   useEffect(() => {
     const state = location.state as { track?: PickedTrack; caption?: string } | null;
@@ -483,15 +545,20 @@ const CreatePostPage = () => {
   };
 
   const handlePost = async () => {
-    if (!user || (!file && !caption.trim())) {
+    if (crushOn && !isHandle(crushHandle)) {
+      toast.error("Type your Aurora Crush name, or switch the link off.");
+      return;
+    }
+    if (!user || (!file && !fullCaption)) {
       toast.error("Add a photo, video, or some text first");
       return;
     }
+    if (crushOn) rememberHandle(crushHandle);
     // Aurora's gentle safety check on the caption (never blocks, only asks)
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -560,7 +627,7 @@ const CreatePostPage = () => {
           <span className="text-headline text-foreground text-base flex-1">New Post</span>
           <button
             onClick={handlePost}
-            disabled={uploading || (!file && !caption.trim())}
+            disabled={uploading || (!file && !fullCaption)}
             className="depth-press px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50"
           >
             {uploading ? "..." : "Share"}
@@ -654,6 +721,11 @@ const CreatePostPage = () => {
             {file && (
               <button onClick={() => setFullEditor(true)} className="depth-press flex w-full items-center justify-center gap-2 rounded-xl bg-primary/15 py-2.5 text-sm font-semibold text-primary">
                 <Sparkles className="w-4 h-4" /> Open full editor (trim, auto-cut, music…)
+              </button>
+            )}
+            {file && mediaType === "video" && (
+              <button onClick={() => void openStudio()} disabled={studioBusy !== null} className="depth-press flex w-full items-center justify-center gap-2 rounded-xl liquid-glass py-2.5 text-sm font-semibold text-foreground disabled:opacity-60">
+                <Film className="w-4 h-4 text-primary" /> {studioBusy ?? "Edit in Aurora Studio"}
               </button>
             )}
             {/* Filters scroller */}
@@ -777,6 +849,7 @@ const CreatePostPage = () => {
               </div>
             )}
             {track && <MusicClipPicker track={track} start={clip.start} len={clip.len} onChange={(start, len) => setClip({ start, len })} />}
+            <CrushLinkRow on={crushOn} handle={crushHandle} onToggle={setCrushOn} onHandle={setCrushHandle} />
           </>
         ) : mode === "camera" ? (
           <div className="fixed inset-0 z-50 overflow-hidden bg-black">
