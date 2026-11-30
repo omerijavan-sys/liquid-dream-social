@@ -38,7 +38,7 @@ const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(
 const round = (v: number) => Math.round(v * 100) / 100;
 /** One line of plain words, shortened. */
 const words = (v: unknown, most: number) =>
-  typeof v === "string" ? v.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim().slice(0, most) : "";
+  typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, most) : "";
 
 /** The person's request, or null when there is nothing to do. */
 export const readRequest = (v: unknown): string | null => words(v, LIMITS.request) || null;
