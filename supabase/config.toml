@@ -1,1 +1,4 @@
 project_id = "iyyenycwokksfqywmoio"
+# Aurora Studio has no Primegram session; the function checks the key Studio got from "Sign in with Primegram".
+[functions.studio-aurora-edit]
+verify_jwt = false

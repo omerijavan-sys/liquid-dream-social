@@ -1,13 +1,11 @@
-/** primegramx.co.ke/connect: allow Prime Store to sign in with this account, or see and disconnect connected apps. */
+/** primegramx.co.ke/connect: allow one of Aurora's apps to sign in with this account, or see and disconnect connected apps. */
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Check, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { table } from "@/features/shared/ui";
-import { approveStore, connectedApps, disconnectApp, readStoreRequest, returnAddress, type StoreRequest } from "@/features/connect/storeSignIn";
-
-const APP_NAMES: Record<string, string> = { "prime-store": "Prime Store" };
+import { APPS, approveApp, connectedApps, disconnectApp, isApp, readSignInRequest, returnAddress, type SignInRequest } from "@/features/connect/appSignIn";
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
   <main className="min-h-screen bg-background flex items-center justify-center p-5">
@@ -20,15 +18,16 @@ const quiet = "depth-press flex-1 rounded-2xl liquid-glass-subtle px-4 py-3 text
 
 interface Me { display_name: string | null; username: string | null; avatar_url: string | null; is_verified: boolean | null }
 
-export const Allow = ({ request, userId, go = (url: string) => window.location.assign(url), approve = approveStore }:
-  { request: StoreRequest; userId: string; go?: (url: string) => void; approve?: typeof approveStore }) => {
+export const Allow = ({ request, userId, go = (url: string) => window.location.assign(url), approve = approveApp }:
+  { request: SignInRequest; userId: string; go?: (url: string) => void; approve?: typeof approveApp }) => {
+  const app = APPS[request.app];
   const [back, setBack] = useState<string | null>(null);
   const me = useQuery({
     queryKey: ["connect", "me", userId],
     queryFn: async () => (await table("profiles").select("display_name, username, avatar_url, is_verified").eq("user_id", userId).maybeSingle()).data as Me | null,
   });
   const allow = useMutation({
-    mutationFn: () => approve(request.challenge),
+    mutationFn: () => approve(request.app, request.challenge),
     onSuccess: (code) => {
       const url = returnAddress(request, { code });
       setBack(url);
@@ -42,15 +41,15 @@ export const Allow = ({ request, userId, go = (url: string) => window.location.a
     return (
       <Shell>
         <h1 className="text-xl text-display text-foreground">You're signed in</h1>
-        <p className="text-sm text-muted-foreground">Taking you back to Prime Store. If nothing happens, use the button.</p>
+        <p className="text-sm text-muted-foreground">Taking you back to {app.name}. If nothing happens, use the button.</p>
         {/* a tap always works, even when the browser will not switch apps on its own */}
-        <a href={back} className={`${primary} block`}>Return to Prime Store</a>
+        <a href={back} className={`${primary} block`}>Return to {app.name}</a>
       </Shell>
     );
   }
   return (
     <Shell>
-      <h1 className="text-xl text-display text-foreground">Sign in to Prime Store with Primegram</h1>
+      <h1 className="text-xl text-display text-foreground">Sign in to {app.name} with Primegram</h1>
       <div className="flex items-center gap-3 rounded-2xl liquid-glass-subtle p-3 relative z-10">
         {me.data?.avatar_url
           ? <img src={me.data.avatar_url} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
@@ -61,9 +60,10 @@ export const Allow = ({ request, userId, go = (url: string) => window.location.a
         </div>
       </div>
       <ul className="space-y-2 text-sm">
-        <li className="flex gap-2"><Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /><span>Prime Store sees your name, username, photo and verified tick.</span></li>
-        <li className="flex gap-2"><Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /><span>It can save a developer registration, if you choose to make one.</span></li>
-        <li className="flex gap-2"><X aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /><span>It never gets your password, email, phone number, messages or wallet, and it cannot post.</span></li>
+        {app.gets.map((line) => (
+          <li key={line} className="flex gap-2"><Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /><span>{line}</span></li>
+        ))}
+        <li className="flex gap-2"><X aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /><span>{app.never}</span></li>
       </ul>
       {allow.error && <p role="alert" className="text-sm text-destructive">{allow.error.message}</p>}
       <div className="flex gap-2">
@@ -91,7 +91,7 @@ export const MyApps = ({ load = connectedApps, remove = disconnectApp }: { load?
         {apps.data?.map((a) => (
           <li key={a.app} className="flex items-center justify-between gap-3 rounded-2xl liquid-glass-subtle p-3 relative z-10">
             <div className="min-w-0">
-              <p className="font-semibold text-foreground">{APP_NAMES[a.app] ?? a.app}</p>
+              <p className="font-semibold text-foreground">{isApp(a.app) ? APPS[a.app].name : a.app}</p>
               <p className="text-xs text-muted-foreground">{a.devices === 1 ? "1 device" : `${a.devices} devices`}, last used {new Date(a.last_used_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</p>
             </div>
             <button className="depth-press shrink-0 rounded-xl border border-border px-3 py-2 text-xs font-semibold" disabled={drop.isPending} onClick={() => drop.mutate(a.app)}>Disconnect</button>
@@ -117,12 +117,12 @@ const ConnectPage = () => {
 
   if (loading || !account) return <Shell><p className="text-sm text-muted-foreground">Opening Primegram sign in…</p></Shell>;
   if (![...query.keys()].length) return <MyApps />;
-  const request = readStoreRequest(query);
+  const request = readSignInRequest(query);
   if (!request) {
     return (
       <Shell>
         <h1 className="text-xl text-display text-foreground">This sign-in link is not complete</h1>
-        <p className="text-sm text-muted-foreground">Open Prime Store and press "Continue with Primegram" again.</p>
+        <p className="text-sm text-muted-foreground">Go back to the app you came from and press "Continue with Primegram" again.</p>
         <Link to="/" className={`${quiet} block`}>Back to Primegram</Link>
       </Shell>
     );
