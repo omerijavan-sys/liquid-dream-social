@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Shuffle, BadgeCheck, Coins, Heart, Store, Target, Music2, Lock, Bot, Globe, Loader2, Search, X, Play, Pause, Upload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { rpc } from "@/features/shared/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -216,7 +217,15 @@ const BountyTab = ({ refresh }: { refresh: () => void }) => {
   );
 };
 
-interface UploadedTrack { id: string; user_id: string; title: string; artist: string | null; audio_url: string; cover_url: string | null; duration: number | null; plays: number; created_at: string }
+interface UploadedTrack { id: string; user_id: string; title: string; artist: string | null; audio_url: string; cover_url: string | null; duration: number | null; plays: number; created_at: string; allow_studio?: boolean }
+
+/** The uploader's say on whether Aurora Studio offers a song. */
+const StudioChoice = ({ checked, onChange }: { checked: boolean; onChange: (allow: boolean) => void }) => (
+  <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
+    <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400" />
+    <span><span className="font-semibold text-foreground">Let people use this in Aurora Studio videos.</span> Your username is shown with it.</span>
+  </label>
+);
 
 const SoundsTab = () => {
   const navigate = useNavigate();
@@ -232,6 +241,7 @@ const SoundsTab = () => {
   const [file, setFile] = useState<File | null>(null);
   const [cover, setCover] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [allowStudio, setAllowStudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const load = async () => {
@@ -275,10 +285,10 @@ const SoundsTab = () => {
         if (!cErr) cover_url = mediaStorage.getPublicUrl(`${base}_cover.${cext}`).data.publicUrl;
       }
       const duration = await readDuration(file);
-      const { error } = await supabase.from("music_tracks" as never).insert({ user_id: user.id, title: title.trim(), artist: artist.trim() || null, audio_url, cover_url, duration } as never);
+      const { error } = await supabase.from("music_tracks" as never).insert({ user_id: user.id, title: title.trim(), artist: artist.trim() || null, audio_url, cover_url, duration, ...(allowStudio ? { allow_studio: true } : {}) } as never);
       if (error) throw error;
       toast.success("Your track is live 🎶");
-      setTitle(""); setArtist(""); setFile(null); setCover(null); setShowUpload(false);
+      setTitle(""); setArtist(""); setFile(null); setCover(null); setAllowStudio(false); setShowUpload(false);
       void load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed");
@@ -290,6 +300,13 @@ const SoundsTab = () => {
     const { error } = await supabase.from("music_tracks" as never).delete().eq("id", t.id);
     if (error) { toast.error(error.message); return; }
     setTracks(prev => prev.filter(x => x.id !== t.id));
+  };
+
+  const share = async (t: UploadedTrack, allow: boolean) => {
+    const { error } = await rpc("music_allow_studio", { _id: t.id, _allow: allow });
+    if (error) { toast.error(error.message); return; }
+    setTracks(prev => prev.map(x => x.id === t.id ? { ...x, allow_studio: allow } : x));
+    toast.success(allow ? "People can now use it in Aurora Studio" : "Removed from Aurora Studio");
   };
 
   const preview = async (t: UploadedTrack) => {
@@ -327,6 +344,7 @@ const SoundsTab = () => {
             <label className="block text-xs text-muted-foreground">Cover image (optional)
               <input type="file" accept="image/*" onChange={e => setCover(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs" />
             </label>
+            <StudioChoice checked={allowStudio} onChange={setAllowStudio} />
             <Button className="w-full" disabled={uploading} onClick={() => void upload()}>{uploading ? "Uploading…" : "Publish track"}</Button>
           </div>
         )}
@@ -341,7 +359,7 @@ const SoundsTab = () => {
       ) : tracks.length === 0 ? (
         <div className={`${card} text-center text-sm text-muted-foreground`}>No tracks yet. Be the first to upload one!</div>
       ) : tracks.map((t) => (
-        <div key={t.id} className={`${card} flex items-center gap-3`}>
+        <div key={t.id} className={`${card} space-y-3`}><div className="flex items-center gap-3">
           {t.cover_url
             ? <img src={t.cover_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" loading="lazy" />
             : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Music2 className="h-5 w-5 text-primary" /></span>}
@@ -355,6 +373,8 @@ const SoundsTab = () => {
           {user?.id !== t.user_id && <CreatorTipButton creatorId={t.user_id} creatorName={names[t.user_id] || "creator"} trackId={t.id} compact />}
           <Button size="sm" onClick={() => useSound(t)}>Use</Button>
           {user?.id === t.user_id && <Button size="icon" variant="ghost" aria-label="Delete track" onClick={() => void remove(t)}><Trash2 className="h-4 w-4" /></Button>}
+        </div>
+        {user?.id === t.user_id && t.allow_studio !== undefined && <StudioChoice checked={t.allow_studio} onChange={allow => void share(t, allow)} />}
         </div>
       ))}
     </div>

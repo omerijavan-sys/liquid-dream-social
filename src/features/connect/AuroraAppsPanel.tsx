@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { openLink } from "@/utils/openLink";
 import { loadAppsReport, type AppStat } from "./auroraStats";
 import StoreReviews from "./StoreReviews";
+import StoreDevelopers from "./StoreDevelopers";
 
 const number = (n: number) => n.toLocaleString();
 const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -112,10 +113,11 @@ const Numbers = ({ glass, load }: { glass: string; load: typeof loadAppsReport }
   );
 };
 
-/** The reviews load on their own, so one half still works if the other cannot. */
+/** Developers and reviews load on their own, so each part still works if another cannot. */
 const AuroraAppsPanel = ({ glass, load = loadAppsReport }: { glass: string; load?: typeof loadAppsReport }) => (
   <div className="space-y-6">
     <Numbers glass={glass} load={load} />
+    <StoreDevelopers glass={glass} />
     <StoreReviews glass={glass} />
   </div>
 );

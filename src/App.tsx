@@ -49,6 +49,7 @@ const MoviesPage = lazy(() => import("./pages/MoviesPage"));
 const DiscoverPage = lazy(() => import("./pages/DiscoverPage"));
 const TopCreatorsPage = lazy(() => import("./pages/TopCreatorsPage"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
+const ConnectPage = lazy(() => import("./pages/ConnectPage"));
 const ExtremePage = lazy(() => import("./pages/ExtremePage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const CrushPage = lazy(() => import("./pages/CrushPage"));
@@ -190,6 +191,7 @@ const MainApp = () => (
             <Route path="/bots" element={<ProtectedRoute><AIBotsPage /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
             <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
+            <Route path="/connect" element={<ConnectPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
