@@ -11,6 +11,7 @@ const DownloadAppPrompt = () => {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (shownThisLoad || Capacitor.isNativePlatform()) return;
+    if (window.location.pathname === "/connect") return; // never over the Allow button of another app's sign-in
     const ua = navigator.userAgent;
     if (/iPhone|iPad|iPod/i.test(ua)) return; // the Android app can't be installed on iPhones
     if (window.matchMedia?.("(display-mode: standalone)").matches) return; // already installed as an app
