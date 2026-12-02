@@ -1,7 +1,8 @@
 import { noteTurn } from "@/services/auroraPersona";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Mic, MicOff, Keyboard, Square, Minus } from "lucide-react";
+import { X, Mic, MicOff, Keyboard, Square, Minus, Wand2, Share2 } from "lucide-react";
+import { magicOn, useMagic, setMagic, SILLY_PROMPT, sillyOpener, shareSilly } from "@/lib/magicMode";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { useNavigate } from "react-router-dom";
@@ -44,6 +45,13 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     void (async () => { try { const { App } = await import("@capacitor/app"); setHud(`v${(await App.getInfo()).build}`); } catch { setHud("web"); } })();
   }, [overlay]);
   const [minimized, setMinimized] = useState(false);
+  const magic = useMagic();
+  const toggleMagic = () => {
+    const on = !magic; setMagic(on);
+    if (on) { const q = sillyOpener(); setReply(q); busyRef.current = true; speak(q, () => { busyRef.current = false; if (wantListeningRef.current) startRecognition(); }); }
+    else { setReply("Magic mode off. Back to being sensible. Mostly."); }
+  };
+  const shareLine = async () => { const r = await shareSilly(reply); toast[r === "failed" ? "error" : "success"](r === "shared" ? "Shared!" : r === "copied" ? "Copied. Paste it anywhere!" : "Couldn't share that"); };
   /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
   const dockIfRemote = (a: { type?: string } | null | undefined) => { if (!overlay && a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
   useEffect(() => { if (!open) setMinimized(false); }, [open]);
@@ -154,7 +162,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       }
 
       const userMsg: Msg = { role: "user", content: text };
-      const convo = [...history, userMsg].slice(-16);
+      const convo = [...(magicOn() ? [{ role: "system", content: SILLY_PROMPT }] : []), ...[...history, userMsg].slice(-16)] as Msg[];
       let full = "";
       // Speak each finished sentence while the rest is still being written, so Aurora starts talking straight away.
       let spokenLen = 0, streamedAny = false, chain: Promise<void> = Promise.resolve();
@@ -345,7 +353,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
         ? "Thinking…"
         : phase === "speaking"
           ? "Speaking…"
-          : "Tap the orb to talk";
+          : magic ? "Magic mode 🦆" : "Tap the orb to talk";
 
   const aState = phase === "listening" ? "listening" : phase === "speaking" ? "speaking" : phase === "thinking" ? "thinking" : "idle";
   const toggleMic = () => (wantListeningRef.current ? endSession() : beginSession());
@@ -389,6 +397,8 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
                 </div>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">
+                <button onClick={toggleMagic} aria-label={magic ? "Turn magic mode off" : "Turn magic mode on"} aria-pressed={magic} className={`flex h-8 w-8 items-center justify-center rounded-full ${magic ? "bg-fuchsia-500/70 shadow-[0_0_14px_rgba(217,70,239,.8)]" : "bg-white/10"}`}><Wand2 className="h-3.5 w-3.5" /></button>
+                {magic && reply && <button onClick={() => void shareLine()} aria-label="Share this" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Share2 className="h-3.5 w-3.5" /></button>}
                 <button onClick={() => { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
                 {!overlay && <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>}
                 <button onClick={() => { endSession(); onClose(); }} aria-label="Close assistant" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>

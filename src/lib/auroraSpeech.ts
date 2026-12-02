@@ -1,3 +1,4 @@
+import { magicOn, quack } from "@/lib/magicMode";
 import { Capacitor } from "@capacitor/core";
 
 /**
@@ -166,6 +167,7 @@ async function playNatural(parts: string[], mine: number, onStart?: () => void):
 /** Speaks `text` in a woman's voice. Resolves when finished (or immediately if no voice is available). */
 export async function speakAurora(text: string, onStart?: () => void): Promise<void> {
   let say = clean(text); if (!say) return;
+  if (magicOn()) quack(); // magic mode: a duck quack before she speaks
   const mine = ++stopFlag;
   if (cloudVoiceOn()) {
     const parts = cloudParts(say);

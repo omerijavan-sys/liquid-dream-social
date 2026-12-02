@@ -3,7 +3,8 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { authHeader } from "@/utils/authFetch";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Send, Sparkles, Mic, Paperclip, Share2, Minus, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2 } from "lucide-react";
+import { X, Send, Sparkles, Mic, Paperclip, Share2, Minus, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2, Wand2 } from "lucide-react";
+import { magicOn, useMagic, setMagic, SILLY_PROMPT, sillyOpener, shareSilly } from "@/lib/magicMode";
 import AuroraAura from "./AuroraAura";
 import AuroraDock from "./AuroraDock";
 import { setWakeEnabled, wakeEnabled } from "./AuroraWake";
@@ -158,6 +159,16 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
 
   const [voiceOn, setVoiceOn] = useState(() => { try { return localStorage.getItem("aurora_voice") === "1"; } catch { return false; } });
   const toggleVoiceOut = () => { const v = !voiceOn; setVoiceOn(v); try { localStorage.setItem("aurora_voice", v ? "1" : "0"); } catch { /* ignore */ } if (!v) { stopSpeaking(); setSpeaking(false); } };
+  const magic = useMagic();
+  const toggleMagic = () => {
+    const on = !magic; setMagic(on);
+    if (on) { const q = sillyOpener(); setMessages((prev) => [...prev, { role: "assistant", content: q }]); askedByVoice.current = true; speak(q); }
+    else toast.success("Magic mode off");
+  };
+  const shareLast = async () => {
+    const last = [...messages].reverse().find((m) => m.role === "assistant"); if (!last) return;
+    const r = await shareSilly(last.content); toast[r === "failed" ? "error" : "success"](r === "shared" ? "Shared!" : r === "copied" ? "Copied. Paste it anywhere!" : "Couldn't share that");
+  };
   const askedByVoice = useRef(false); // typed chats stay silent; spoken questions get spoken answers
   const speak = (text: string) => {
     if (!voiceOn && !askedByVoice.current) return;
@@ -271,7 +282,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
       const resp = await fetch(CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: await authHeader() },
-        body: JSON.stringify({ messages: [...messages, userMsg].slice(-20).map(apiMessage) }),
+        body: JSON.stringify({ messages: [...(magicOn() ? [{ role: "system", content: SILLY_PROMPT }] : []), ...[...messages, userMsg].slice(-20).map(apiMessage)] }),
       });
       if (!resp.ok) { const e = await resp.json().catch(() => ({})); throw new Error(e.error || `Error ${resp.status}`); }
       const reader = resp.body?.getReader();
@@ -329,7 +340,9 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
           <div className="safe-area-top relative z-10 flex items-center justify-between px-4 pt-3">
             <button onClick={toggleVoiceOut} aria-label={voiceOn ? "Mute Aurora's voice" : "Unmute Aurora's voice"} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-white/50" />}</button>
             <h2 className="bg-gradient-to-r from-cyan-300 via-violet-300 to-fuchsia-300 bg-clip-text text-lg font-black tracking-[0.35em] text-transparent">AURORA</h2>
-            <div className="flex gap-2"><button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><Minus className="h-4 w-4" /></button>
+            <div className="flex gap-2"><button onClick={toggleMagic} aria-label={magic ? "Turn magic mode off" : "Turn magic mode on"} aria-pressed={magic} className={`flex h-9 w-9 items-center justify-center rounded-full backdrop-blur ${magic ? "bg-fuchsia-500/70 shadow-[0_0_14px_rgba(217,70,239,.8)]" : "bg-white/10"}`}><Wand2 className="h-4 w-4" /></button>
+            {magic && <button onClick={() => void shareLast()} aria-label="Share Aurora's last line" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><Share2 className="h-4 w-4" /></button>}
+            <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><Minus className="h-4 w-4" /></button>
             <button onClick={() => { stopSpeaking(); onClose(); }} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 backdrop-blur"><X className="h-4 w-4" /></button></div>
           </div>
 
