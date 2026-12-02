@@ -1,11 +1,12 @@
 import { readRef } from "@/features/referrals/referral";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { nativeGoogleSignIn } from "@/components/NativeAuthBridge";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { startWhatsAppVerify, checkWhatsAppVerify, completeWhatsAppSignup, type WaStart } from "@/lib/whatsappVerify";
 import { Phone, Eye, EyeOff, Shield, ChevronDown, Clock, CheckCircle2, XCircle, UserRound } from "lucide-react";
 import { logSecurityEvent } from "@/utils/audit";
 import { validateEmail, validatePhone, validatePassword, sanitizeInput, sanitizeName, authRateLimiter, otpRateLimiter } from "@/utils/security";
@@ -28,6 +29,10 @@ const AuthPage = () => {
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [wa, setWa] = useState<WaStart | null>(null);
+  const [waState, setWaState] = useState<"waiting" | "finishing">("waiting");
+  const waMeta = useRef<Record<string, unknown>>({});
+  const waPass = useRef("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
@@ -292,6 +297,35 @@ const AuthPage = () => {
     }
   };
 
+  // Waiting for the WhatsApp message: check every 3 seconds, then create the account and sign in.
+  useEffect(() => {
+    if (!wa) return;
+    let stop = false;
+    const tick = async () => {
+      if (stop) return;
+      try {
+        const st = await checkWhatsAppVerify(wa);
+        if (stop) return;
+        if (st === "verified") {
+          stop = true; setWaState("finishing");
+          const phoneFull = sanitizeInput(selectedCountry.dial + phoneNumber.replace(/^0+/, ""));
+          await completeWhatsAppSignup(wa, waPass.current, waMeta.current);
+          const { error } = await supabase.auth.signInWithPassword({ phone: phoneFull, password: waPass.current });
+          if (error) throw error;
+          void logSecurityEvent("auth", "phone_signup_whatsapp", phoneFull);
+          waPass.current = ""; setWa(null);
+          toast.success("Number verified. Welcome to Primegram!");
+          navigate(getNextPath());
+          return;
+        }
+        if (st === "expired" || st === "used") { stop = true; setWa(null); toast.error("That verification expired. Please try again."); return; }
+      } catch (e: any) { stop = true; setWa(null); toast.error(friendlyError(e?.message || "Could not finish sign-up")); return; }
+      setTimeout(tick, 3000);
+    };
+    const t = setTimeout(tick, 3000);
+    return () => { stop = true; clearTimeout(t); };
+  }, [wa]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handlePhoneSendOtp = async () => {
     if (!phoneNumber) { toast.error("Enter phone number"); return; }
     
@@ -336,6 +370,17 @@ const AuthPage = () => {
     try {
       if (isSignUp) {
         if (!signupDetails) return;
+        // Free route first: verify the number through WhatsApp. Falls back to the SMS code if WhatsApp isn't set up.
+        try {
+          const w = await startWhatsAppVerify(sanitizedPhone);
+          if (w !== "unavailable") {
+            waMeta.current = { full_name: sanitizeName(fullName), ...signupDetails, ...(readRef() ? { ref: readRef() } : {}) };
+            waPass.current = password;
+            setWaState("waiting"); setWa(w);
+            window.open(w.link, "_blank", "noopener");
+            return;
+          }
+        } catch (e: any) { toast.error(e?.message || "Could not start WhatsApp verification"); return; }
         const { error } = await supabase.auth.signUp({
           phone: sanitizedPhone,
           password,
@@ -756,6 +801,18 @@ const AuthPage = () => {
                   )}
                 </div>
               )}
+              {wa && (
+                <div className="rounded-2xl lg p-4 text-center space-y-3">
+                  <p className="text-sm font-semibold">{waState === "finishing" ? "Creating your account…" : "Verify on WhatsApp"}</p>
+                  {waState === "waiting" && (<>
+                    <p className="text-xs text-muted-foreground">WhatsApp should have opened with a message ready. Just press send. If it didn't open, tap the button below.</p>
+                    <a href={wa.link} target="_blank" rel="noopener noreferrer" className="depth-press inline-flex items-center justify-center rounded-2xl bg-[#25D366] px-5 py-3 text-sm font-semibold text-white">Open WhatsApp</a>
+                    <p className="text-[11px] text-muted-foreground">Send it from {selectedCountry.dial}{phoneNumber.replace(/^0+/, "")} (code {wa.code}). Free, nothing to pay.</p>
+                    <button type="button" onClick={() => setWa(null)} className="block w-full text-[11px] text-primary hover:underline">Use a different number</button>
+                  </>)}
+                  {waState === "finishing" && <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />}
+                </div>
+              )}
               {otpSent && (
                 <div>
                   <label className="text-caption text-muted-foreground block mb-1.5">Verification Code</label>
@@ -800,6 +857,7 @@ const AuthPage = () => {
               )}
               <button 
                 type="button" 
+                hidden={!!wa}
                 onClick={otpSent ? handlePhoneVerify : handlePhoneSendOtp} 
                 disabled={loading || verifyingOtp} 
                 className="depth-press w-full py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2"

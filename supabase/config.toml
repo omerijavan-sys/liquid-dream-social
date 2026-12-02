@@ -10,3 +10,10 @@ verify_jwt = false
 # Prime Store developers use their Prime Store key; admins send their Primegram session. The database decides who may do what.
 [functions.store-upload]
 verify_jwt = false
+
+# Meta's WhatsApp servers and signing-up users have no Primegram session; the functions check the request themselves.
+[functions.wa-webhook]
+verify_jwt = false
+
+[functions.wa-verify]
+verify_jwt = false
