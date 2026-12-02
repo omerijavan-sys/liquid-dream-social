@@ -14,11 +14,18 @@ import edge_tts
 
 SB_URL = os.environ.get("VITE_SUPABASE_URL", "https://nrtvvddlnreqskzqksss.supabase.co")
 SB_KEY = os.environ.get("VITE_SUPABASE_PUBLISHABLE_KEY") or os.environ.get("VITE_SUPABASE_ANON_KEY", "")
+# Multilingual neural voices sound much more like a modern assistant (steady, even pace) than the older "dubbed" ones.
+# Each id maps to (best voice, classic fallback used if the best one is ever unavailable).
 VOICES = {
-    "ava": "en-US-AvaNeural", "emma": "en-US-EmmaNeural", "jenny": "en-US-JennyNeural", "aria": "en-US-AriaNeural",
-    "michelle": "en-US-MichelleNeural", "sonia": "en-GB-SoniaNeural", "libby": "en-GB-LibbyNeural",
-    "natasha": "en-AU-NatashaNeural", "andrew": "en-US-AndrewNeural",
+    "ava": ("en-US-AvaMultilingualNeural", "en-US-AvaNeural"),
+    "emma": ("en-US-EmmaMultilingualNeural", "en-US-EmmaNeural"),
+    "andrew": ("en-US-AndrewMultilingualNeural", "en-US-AndrewNeural"),
+    "brian": ("en-US-BrianMultilingualNeural", "en-US-GuyNeural"),
+    "jenny": ("en-US-JennyNeural", "en-US-JennyNeural"), "aria": ("en-US-AriaNeural", "en-US-AriaNeural"),
+    "michelle": ("en-US-MichelleNeural", "en-US-MichelleNeural"), "sonia": ("en-GB-SoniaNeural", "en-GB-SoniaNeural"),
+    "libby": ("en-GB-LibbyNeural", "en-GB-LibbyNeural"), "natasha": ("en-AU-NatashaNeural", "en-AU-NatashaNeural"),
 }
+PITCH = "-2Hz"  # a touch lower and calmer, like Siri
 _ok: dict[str, float] = {}  # token -> time it was confirmed (saves a lookup per sentence)
 
 
@@ -68,7 +75,7 @@ class handler(BaseHTTPRequestHandler):
             return self._send(200, b'{"ok":true}')
         """Health check: synthesizes a fixed word (no user text accepted), so the voice can be tested without signing in."""
         try:
-            n = len(asyncio.run(synth("Hi, I'm Aurora.", VOICES["ava"], "+6%", "+0Hz")))
+            n = len(asyncio.run(synth("Hi, I'm Aurora.", VOICES["ava"][0], "+0%", PITCH)))
             self._send(200 if n else 502, json.dumps({"ok": bool(n), "bytes": n}).encode())
         except Exception as e:  # noqa: BLE001
             self._send(502, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}).encode())
@@ -84,10 +91,15 @@ class handler(BaseHTTPRequestHandler):
         text = str(body.get("text", "")).strip()[:400]
         if not text:
             return self._send(400, b'{"error":"no text"}')
-        voice = VOICES.get(str(body.get("voice", "ava")).lower(), VOICES["ava"])
+        best, classic = VOICES.get(str(body.get("voice", "ava")).lower(), VOICES["ava"])
         try:
-            speed = max(-20, min(25, int(body.get("speed", 6) or 0)))
-            audio = asyncio.run(synth(text, voice, f"{speed:+d}%", "+0Hz"))
+            speed = max(-20, min(25, int(body.get("speed", 0) or 0)))
+            try:
+                audio = asyncio.run(synth(text, best, f"{speed:+d}%", PITCH))
+            except Exception:  # noqa: BLE001
+                audio = b""
+            if not audio:
+                audio = asyncio.run(synth(text, classic, f"{speed:+d}%", PITCH))
             if not audio:
                 raise RuntimeError("empty")
         except Exception as e:  # noqa: BLE001

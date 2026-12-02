@@ -96,7 +96,8 @@ const cloudVoiceOn = () => {
 const offForAWhile = () => { cloudOffUntil = Date.now() + 3 * 60_000; };
 /** The natural voice the user picked in Settings (Ava by default). */
 export const AURORA_VOICES = [
-  { id: "ava", name: "Ava", note: "American · warm and clear, our closest to Siri" },
+  { id: "ava", name: "Ava", note: "American · calm and natural, closest to Siri" },
+  { id: "brian", name: "Brian", note: "American · calm male, steady" },
   { id: "emma", name: "Emma", note: "American · bright and friendly" },
   { id: "jenny", name: "Jenny", note: "American · calm assistant voice" },
   { id: "michelle", name: "Michelle", note: "American · smooth and soft" },
@@ -104,10 +105,10 @@ export const AURORA_VOICES = [
   { id: "sonia", name: "Sonia", note: "British · polished" },
   { id: "libby", name: "Libby", note: "British · gentle" },
   { id: "natasha", name: "Natasha", note: "Australian · relaxed" },
-  { id: "andrew", name: "Andrew", note: "American · male" },
+  { id: "andrew", name: "Andrew", note: "American · warm male" },
 ] as const;
 const voiceName = () => { try { return localStorage.getItem("aurora_voice_name") || "ava"; } catch { return "ava"; } };
-const voiceSpeed = () => { try { return Number(localStorage.getItem("aurora_voice_speed") ?? 6) || 0; } catch { return 6; } };
+const voiceSpeed = () => { try { return Number(localStorage.getItem("aurora_voice_speed") ?? 0) || 0; } catch { return 0; } };
 export const setAuroraVoice = (id: string, speed?: number) => {
   try { localStorage.setItem("aurora_voice_name", id); if (speed !== undefined) localStorage.setItem("aurora_voice_speed", String(speed)); localStorage.setItem("aurora_voice_style", "natural"); } catch { /* ignore */ }
   cloudOffUntil = 0; voiceCache.clear();

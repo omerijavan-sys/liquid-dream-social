@@ -7,7 +7,7 @@ const read = (k: string, d: string) => { try { return localStorage.getItem(k) ??
 /** Settings: pick the natural voice Aurora speaks with, hear a sample, and set how fast she talks. */
 const AuroraVoicePicker = () => {
   const [picked, setPicked] = useState(() => read("aurora_voice_style", "natural") === "device" ? "device" : read("aurora_voice_name", "ava"));
-  const [speed, setSpeed] = useState(() => Number(read("aurora_voice_speed", "6")) || 0);
+  const [speed, setSpeed] = useState(() => Number(read("aurora_voice_speed", "0")) || 0);
   const [playing, setPlaying] = useState<string | null>(null);
 
   const choose = (id: string) => {
