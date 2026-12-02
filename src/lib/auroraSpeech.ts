@@ -121,7 +121,7 @@ export const setAuroraVoice = (id: string, speed?: number) => {
 const cloudParts = (say: string) => {
   const out: string[] = []; let cur = "";
   for (const c of chunks(say)) {
-    const limit = out.length === 0 ? 70 : 320;
+    const limit = out.length === 0 ? 50 : 320;
     if (cur && (cur + " " + c).length > limit) { out.push(cur); cur = c; } else cur = cur ? `${cur} ${c}` : c;
   }
   if (cur) out.push(cur);
@@ -151,7 +151,7 @@ async function playNatural(parts: string[], mine: number, onStart?: () => void):
   for (let i = 0; i < parts.length; i++) {
     const pending = voiceCache.get(parts[i]) ?? Promise.resolve(null);
     // the first sentence must not keep her silent: if the natural voice isn't ready in ~2s, the phone voice starts instead
-    const url = i === 0 && !started ? await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 2000))]) : await pending;
+    const url = i === 0 && !started ? await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 1200))]) : await pending;
     voiceCache.delete(parts[i]);
     if (mine !== stopFlag) { if (url) URL.revokeObjectURL(url); return parts.length; }
     if (!url) return i;

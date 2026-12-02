@@ -85,6 +85,14 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
     const v = !wake;
     if (v) { try { if (!Capacitor.isNativePlatform()) { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } } catch { toast.error("Allow the microphone to use Hey Aurora"); return; } toast.success("Say “Hey Aurora” while Primegram is open"); }
     setWake(v); setWakeEnabled(v);
+    if (v && Capacitor.getPlatform() === "android") {
+      // "Hey Aurora" from another app needs permission to display over other apps
+      try {
+        const { AuroraDevice } = await import("@/services/AuroraDevice");
+        const o = await AuroraDevice.overlayStatus();
+        if (!o.granted) { toast("Allow “Display over other apps” so Aurora can open when you say Hey Aurora"); await AuroraDevice.overlaySettings(); }
+      } catch { /* older app */ }
+    }
   };
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);

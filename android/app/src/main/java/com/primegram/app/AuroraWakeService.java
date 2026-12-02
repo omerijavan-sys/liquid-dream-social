@@ -242,8 +242,23 @@ public class AuroraWakeService extends Service {
         if (AuroraVoiceInteractionService.instance != null) {
             try { AuroraVoiceInteractionService.instance.showSession(new Bundle(), 0); return; } catch (RuntimeException ignored) { }
         }
+        Intent open = new Intent(this, AssistantActivity.class).setAction(MainActivity.ACTION_AURORA_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Android only lets a background service open a screen if the app may "display over other apps"
+        boolean mayOpen = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this);
+        if (mayOpen) { try { startActivity(open); return; } catch (RuntimeException ignored) { } }
+        // otherwise: a full-screen / heads-up notification Android does allow ("Aurora is here · tap")
         try {
-            startActivity(new Intent(this, AssistantActivity.class).setAction(MainActivity.ACTION_AURORA_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("aurora_here") == null) {
+                NotificationChannel ch = new NotificationChannel("aurora_here", "Aurora is listening", NotificationManager.IMPORTANCE_HIGH);
+                ch.setShowBadge(false); nm.createNotificationChannel(ch);
+            }
+            int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+            PendingIntent pi = PendingIntent.getActivity(this, 3, open, pf | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "aurora_here") : new Notification.Builder(this);
+            nb.setSmallIcon(R.drawable.ic_stat_primegram).setContentTitle("Aurora heard you").setContentText("Tap to talk. Turn on \"Display over other apps\" for Primegram to open her hands-free.")
+              .setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).setCategory(Notification.CATEGORY_CALL);
+            nm.notify(7731, nb.build());
         } catch (RuntimeException ignored) { }
     }
 

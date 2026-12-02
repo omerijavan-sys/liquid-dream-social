@@ -622,4 +622,21 @@ public class AuroraDevicePlugin extends Plugin {
         } catch (Exception ignored) { }
         call.resolve();
     }
+
+    /** Whether Primegram may "display over other apps" (needed to open Aurora hands-free from "Hey Aurora"). */
+    @PluginMethod
+    public void overlayStatus(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("granted", android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext()));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void overlaySettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
 }
