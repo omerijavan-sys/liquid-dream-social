@@ -1,8 +1,9 @@
 import { mediaStorage } from "@/lib/mediaStorage";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BadgeCheck, Camera, Phone, Video as VideoIcon, Loader2, Palette, Paperclip, Send, Users, X, LogOut, UserPlus } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Camera, Phone, Video as VideoIcon, Loader2, Palette, Sparkles, Paperclip, Send, Users, X, LogOut, UserPlus } from "lucide-react";
 import { GROUP_VERIFY_PRICE_KES, payGroupVerification } from "@/features/groups/groupVerify";
 import { toast } from "sonner";
+import { askAurora } from "@/services/auroraChatAi";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -31,6 +32,18 @@ const GroupChat = ({ groupId, onClose }: { groupId: string; onClose: () => void 
     const { data, error } = await supabase.from("group_calls" as never).insert({ group_id: groupId, started_by: user.id, audio } as never).select("id").single() as { data: { id: string } | null; error: { message: string } | null };
     if (error || !data) { toast.error(error?.message ?? "Couldn't start the group call"); return; }
     navigate(`/gcall/${data.id}${audio ? "?audio=1" : ""}`);
+  };
+  const [catchUp, setCatchUp] = useState<string | "loading" | null>(null);
+  /** Aurora reads the latest messages and says what you missed. */
+  const runCatchUp = async () => {
+    const lines = msgs.filter((m) => !m.deleted_at && m.content).slice(-40).map((m) => {
+      const who = m.sender_id === user?.id ? "Me" : (people[m.sender_id]?.display_name || people[m.sender_id]?.username || "Someone");
+      return `${who}: ${m.content}`;
+    });
+    if (lines.length < 3) { toast.info("Not much to catch up on yet"); return; }
+    setCatchUp("loading");
+    try { setCatchUp(await askAurora("Catch me up on this group chat in 2-4 short sentences: what was discussed, any plans, times or decisions, and anything asked of me. Match the language used (English, Swahili or Sheng).", lines.join("\n"))); }
+    catch { setCatchUp(null); toast.error("Aurora couldn't summarise this right now"); }
   };
   const [group, setGroup] = useState<{ name: string; theme: string; avatar_url?: string | null; is_verified?: boolean } | null>(null);
   const [payingVerify, setPayingVerify] = useState(false);
@@ -160,9 +173,17 @@ const GroupChat = ({ groupId, onClose }: { groupId: string; onClose: () => void 
         <button onClick={() => setInfoOpen(true)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left"><span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10">{group?.avatar_url ? <img src={group.avatar_url} alt="" className="h-full w-full object-cover" /> : <Users className="h-4 w-4" />}</span><span className="min-w-0"><p className="flex items-center gap-1 truncate font-semibold"><span className="truncate">{group?.name ?? "…"}</span>{group?.is_verified && <BadgeCheck className="h-4 w-4 shrink-0 text-sky-400" aria-label="Verified group" />}</p><p className="text-[11px] text-white/60">{members.length} members</p></span></button>
         <button onClick={() => void startCall(true)} aria-label="Group voice call" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Phone className="h-4 w-4" /></button>
         <button onClick={() => void startCall(false)} aria-label="Group video call" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><VideoIcon className="h-4 w-4" /></button>
+        <button onClick={() => void runCatchUp()} aria-label="Catch me up with Aurora" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Sparkles className="h-4 w-4 text-violet-300" /></button>
         <button onClick={() => setThemeOpen(true)} aria-label="Change theme" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Palette className="h-4 w-4" /></button>
         <button onClick={() => setInfoOpen(true)} aria-label="Members" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Users className="h-4 w-4" /></button>
       </div>
+
+      {catchUp && (
+        <div className="mx-3 mt-2 rounded-2xl lg lg-dark p-3 text-sm">
+          <div className="mb-1 flex items-center justify-between text-xs font-semibold text-violet-200"><span className="flex items-center gap-1"><Sparkles className="h-3.5 w-3.5" /> Aurora: what you missed</span><button onClick={() => setCatchUp(null)} aria-label="Close summary"><X className="h-4 w-4" /></button></div>
+          {catchUp === "loading" ? <span className="flex items-center gap-2 text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Reading the chat…</span> : <p className="leading-relaxed">{catchUp}</p>}
+        </div>
+      )}
 
       <HangoutBar groupId={groupId} myName={people[user?.id ?? ""]?.display_name || people[user?.id ?? ""]?.username || "Someone"} />
 

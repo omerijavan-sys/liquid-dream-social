@@ -10,7 +10,9 @@ const read = (): boolean => {
     if (v === "off") return false;
   } catch { /* storage blocked */ }
   // default: follow the phone's own "Data Saver" / "Lite mode" setting
-  return !!(navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData;
+  const c = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string; type?: string } }).connection;
+  // also on by default over a slow (2G/3G) connection; people can still switch it off in Settings
+  return !!c?.saveData || c?.effectiveType === "slow-2g" || c?.effectiveType === "2g" || c?.effectiveType === "3g";
 };
 export const dataSaverOn = read;
 export const setDataSaver = (on: boolean) => { try { localStorage.setItem(KEY, on ? "on" : "off"); } catch { /* ignore */ } subs.forEach((f) => f()); };
