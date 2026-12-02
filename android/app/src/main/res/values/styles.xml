@@ -22,6 +22,7 @@
     </style>
 
     <!-- See-through window for the assistant overlay -->
+    <style name="Theme.AuroraOverlay" parent="AppTheme.Assistant" />
     <style name="AppTheme.Assistant" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

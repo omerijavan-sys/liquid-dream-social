@@ -123,8 +123,8 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_primegram" />
 
-        <activity android:name=".AssistantActivity" android:exported="true" android:theme="@style/AppTheme.Assistant"
-            android:launchMode="singleTask" android:taskAffinity="com.primegram.app.assistant" android:excludeFromRecents="true"
+        <activity android:name=".AssistantActivity" android:exported="true" android:theme="@style/Theme.AuroraOverlay"
+            android:launchMode="singleInstance" android:taskAffinity="com.primegram.app.assistant" android:excludeFromRecents="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>

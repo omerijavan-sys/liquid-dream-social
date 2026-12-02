@@ -368,6 +368,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
             animation: "aurora-edge 6s linear infinite, aurora-edge-pulse 2.4s ease-in-out infinite",
             transition: "box-shadow .15s ease-out",
           }} />
+          {overlay && <div className="pointer-events-auto absolute inset-0" aria-hidden onClick={() => { endSession(); onClose(); }} />}
           <div className="absolute inset-x-0 bottom-0 flex justify-center px-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
             <motion.div
               initial={{ y: 80, opacity: 0, scale: 0.95 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 80, opacity: 0 }}

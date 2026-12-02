@@ -2,7 +2,12 @@ package com.primegram.app;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,6 +37,7 @@ public class AssistantActivity extends BridgeActivity {
     static volatile boolean visible = false;
     static volatile AssistantActivity current;
 
+    private static final int REQ_MIC = 4177;
     private FrameLayout placeholder;
     private TextView label;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -62,7 +68,7 @@ public class AssistantActivity extends BridgeActivity {
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT); // a window with an alpha channel, so transparent pixels show the home screen
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
-        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -74,7 +80,9 @@ public class AssistantActivity extends BridgeActivity {
             // nothing between the page and your home screen may paint a background
             for (android.view.ViewParent v = w.getParent(); v instanceof View; v = v.getParent()) ((View) v).setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) w.getSettings().setForceDark(android.webkit.WebSettings.FORCE_DARK_OFF);
-            w.loadUrl(URL);
+            // Ask for the microphone first if needed; the page loads (and starts listening) as soon as that is answered.
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) w.loadUrl(URL);
+            else ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
         }
         showPlaceholder();
         AuroraChime.play(this);
@@ -156,6 +164,14 @@ public class AssistantActivity extends BridgeActivity {
         p.animate().alpha(0f).setDuration(180).withEndAction(() -> {
             if (p.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) p.getParent()).removeView(p);
         }).start();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_MIC) return;
+        // granted: the page starts listening on its own as it loads; denied: it still opens so the person can type
+        if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().loadUrl(URL);
     }
 
     @Override public void onResume() { visible = true; AuroraWakeService.pauseNow(); super.onResume(); }
