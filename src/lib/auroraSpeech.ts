@@ -280,7 +280,7 @@ const RECOVERABLE = new Set(["not-allowed", "service-not-allowed", "audio-captur
  */
 export async function listen(o: ListenOpts): Promise<Listener> {
   const trail: string[] = [];
-  let fellBack = false, inner: Listener | null = null;
+  let fellBack = false, googleTried = false, inner: Listener | null = null;
   const fail = (code: string) => {
     lastErrorDetail = `${code} · ${earsUsed || "none"}${trail.length ? ` · ${trail.join(" · ")}` : ""}`;
     console.warn("[aurora] mic error:", lastErrorDetail);
@@ -290,6 +290,23 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     ...o,
     onError: (code) => {
       trail.push(code);
+      if (!fellBack && !googleTried && native() && RECOVERABLE.has(code)) {
+        // first choice after a refusal: Google's own voice-input screen, which uses Google's microphone permission
+        googleTried = true; fellBack = true; earsUsed = "google";
+        void (async () => {
+          try {
+            const { AuroraDevice } = await import("@/services/AuroraDevice");
+            o.onReady?.();
+            const r = await AuroraDevice.googleListen({ lang: "en-US" });
+            if (r.text?.trim()) { o.onPartial?.(r.text.trim()); o.onFinal(r.text.trim()); o.onEnd?.(); return; }
+            trail.push("google:cancelled"); o.onEnd?.();
+          } catch (e) {
+            trail.push(`google:${String((e as { message?: string })?.message ?? e)}`);
+            fellBack = false; first.onError?.(code);
+          }
+        })();
+        return;
+      }
       if (!fellBack && !o.noCloud && native() && canRecord() && RECOVERABLE.has(code)) {
         fellBack = true; cloudMode = true; ownEars = false; earsUsed = "cloud";
         void cloudListen({ ...o, onError: (c2) => { trail.push(`cloud:${c2}`); fail(c2); } }).then((l) => { inner = l; });

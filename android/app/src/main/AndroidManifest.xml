@@ -4,6 +4,7 @@
     <!-- Android 11+: lets the app see the phone's speech recognizer and text-to-speech engine (Aurora voice) -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <!-- lets Aurora see which apps can be opened by voice -->
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>

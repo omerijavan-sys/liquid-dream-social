@@ -29,6 +29,8 @@ interface AuroraDevicePlugin {
   openA11ySettings(): Promise<DeviceResult>;
   /** Aurora's own speech recognition (newer apps): results arrive as "auroraListen" events. */
   listenStart(o: { lang?: string }): Promise<void>;
+  /** Opens Google's voice-input screen and resolves with what was said ("" if cancelled). */
+  googleListen(o: { lang?: string }): Promise<{ text: string }>;
   listenStop(): Promise<void>;
   listenCancel(): Promise<void>;
   addListener(event: "auroraListen", fn: (e: { type: "ready" | "begin" | "level" | "partial" | "final" | "error"; text?: string; code?: string; value?: number }) => void): Promise<PluginListenerHandle>;

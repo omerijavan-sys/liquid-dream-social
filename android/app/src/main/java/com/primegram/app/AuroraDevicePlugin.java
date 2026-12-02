@@ -25,6 +25,8 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -574,5 +576,36 @@ public class AuroraDevicePlugin extends Plugin {
     private void micPerm(PluginCall call) {
         if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listenStart(call);
         else call.reject("not-allowed");
+    }
+
+    /** Google's own voice-input screen (RecognizerIntent): Google's app holds the mic, so it works even when ours can't. */
+    @PluginMethod
+    public void googleListen(PluginCall call) {
+        try {
+            AuroraWakeService.pauseNow();
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.getString("lang", "en-US"));
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to Aurora");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            startActivityForResult(call, i, "googleListenDone");
+        } catch (ActivityNotFoundException e) {
+            call.reject("no-service");
+        } catch (Exception e) {
+            call.reject("start-failed");
+        }
+    }
+
+    @ActivityCallback
+    private void googleListenDone(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject o = new JSObject();
+        String text = "";
+        if (result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> r = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) text = r.get(0);
+        }
+        o.put("text", text);
+        call.resolve(o);
     }
 }
