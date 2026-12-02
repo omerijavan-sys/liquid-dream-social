@@ -2,8 +2,8 @@ import { X } from "lucide-react";
 import { THEMES, themeById } from "@/utils/chatThemes";
 
 const ThemePicker = ({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) => (
-  <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={onClose}>
-    <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-t-3xl border border-white/15 bg-black/80 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white backdrop-blur-2xl">
+  <div className="fixed inset-0 z-[85] flex items-end justify-center lg-scrim" onClick={onClose}>
+    <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-t-[28px] lg lg-dark p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white ">
       <div className="flex items-center justify-between"><p className="font-semibold">Chat theme</p><button onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button></div>
       <div className="grid grid-cols-3 gap-3">
         {THEMES.map((t) => (

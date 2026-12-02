@@ -1071,7 +1071,7 @@ const CreatePostPage = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[80] bg-background/80 backdrop-blur-2xl flex flex-col items-center justify-center"
+            className="fixed inset-0 z-[80] lg-scrim backdrop-blur-2xl flex flex-col items-center justify-center"
           >
             <motion.div
               animate={{ scale: [1, 1.15, 1], rotate: [0, 180, 360] }}

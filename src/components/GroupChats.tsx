@@ -224,7 +224,7 @@ const GroupChats = ({ userId }: { userId: string }) => {
           <div ref={bottomRef} />
         </div>
         <form className="flex gap-2 border-t border-white/10 p-3" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
-          <input value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendMessage(); } }} maxLength={4000} aria-label="Group message" placeholder="Write a message…" className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-amber-200/40" />
+          <input value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendMessage(); } }} maxLength={4000} aria-label="Group message" placeholder="Write a message…" className="min-w-0 flex-1 rounded-2xl lg lg-dark px-4 py-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-amber-200/40" />
           <Button type="submit" size="icon" aria-label="Send group message" disabled={!message.trim() || sending} className="h-11 w-11 rounded-2xl bg-amber-300 text-black hover:bg-amber-200 disabled:opacity-50"><Send className="h-4 w-4" /></Button>
         </form>
       </section>

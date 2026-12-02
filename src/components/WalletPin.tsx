@@ -37,8 +37,8 @@ export const PinHost = () => {
     if (data) done(true); else { toast.error("Wrong PIN"); setPin(""); }
   };
   return (
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center" onClick={() => done(false)}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-4 rounded-t-3xl border border-white/20 bg-white/10 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-white shadow-2xl backdrop-blur-3xl sm:rounded-3xl">
+    <div className="fixed inset-0 z-[200] flex items-end justify-center lg-scrim sm:items-center" onClick={() => done(false)}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-4 rounded-t-[28px] lg lg-dark p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-white sm:rounded-3xl">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15"><Lock className="h-6 w-6" /></div>
         <div><p className="text-lg font-bold">Enter wallet PIN</p><p className="text-xs text-white/65">Needed to confirm this payment</p></div>
         <input ref={input} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} onKeyDown={(e) => e.key === "Enter" && void submit()} inputMode="numeric" type="password" autoComplete="off" placeholder="••••" className="w-full rounded-2xl bg-black/30 py-3 text-center text-2xl tracking-[0.6em] outline-none ring-1 ring-white/20 focus:ring-white/50" aria-label="Wallet PIN" />

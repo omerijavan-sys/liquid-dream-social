@@ -59,7 +59,7 @@ const WeeklyWrapped = ({ onClose }: { onClose: () => void }) => {
 
   const made = w ? w.posts + w.reels + w.drops : 0;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-black/85 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto lg-scrim p-4" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-4">
         <button onClick={onClose} aria-label="Close" className="self-end rounded-full bg-white/10 p-1.5 text-white"><X className="h-4 w-4" /></button>
         {shot ? <div className="flex flex-col items-center gap-2"><img src={shot} alt="My week on Primegram" className="max-h-[70vh] rounded-2xl" /><p className="text-xs text-white/70">Press and hold the image to save or share it</p></div> : w ? (

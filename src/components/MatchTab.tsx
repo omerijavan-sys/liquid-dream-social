@@ -338,7 +338,7 @@ const MatchTab = () => {
       </AnimatePresence>
 
       {cameraOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4" onClick={(event) => { if (event.target === event.currentTarget) closeCamera(); }}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center lg-scrim p-4" onClick={(event) => { if (event.target === event.currentTarget) closeCamera(); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="crush-camera-title" className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
             <div className="flex items-center justify-between p-4">
               <h2 id="crush-camera-title" className="font-semibold">Take a photo</h2>

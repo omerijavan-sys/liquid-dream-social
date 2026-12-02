@@ -74,7 +74,7 @@ export const MessageActionSheet = ({ mine, canEdit, onClose, onReact, onReply, o
 }) => {
   const item = "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm text-white hover:bg-white/10 active:bg-white/15";
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[80] flex items-end justify-center lg-scrim" onClick={onClose}>
       <motion.div
         initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         onClick={(e) => e.stopPropagation()}
@@ -85,7 +85,7 @@ export const MessageActionSheet = ({ mine, canEdit, onClose, onReact, onReply, o
             <button key={e} onClick={() => onReact(e)} className="text-2xl transition-transform active:scale-125" aria-label={`React ${e}`}>{e}</button>
           ))}
         </div>
-        <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/60 p-1 backdrop-blur-2xl">
+        <div className="overflow-hidden rounded-2xl lg p-1 ">
           <button className={item} onClick={onReply}><Reply className="h-4 w-4" />Reply</button>
           <button className={item} onClick={onCopy}><Copy className="h-4 w-4" />Copy</button>
           <button className={item} onClick={onForward}><Forward className="h-4 w-4" />Forward</button>
@@ -94,7 +94,7 @@ export const MessageActionSheet = ({ mine, canEdit, onClose, onReact, onReply, o
           <button className={item} onClick={onDeleteMe}><EyeOff className="h-4 w-4" />Delete for me</button>
           {mine && <button className={`${item} text-red-400`} onClick={onDeleteEveryone}><Trash2 className="h-4 w-4" />Delete for everyone</button>}
         </div>
-        <button onClick={onClose} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/60 py-3 text-sm text-white/80 backdrop-blur-2xl"><X className="h-4 w-4" />Cancel</button>
+        <button onClick={onClose} className="flex w-full items-center justify-center gap-2 rounded-2xl lg lg-dark py-3 text-sm text-white/80 "><X className="h-4 w-4" />Cancel</button>
       </motion.div>
     </div>
   );

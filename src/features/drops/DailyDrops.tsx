@@ -60,7 +60,7 @@ const DailyDrops = () => {
 
       {composer && createPortal(<DropComposer onClose={() => setComposer(false)} onPosted={() => void afterPost()} />, document.body)}
       {view && createPortal(
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/85 p-5" onClick={() => setView(null)}>
+        <div className="fixed inset-0 z-[85] flex items-center justify-center lg-scrim p-5" onClick={() => setView(null)}>
           <div onClick={(e) => e.stopPropagation()} className={`${glass} w-full max-w-sm space-y-3 rounded-3xl bg-[#0b0b16]/90 backdrop-blur-2xl p-4 text-white`}>
             <div className="flex items-center gap-2">
               <button onClick={() => navigate(`/profile/${view.user_id}`)} className="flex items-center gap-2 text-left"><Avatar p={people[view.user_id]} size={36} /><span className="text-sm font-bold">{people[view.user_id]?.username || people[view.user_id]?.display_name}</span></button>

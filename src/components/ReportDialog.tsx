@@ -26,8 +26,8 @@ const ReportDialog = ({ open, onClose, targetType, targetId }: { open: boolean; 
     close();
   };
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center" onClick={close}>
-      <div onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl border border-white/15 bg-[#0b0b16]/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white backdrop-blur-2xl sm:rounded-3xl">
+    <div className="fixed inset-0 z-[120] flex items-end justify-center lg-scrim sm:items-center" onClick={close}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-[28px] lg lg-dark p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white sm:rounded-3xl">
         <div className="flex items-center gap-2"><Flag className="h-5 w-5 text-red-400" /><p className="text-lg font-bold">Report {targetType}</p></div>
         <p className="text-xs text-white/60">What's wrong? Your report is private.</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">

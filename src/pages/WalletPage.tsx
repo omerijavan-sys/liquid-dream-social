@@ -371,7 +371,7 @@ const WalletPage = () => {
 
       <AnimatePresence>
         {modal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background/90 backdrop-blur-xl flex items-end justify-center" onClick={closeModal}>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] lg-scrim flex items-end justify-center" onClick={closeModal}>
             <motion.div initial={{ y: 200 }} animate={{ y: 0 }} exit={{ y: 200 }} className="liquid-glass-elevated rounded-t-3xl w-full max-w-lg p-6 space-y-4" onClick={e => e.stopPropagation()}>
               <div className="flex justify-between items-center relative z-10">
                 <h3 className="text-lg font-semibold text-foreground capitalize">{modal === "topup" ? "Top Up with M-Pesa" : modal === "withdraw" ? "Withdraw funds" : modal}</h3>

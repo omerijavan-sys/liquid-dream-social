@@ -638,7 +638,7 @@ const SettingsPage = () => {
             {!q && (
               <div className="space-y-3">
                 <p className="relative z-10 -mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Preferences</p>
-            <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">
+            <section className="rounded-2xl lg p-4 ">
               <div className="mb-3 flex items-center gap-2"><Heart className="h-4 w-4 text-rose-300" /><h2 className="text-xs font-semibold text-foreground">AI Crush & Match Hub</h2></div>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {[
@@ -663,7 +663,7 @@ const SettingsPage = () => {
             <AssistantSetupCard />
             <AuroraVoicePicker />
 
-            <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">
+            <section className="rounded-2xl lg p-4 ">
               <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-3">

@@ -23,7 +23,7 @@ const AuroraVoicePicker = () => {
 
   const row = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors";
   return (
-    <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">
+    <section className="rounded-2xl lg p-4 ">
       <div className="mb-1 flex items-center gap-2"><Volume2 className="h-4 w-4 text-violet-300" /><h2 className="text-xs font-semibold text-foreground">Aurora's voice</h2></div>
       <p className="mb-3 text-[11px] text-white/60">Tap a voice to hear it. Ava is the closest to Siri.</p>
       <div className="space-y-1">

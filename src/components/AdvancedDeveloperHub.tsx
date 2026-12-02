@@ -26,14 +26,14 @@ const Spark = ({ values, color, max }: { values: number[]; color: string; max?: 
   return <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-8 w-full"><polyline points={pts} fill="none" stroke={color} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
 };
 const Tile = ({ label, value, unit, color, values, max }: { label: string; value: string; unit?: string; color: string; values: number[]; max?: number }) => (
-  <div className="rounded-2xl border border-white/10 bg-black/40 p-3">
+  <div className="rounded-2xl lg p-3">
     <p className="text-[11px] font-medium uppercase tracking-wider text-white/45">{label}</p>
     <p className="mt-0.5 font-mono text-2xl font-bold tabular-nums" style={{ color, textShadow: `0 0 14px ${color}66` }}>{value}<span className="ml-1 text-xs font-normal text-white/40">{unit}</span></p>
     <Spark values={values} color={color} max={max} />
   </div>
 );
 const Btn = ({ icon, label, onClick, busy }: { icon: ReactNode; label: string; onClick: () => void; busy?: boolean }) => (
-  <button onClick={onClick} disabled={busy} className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-3 py-3 text-[13px] font-semibold text-white transition-colors active:bg-white/10 disabled:opacity-60 [&>svg]:h-4 [&>svg]:w-4">
+  <button onClick={onClick} disabled={busy} className="flex items-center justify-center gap-2 rounded-2xl lg lg-dark px-3 py-3 text-[13px] font-semibold text-white transition-colors active:bg-white/10 disabled:opacity-60 [&>svg]:h-4 [&>svg]:w-4">
     {busy ? <Loader2 className="animate-spin" /> : icon}{label}
   </button>
 );
@@ -189,7 +189,7 @@ const AdvancedDeveloperHub = () => {
         <Tile label="Frame rate" value={String(curFps)} unit="fps" color={fpsColor} values={fps} max={65} />
         <Tile label="Server latency" value={latMs === undefined ? "—" : String(latMs)} unit="ms" color={latColor} values={lat} />
         <Tile label="JS memory" value={mem.length ? String(mem.at(-1)) : "n/a"} unit={mem.length ? "MB" : ""} color="#d946ef" values={mem} />
-        <div className="rounded-2xl border border-white/10 bg-black/40 p-3">
+        <div className="rounded-2xl lg p-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-white/45">Network</p>
           <p className="mt-0.5 font-mono text-2xl font-bold text-sky-300">{online ? (conn?.effectiveType?.toUpperCase() ?? "OK") : "—"}</p>
           <p className="mt-1 text-[11px] text-white/45">{conn?.downlink ? `${conn.downlink} Mbps` : "speed n/a"}{conn?.rtt ? ` · ${conn.rtt} ms RTT` : ""}</p>
@@ -204,7 +204,7 @@ const AdvancedDeveloperHub = () => {
       </div>
 
       {checks && (
-        <div className="relative mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-black/35">
+        <div className="relative mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-2xl lg ">
           {checks.map(c => (
             <div key={c.label} className="flex items-center gap-3 px-3.5 py-2.5">
               <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${c.ok ? "bg-emerald-400/15 text-emerald-300" : "bg-red-400/15 text-red-300"}`}>{c.ok ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}</span>
@@ -214,12 +214,12 @@ const AdvancedDeveloperHub = () => {
         </div>
       )}
 
-      <div className="relative mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/10 bg-black/35">
+      <div className="relative mt-3 divide-y divide-white/[0.06] overflow-hidden rounded-2xl lg ">
         {env.map(([k, v]) => <div key={k} className="flex items-center justify-between gap-3 px-3.5 py-2"><span className="text-xs text-white/45">{k}</span><span className="truncate font-mono text-xs text-white/85">{v}</span></div>)}
         <div className="flex items-center gap-3 px-3.5 py-2.5"><Gauge className="h-4 w-4 text-cyan-300" /><span className="flex-1 text-[13px]">Show FPS on screen</span><Switch checked={prefs.fpsOverlay} onCheckedChange={v => setPref({ fpsOverlay: v })} aria-label="Show FPS on screen" /></div>
       </div>
 
-      <div className="relative mt-3 rounded-2xl border border-white/10 bg-black/35 p-3.5">
+      <div className="relative mt-3 rounded-2xl lg p-3.5">
         <div className="flex items-center gap-2"><AudioLines className="h-4 w-4 text-rose-300" /><h3 className="text-[13px] font-semibold">Vibe engine</h3><span className="ml-auto text-[11px] text-white/40">{mic ? "Listening" : "Off"}</span></div>
         <div className="mt-2 flex h-16 items-center justify-center gap-[3px] overflow-hidden rounded-xl bg-gradient-to-r from-rose-950/50 via-fuchsia-950/30 to-rose-950/50 px-2">
           {bars.map((h, i) => <span key={i} className="w-1.5 shrink-0 rounded-full bg-gradient-to-t from-rose-600 to-pink-200 transition-[height] duration-100" style={{ height: `${h}%` }} />)}

@@ -21,8 +21,8 @@ const NewGroupSheet = ({ onClose, onCreated }: { onClose: () => void; onCreated:
   };
 
   return (
-    <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="max-h-[90%] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl border border-white/15 bg-black/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white backdrop-blur-2xl">
+    <div className="fixed inset-0 z-[85] flex items-end justify-center lg-scrim" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[90%] w-full max-w-md space-y-3 overflow-y-auto rounded-t-[28px] lg lg-dark p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white ">
         <div className="flex items-center justify-between"><p className="text-lg font-bold">New group</p><button onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button></div>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Group name" className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-sm outline-none placeholder:text-white/40" />
         <div><p className="mb-1 text-xs text-white/60">Theme</p>

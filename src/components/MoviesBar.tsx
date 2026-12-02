@@ -57,7 +57,7 @@ const MoviesBar = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] bg-background/90 backdrop-blur-xl flex items-center justify-center p-6"
+            className="fixed inset-0 z-[70] lg-scrim flex items-center justify-center p-6"
             onClick={() => setSelectedMovie(null)}
           >
             <motion.div

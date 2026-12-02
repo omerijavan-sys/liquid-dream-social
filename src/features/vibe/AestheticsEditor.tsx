@@ -22,7 +22,7 @@ const AestheticsEditor = ({ value, onSave, onClose }: { value: Aesthetics; onSav
   const h = (t: string) => <p className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-widest text-white/50">{t}</p>;
   const inp = "w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm outline-none";
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70" onClick={onClose}>
+    <div className="fixed inset-0 z-[80] flex items-end justify-center lg-scrim" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className={`${glass} max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[#09090B]/95 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white`}>
         <div className="flex items-center justify-between"><p className="text-lg font-bold">Customize your vibe</p><button onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button></div>
 

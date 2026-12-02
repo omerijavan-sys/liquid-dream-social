@@ -200,7 +200,7 @@ const GroupChat = ({ groupId, onClose }: { groupId: string; onClose: () => void 
             <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); if (editing) setText(""); }}><X className="h-4 w-4" /></button>
           </div>
         )}
-        <div className="flex gap-2 rounded-2xl border border-white/20 bg-black/55 p-1.5 backdrop-blur-xl">
+        <div className="flex gap-2 rounded-2xl lg p-1.5 ">
           <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void sendMedia(f); e.target.value = ""; }} />
           <button onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Attach" className="flex h-10 w-10 items-center justify-center rounded-xl disabled:opacity-40">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} placeholder="Message the group…" className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-white/40" />
@@ -217,8 +217,8 @@ const GroupChat = ({ groupId, onClose }: { groupId: string; onClose: () => void 
       {themeOpen && <ThemePicker value={group?.theme ?? "gold"} onPick={(id) => void setTheme(id)} onClose={() => setThemeOpen(false)} />}
 
       {infoOpen && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60" onClick={() => setInfoOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="max-h-[85%] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl border border-white/15 bg-black/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-2xl">
+        <div className="fixed inset-0 z-[85] flex items-end justify-center lg-scrim" onClick={() => setInfoOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="max-h-[85%] w-full max-w-md space-y-3 overflow-y-auto rounded-t-[28px] lg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ">
             <div className="flex items-center gap-3">
               <button type="button" disabled={!isAdmin || savingPhoto} onClick={() => photoRef.current?.click()} aria-label="Change group picture" className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10">
                 {group?.avatar_url ? <img src={group.avatar_url} alt="" className="h-full w-full object-cover" /> : <Users className="h-6 w-6" />}

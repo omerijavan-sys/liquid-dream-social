@@ -419,7 +419,7 @@ const ReelsPage = () => {
       <ReportDialog open={!!reportReelId} onClose={() => setReportReelId(undefined)} targetType="reel" targetId={reportReelId} />
 
       {menuReel && createPortal(
-        <div className="fixed inset-0 z-[95] flex items-end bg-black/60" onClick={() => setMenuReel(null)}>
+        <div className="fixed inset-0 z-[95] flex items-end lg-scrim" onClick={() => setMenuReel(null)}>
           <div onClick={e => e.stopPropagation()} className="w-full rounded-t-3xl border-t border-white/10 bg-[#11131c] p-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-white">
             <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
             {([

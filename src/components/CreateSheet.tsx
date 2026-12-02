@@ -36,7 +36,7 @@ const CreateSheet = ({ open, onClose }: { open: boolean; onClose: () => void }) 
       <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={onPicked} />
       <AnimatePresence>
         {open && (
-          <motion.div className="fixed inset-0 z-[90] flex items-end bg-black/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+          <motion.div className="fixed inset-0 z-[90] flex items-end lg-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
             <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 420, damping: 38 }} onClick={(e) => e.stopPropagation()} className="liquid-glass-elevated max-h-[88vh] w-full space-y-2.5 overflow-y-auto rounded-t-[2rem] p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-foreground/20" />
               <p className="px-1 pb-1 text-sm font-semibold text-foreground">Create</p>

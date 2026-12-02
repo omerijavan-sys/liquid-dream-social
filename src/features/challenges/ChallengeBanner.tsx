@@ -52,7 +52,7 @@ const ChallengeBanner = () => {
       </div>
 
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center lg-scrim" onClick={() => setOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-lg font-bold">#{c.hashtag} leaderboard</p>

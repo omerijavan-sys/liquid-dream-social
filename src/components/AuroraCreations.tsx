@@ -60,7 +60,7 @@ export const ImageCard = ({ prompt, seed }: { prompt: string; seed: number }) =>
 
   const again = () => setS((x) => x + 1);
   return (
-    <div className="mt-2 w-full max-w-[19rem] overflow-hidden rounded-2xl border border-white/15 bg-black/30">
+    <div className="mt-2 w-full max-w-[19rem] overflow-hidden rounded-2xl lg ">
       <div className="relative aspect-square w-full bg-gradient-to-br from-violet-900/50 to-cyan-900/40">
         {state !== "ready" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center text-xs text-white/70">

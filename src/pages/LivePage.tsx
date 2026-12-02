@@ -326,7 +326,7 @@ const LivePage = () => {
       {/* host setup */}
       {hostView && !live && (
         <div className="relative z-10 m-auto w-full max-w-sm space-y-3 px-6">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Add a title (optional)" className="w-full rounded-2xl border border-white/20 bg-black/40 px-4 py-3 text-sm outline-none backdrop-blur placeholder:text-white/50" />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Add a title (optional)" className="w-full rounded-2xl lg lg-dark px-4 py-3 text-sm outline-none backdrop-blur placeholder:text-white/50" />
           <button onClick={() => void goLive()} disabled={phase === "starting"} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 py-3.5 text-sm font-bold disabled:opacity-60">
             {phase === "starting" ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="h-2.5 w-2.5 rounded-full bg-white" />} Go Live
           </button>
@@ -360,7 +360,7 @@ const LivePage = () => {
       )}
       {giftOpen && (
         <div className="absolute inset-0 z-30 flex items-end bg-black/50" onClick={() => setGiftOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-3xl border border-white/20 bg-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-3xl">
+          <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-[28px] lg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ">
             <p className="mb-1 text-center text-sm font-bold">Send a gift</p>
             <p className="mb-3 text-center text-[11px] text-white/65">Paid from your Prime Wallet · the host receives 95%</p>
             <div className="grid grid-cols-4 gap-2">

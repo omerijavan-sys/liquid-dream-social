@@ -20,7 +20,7 @@ const AuroraA11yConsent = () => {
     await AuroraDevice.openA11ySettings().catch(() => undefined);
   };
   return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center">
+    <div className="fixed inset-0 z-[200] flex items-end justify-center lg-scrim p-4 backdrop-blur-sm sm:items-center">
       <div className="aurora-glass w-full max-w-md space-y-3 rounded-3xl p-5 text-white">
         <p className="text-lg font-bold">Let Aurora use other apps for you?</p>
         <p className="text-sm text-white/80">To tap, type and scroll in other apps when you ask her to, Aurora needs Android's <b>Accessibility</b> permission.</p>

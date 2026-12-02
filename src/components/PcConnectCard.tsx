@@ -34,7 +34,7 @@ const PcConnectCard = () => {
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); toast.success("Copied. Paste it into PowerShell on your PC."); } catch { toast.error("Couldn't copy. Select the text and copy it by hand."); } };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur-xl">
+    <section className="rounded-2xl lg p-4 ">
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300"><Laptop className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">

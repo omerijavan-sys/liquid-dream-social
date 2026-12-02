@@ -47,7 +47,7 @@ const ShareRankCard = ({ rank, onClose }: { rank: { rank: number; total: number;
     } catch (e) { if ((e as Error).name !== "AbortError") setShot(png); } finally { setBusy(false); }
   };
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-black/85 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto lg-scrim p-4" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-4">
         <button onClick={onClose} aria-label="Close" className="self-end rounded-full bg-white/10 p-1.5 text-white"><X className="h-4 w-4" /></button>
         {png ? <img src={png} alt="Your weekly rank card" className="max-h-[68vh] rounded-3xl shadow-2xl" /> : <div className="flex h-[60vh] w-[300px] items-center justify-center rounded-3xl bg-white/5">{error ? <p className="px-4 text-center text-xs text-red-300">Couldn't build the card ({error}).</p> : <Loader2 className="h-6 w-6 animate-spin text-white/70" />}</div>}

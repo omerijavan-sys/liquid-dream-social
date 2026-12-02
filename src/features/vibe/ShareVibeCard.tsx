@@ -54,7 +54,7 @@ const ShareVibeCard = ({ a, onClose }: { a: Aesthetics; onClose: () => void }) =
   const download = () => make("save");
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-black/85 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-4 overflow-y-auto lg-scrim p-4" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-4">
         <button onClick={onClose} aria-label="Close" className="self-end rounded-full bg-white/10 p-1.5 text-white"><X className="h-4 w-4" /></button>
         {shot ? <div className="flex flex-col items-center gap-2"><img src={shot} alt="Your Vibe Card" className="max-h-[70vh] rounded-2xl" /><p className="text-xs text-white/70">Press and hold the image to save or share it</p></div> : p ? <div style={{ maxWidth: "100%", transform: "scale(var(--s,1))" }}><VibeCard ref={ref} p={p} a={a} /></div> : <div className="flex h-[560px] w-[340px] items-center justify-center text-white/60"><Loader2 className="h-6 w-6 animate-spin" /></div>}
