@@ -7,6 +7,7 @@ import { openLink } from "@/utils/openLink";
 import { loadAppsReport, type AppStat } from "./auroraStats";
 import StoreReviews from "./StoreReviews";
 import StoreDevelopers from "./StoreDevelopers";
+import StoreSubmissions from "./StoreSubmissions";
 
 const number = (n: number) => n.toLocaleString();
 const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -118,6 +119,7 @@ const AuroraAppsPanel = ({ glass, load = loadAppsReport }: { glass: string; load
   <div className="space-y-6">
     <Numbers glass={glass} load={load} />
     <StoreDevelopers glass={glass} />
+    <StoreSubmissions glass={glass} />
     <StoreReviews glass={glass} />
   </div>
 );

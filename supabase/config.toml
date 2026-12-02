@@ -2,3 +2,11 @@ project_id = "iyyenycwokksfqywmoio"
 # Aurora Studio has no Primegram session; the function checks the key Studio got from "Sign in with Primegram".
 [functions.studio-aurora-edit]
 verify_jwt = false
+
+# Aurora AI has no Primegram session; the function checks the key it got from "Sign in with Primegram" in the database.
+[functions.aurora-ai-chat]
+verify_jwt = false
+
+# Prime Store developers use their Prime Store key; admins send their Primegram session. The database decides who may do what.
+[functions.store-upload]
+verify_jwt = false

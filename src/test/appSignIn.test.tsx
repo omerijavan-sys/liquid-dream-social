@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSignInRequest, returnAddress } from "@/features/connect/appSignIn";
 import StoreDevelopers from "@/features/connect/StoreDevelopers";
 import type { StoreDeveloper } from "@/features/connect/storeDevelopers";
+import StoreSubmissions from "@/features/connect/StoreSubmissions";
+import type { StoreSubmission } from "@/features/connect/storeSubmissions";
 import ConnectPage, { Allow, MyApps } from "@/pages/ConnectPage";
 
 const auth = vi.hoisted(() => ({ current: { user: null as null | { id: string; is_anonymous?: boolean }, loading: false } }));
@@ -26,6 +28,7 @@ describe("the sign-in link", () => {
     expect(readSignInRequest(query())).toEqual({ app: "prime-store", channel: "web", state, challenge });
     expect(readSignInRequest(query({ channel: "android" }))?.channel).toBe("android");
     expect(readSignInRequest(query({ app: "aurora-studio", channel: "android" }))?.app).toBe("aurora-studio");
+    expect(readSignInRequest(query({ app: "aurora-ai" }))?.app).toBe("aurora-ai");
   });
 
   it("refuses anything incomplete or odd", () => {
@@ -157,6 +160,58 @@ describe("Prime Store developers in the admin tab", () => {
   it("explains an empty list and a failed load", async () => {
     show({ load: async () => [] });
     expect(await screen.findByText(/Nobody has registered yet/)).toBeInTheDocument();
+    cleanup();
+    show({ load: async () => { throw new Error("Only Primegram admins can see this."); } });
+    expect(await screen.findByText("Only Primegram admins can see this.")).toBeInTheDocument();
+  });
+});
+
+describe("Aurora AI sign-in", () => {
+  it("only ever answers on the web page at /ai/, and not on Android", () => {
+    const request = readSignInRequest(query({ app: "aurora-ai", redirect_uri: "https://evil.example" }))!;
+    expect(returnAddress(request, { code: "abc" })).toBe(`https://aurora-empire.vercel.app/ai/#signin&code=abc&state=${state}`);
+    expect(returnAddress(request, { error: "cancelled" })).toBe(`https://aurora-empire.vercel.app/ai/#signin&error=cancelled&state=${state}`);
+    expect(readSignInRequest(query({ app: "aurora-ai", channel: "android" }))).toBeNull();
+  });
+
+  it("tells the person what Aurora AI keeps", () => {
+    auth.current = { user: { id: "u1" }, loading: false };
+    withClient(<Allow request={{ app: "aurora-ai", channel: "web", state, challenge }} userId="u1" go={vi.fn()} approve={vi.fn(async () => "code")} />);
+    expect(screen.getByRole("heading", { name: "Sign in to Aurora AI with Primegram" })).toBeInTheDocument();
+    expect(screen.getByText(/kept on your account until you delete them/)).toBeInTheDocument();
+    expect(screen.getByText(/never gets your password/)).toBeInTheDocument();
+  });
+});
+
+describe("Apps sent to Prime Store in the admin tab", () => {
+  const item = (more: Partial<StoreSubmission>): StoreSubmission => ({
+    id: "s1", user_id: "u1", developer_name: "Sample Studio", contact_email: "dev@example.com", app_name: "Cool Notes", summary: "Quick notes on your phone.",
+    about: "Cool Notes keeps short notes on your phone and works offline.", category: "Productivity", version: "1.0", package_name: "com.sample.notes",
+    privacy_url: "https://example.com/privacy", data_note: "None", file_bytes: 4_800_000, claimed_sha256: "a".repeat(64), status: "pending", review_note: null,
+    created_at: "2026-12-02T09:00:00Z", updated_at: "2026-12-02T09:00:00Z", ...more,
+  });
+  const show = (props: Partial<Parameters<typeof StoreSubmissions>[0]>) =>
+    render(<QueryClientProvider client={new QueryClient()}><StoreSubmissions glass="" {...props} /></QueryClientProvider>);
+
+  it("offers the choices that fit, sends the note, and opens the file link", async () => {
+    const review = vi.fn(async () => {});
+    const open = vi.fn();
+    show({ review, open, link: async () => "https://files.example/apk?token=1", load: async () => [item({}), item({ id: "s2", app_name: "Second", status: "approved", privacy_url: "javascript:alert(1)" }), item({ id: "s3", app_name: "Third", status: "rejected" })] });
+    await screen.findByText("1 waiting for you.");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => within(r).getAllByRole("button").map((b) => b.textContent))).toEqual([["Download APK", "Reject", "Approve"], ["Download APK", "Withdraw approval"], ["Download APK", "Approve"]]);
+    expect(within(rows[1]).queryByRole("link", { name: /javascript/ })).toBeNull();
+    expect(within(rows[0]).getByText(/4.6 MB/)).toBeInTheDocument();
+    fireEvent.change(within(rows[0]).getByRole("textbox"), { target: { value: "Looks good" } });
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(review).toHaveBeenCalledWith(expect.objectContaining({ id: "s1", updated_at: "2026-12-02T09:00:00Z" }), "approved", "Looks good"));
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Download APK" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("https://files.example/apk?token=1"));
+  });
+
+  it("explains an empty list and a failed load", async () => {
+    show({ load: async () => [] });
+    expect(await screen.findByText(/No app has been sent in yet/)).toBeInTheDocument();
     cleanup();
     show({ load: async () => { throw new Error("Only Primegram admins can see this."); } });
     expect(await screen.findByText("Only Primegram admins can see this.")).toBeInTheDocument();

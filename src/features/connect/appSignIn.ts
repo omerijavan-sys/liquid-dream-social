@@ -31,6 +31,15 @@ export const APPS = {
     ],
     never: "It never gets your password, email, phone number, messages or wallet, and it cannot post.",
   },
+  "aurora-ai": {
+    name: "Aurora AI",
+    returnTo: { web: "https://aurora-empire.vercel.app/ai/#signin&" },
+    gets: [
+      "Aurora AI sees your name, username, photo and verified tick.",
+      "When you ask Aurora something, it sends your words, and any photo you attach, to Aurora's servers. If saving is on, your questions and Aurora's answers are kept on your account until you delete them. Photos are not kept.",
+    ],
+    never: "It never gets your password, email, phone number, messages or wallet, and it cannot post.",
+  },
 } satisfies Record<string, ConnectApp>;
 
 export type AppId = keyof typeof APPS;
