@@ -31,6 +31,8 @@ interface AuroraDevicePlugin {
   listenStart(o: { lang?: string }): Promise<void>;
   /** Opens Google's voice-input screen and resolves with what was said ("" if cancelled). */
   googleListen(o: { lang?: string }): Promise<{ text: string }>;
+  /** Back to normal playback volume/routing after the mic was used. */
+  audioReset(): Promise<void>;
   listenStop(): Promise<void>;
   listenCancel(): Promise<void>;
   addListener(event: "auroraListen", fn: (e: { type: "ready" | "begin" | "level" | "partial" | "final" | "error"; text?: string; code?: string; value?: number }) => void): Promise<PluginListenerHandle>;

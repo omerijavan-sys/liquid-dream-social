@@ -608,4 +608,18 @@ public class AuroraDevicePlugin extends Plugin {
         o.put("text", text);
         call.resolve(o);
     }
+
+    /** Puts Android's audio back to normal playback (a web mic can leave the phone in "call" mode, which makes replies quiet or silent). */
+    @PluginMethod
+    public void audioReset(PluginCall call) {
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                am.setMode(AudioManager.MODE_NORMAL);
+                am.setSpeakerphoneOn(false);
+                am.setMicrophoneMute(false);
+            }
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
 }

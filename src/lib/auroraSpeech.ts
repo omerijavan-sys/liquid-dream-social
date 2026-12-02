@@ -61,6 +61,9 @@ const natural = (t: string) => t
 const clean = (t: string) => natural(t).replace(/```[\s\S]*?```/g, " ").replace(/\[\[ACTION:[\s\S]*?\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[#*_`~>\[\]()]/g, "").replace(/\s+/g, " ").trim();
 const chunks = (t: string) => t.match(/[^.!?\n]+[.!?]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [t];
 
+/** After the mic was used, make sure the phone is back in normal playback mode so Aurora is audible. */
+const audioReset = async () => { if (!native()) return; try { const { AuroraDevice } = await import("@/services/AuroraDevice"); await AuroraDevice.audioReset(); } catch { /* older app */ } };
+
 let nativeVoice: Promise<number | undefined> | null = null;
 /** Looks up the phone's female voice once (this call is slow on Android, so never repeat it per reply). */
 const getNativeVoice = () => (nativeVoice ??= (async () => {
@@ -169,6 +172,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
   let say = clean(text); if (!say) return;
   if (magicOn()) quack(); // magic mode: a duck quack before she speaks
   const mine = ++stopFlag;
+  await audioReset();
   if (cloudVoiceOn()) {
     const parts = cloudParts(say);
     const done = await playNatural(parts, mine, onStart);
@@ -425,7 +429,7 @@ async function cloudListen(o: ListenOpts): Promise<Listener> {
     o.onEnd?.();
   };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
   } catch (e) {
     o.onError?.((e as Error)?.name === "NotAllowedError" ? "not-allowed" : "audio-capture"); finish(); return { stop() {} };
   }
@@ -444,6 +448,7 @@ async function cloudListen(o: ListenOpts): Promise<Listener> {
       const { authHeader } = await import("@/utils/authFetch");
       const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/aurora-stt`, { method: "POST", headers: { "Content-Type": blob.type, Authorization: await authHeader() }, body: blob });
       const j = await r.json().catch(() => ({}));
+      stream?.getTracks().forEach((t) => t.stop()); await audioReset(); // free the mic and normal volume before she answers
       if (!r.ok) o.onError?.(j.error ? `stt: ${j.error}` : "stt-failed");
       else { const text = String(j.text ?? "").trim(); if (text && !GHOST.test(text)) { o.onPartial?.(text); o.onFinal(text); } }
     } catch { o.onError?.("stt-failed"); }
