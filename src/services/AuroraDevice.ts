@@ -35,6 +35,11 @@ interface AuroraDevicePlugin {
   audioReset(): Promise<void>;
   overlayStatus(): Promise<{ granted: boolean }>;
   overlaySettings(): Promise<void>;
+  bargeStart(): Promise<void>;
+  bargeStop(): Promise<void>;
+  batteryStatus(): Promise<{ unrestricted: boolean }>;
+  batteryRequest(): Promise<void>;
+  addListener(event: "auroraBarge", fn: () => void): Promise<PluginListenerHandle>;
   listenStop(): Promise<void>;
   listenCancel(): Promise<void>;
   addListener(event: "auroraListen", fn: (e: { type: "ready" | "begin" | "level" | "partial" | "final" | "error"; text?: string; code?: string; value?: number }) => void): Promise<PluginListenerHandle>;

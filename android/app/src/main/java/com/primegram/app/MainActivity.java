@@ -25,7 +25,7 @@ public class MainActivity extends BridgeActivity {
         String path = i.getStringExtra("aurora_path");
         if (path != null && path.startsWith("/")) { pendingPath = path; if (getBridge() != null) getBridge().triggerWindowJSEvent("auroraAssist"); }
         String a = i.getAction();
-        if (Intent.ACTION_ASSIST.equals(a) || ACTION_AURORA_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) {
+        if (Intent.ACTION_ASSIST.equals(a) || "android.intent.action.VOICE_ASSIST".equals(a) || ACTION_AURORA_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) {
             assistPending = true;
             if (getBridge() != null) getBridge().triggerWindowJSEvent("auroraAssist");
         }

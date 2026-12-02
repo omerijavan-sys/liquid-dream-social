@@ -11,6 +11,7 @@ import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
+import { watchForBargeIn } from "@/lib/bargeIn";
 import { earsUsed, lastErrorDetail, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
@@ -49,6 +50,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
 
   const recognitionRef = useRef<Listener | null>(null);
   const speakGenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
   const halt = () => { speakGenRef.current++; stopSpeaking(); };
   const pendingRef = useRef<{ action: Parameters<typeof runAction>[0]; say: string } | null>(null);
   const wantListeningRef = useRef(false);
@@ -100,10 +102,11 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   }, []);
 
   /* ---------------- Aurora's voice (a woman's, native on Android) ---------------- */
-  const speak = useCallback((text: string, onDone: () => void) => {
+  const speak = useCallback((text: string, onDone: () => void, reveal?: string) => {
     if (!text.trim()) { onDone(); return; }
+    const gen = speakGenRef.current;
     setPhaseSafe("speaking");
-    void speakAurora(text, () => setPhaseSafe("speaking")).catch(() => undefined).finally(() => { lastAnswerRef.current = Date.now(); onDone(); });
+    void speakAurora(text, () => { setPhaseSafe("speaking"); if (reveal !== undefined) setReply(reveal); }).catch(() => undefined).finally(() => { if (speakGenRef.current !== gen) return; lastAnswerRef.current = Date.now(); onDone(); });
   }, []);
 
   /* ---------------- recognition control ---------------- */
@@ -164,13 +167,16 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       // Speak each finished sentence while the rest is still being written, so Aurora starts talking straight away.
       let spokenLen = 0, streamedAny = false, chain: Promise<void> = Promise.resolve();
       const gen = ++speakGenRef.current;
-      const sayNow = (sentence: string) => {
+      // her words appear as each sentence starts being spoken, so the text and the voice stay together
+      const sayNow = (sentence: string, upTo: number) => {
         streamedAny = true;
         prepareSpeech(sentence); // download her voice for this sentence while the previous one is playing
-        chain = chain.then(() => (speakGenRef.current === gen ? speakAurora(sentence, () => setPhaseSafe("speaking")).catch(() => undefined) : undefined));
+        chain = chain.then(() => (speakGenRef.current === gen ? speakAurora(sentence, () => { setPhaseSafe("speaking"); if (speakGenRef.current === gen) setReply(splitAction(full).text.slice(0, upTo)); }).catch(() => undefined) : undefined));
       };
+      const ctrl = new AbortController(); abortRef.current = ctrl;
       try {
         const resp = await fetch(CHAT_URL, {
+          signal: ctrl.signal,
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: await authHeader() },
           body: JSON.stringify({ messages: convo, mode: "voice" }),
@@ -199,21 +205,22 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
               if (delta) {
                 full += delta;
                 const visible = splitAction(full).text;
-                setReply(visible);
                 if (!full.trimStart().startsWith("[[")) {
                   // speak each sentence as soon as it ends; a long sentence is spoken up to its last comma
                   const rest = visible.slice(spokenLen);
                   const m = rest.match(/^([\s\S]*?[.!?])\s/) ?? (rest.length > 90 ? rest.match(/^([\s\S]{40,}[,;:])\s/) : null);
-                  if (m) { spokenLen += m[0].length; sayNow(m[1]); }
+                  if (m) { spokenLen += m[0].length; sayNow(m[1], spokenLen); }
                 }
               }
             } catch {}
           }
         }
       } catch (e: any) {
+        if (ctrl.signal.aborted) return; // interrupted: she stopped on purpose, say nothing
         full = e?.message || "Sorry, I couldn't reach my brain just now.";
         setReply(full);
       }
+      if (ctrl.signal.aborted || speakGenRef.current !== gen) return;
 
       void noteTurn(text);
       const parsed = splitAction(full);
@@ -235,6 +242,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       }
       setHistory([...convo, { role: "assistant" as const, content: spoken }].slice(-16));
       const afterSpeech = () => {
+        if (speakGenRef.current !== gen) return; // she was interrupted: the new turn already took over
         lastAnswerRef.current = Date.now();
         busyRef.current = false;
         if (wantListeningRef.current) startRecognition();
@@ -242,16 +250,35 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       };
       if (streamedAny && !parsed.action) {
         const rest = spoken.slice(spokenLen).trim();
-        if (rest) sayNow(rest);
+        if (rest) sayNow(rest, spoken.length);
         setPhaseSafe("speaking");
         void chain.finally(afterSpeech);
       } else {
-        speak(spoken, afterSpeech);
+        speak(spoken, afterSpeech, spoken);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [history, navigate, speak, stopRecognition],
   );
+
+  /* ---------------- talk to interrupt ---------------- */
+  const bargeRef = useRef<() => void>(() => undefined);
+  bargeRef.current = () => {
+    abortRef.current?.abort();      // stop the answer still being written
+    halt();                         // stop her voice and drop the queued sentences
+    busyRef.current = false;
+    wantListeningRef.current = true;
+    wokeRef.current = true;         // whatever is said next is for her, no wake word needed
+    answeredRef.current = true;
+    setPhaseSafe("listening");
+    startRecognition();
+  };
+  useEffect(() => {
+    if (phase !== "speaking") return;
+    let stop: (() => void) | null = null, dead = false;
+    void watchForBargeIn(() => bargeRef.current()).then((s) => { if (dead) s(); else stop = s; });
+    return () => { dead = true; stop?.(); };
+  }, [phase]);
 
   /** After she has answered and a few seconds pass, she waits quietly until she hears "Hey Aurora" again. */
   const isPassive = () => answeredRef.current && !wokeRef.current && Date.now() - lastAnswerRef.current > 6000;

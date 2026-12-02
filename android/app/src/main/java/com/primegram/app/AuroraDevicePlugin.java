@@ -639,4 +639,39 @@ public class AuroraDevicePlugin extends Plugin {
         } catch (Exception ignored) { }
         call.resolve();
     }
+
+    private final BargeIn barge = new BargeIn();
+
+    /** Starts listening for the person talking over Aurora (echo-cancelled). Fires "auroraBarge" once. */
+    @PluginMethod
+    public void bargeStart(PluginCall call) {
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { call.resolve(); return; }
+        barge.start(() -> notifyListeners("auroraBarge", new JSObject()));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void bargeStop(PluginCall call) { barge.stop(); call.resolve(); }
+
+    /** Whether Android may keep Primegram's assistant running in the background (battery optimisation off for it). */
+    @PluginMethod
+    public void batteryStatus(PluginCall call) {
+        JSObject o = new JSObject();
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            o.put("unrestricted", android.os.Build.VERSION.SDK_INT < 23 || (pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName())));
+        } catch (Exception e) { o.put("unrestricted", true); }
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void batteryRequest(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            try { getContext().startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        }
+        call.resolve();
+    }
 }

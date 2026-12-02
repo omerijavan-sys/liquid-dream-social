@@ -47,8 +47,11 @@ const pickWebVoice = async () => {
 };
 
 let stopFlag = 0;
+const inflight = new Set<AbortController>(); // voice downloads still running, cancelled when she is interrupted
+let interrupted = 0;
 export const stopSpeaking = () => {
   stopFlag++;
+  interrupted++; inflight.forEach((c) => c.abort()); inflight.clear(); voiceCache.clear();
   try { current?.pause(); current = null; } catch { /* ignore */ }
   try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
   if (nativeTTS()) void import("@capacitor-community/text-to-speech").then((m) => m.TextToSpeech.stop()).catch(() => undefined);
@@ -128,17 +131,18 @@ const cloudParts = (say: string) => {
   return out.flatMap((p) => p.length > 390 ? p.match(/.{1,380}(\s|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [p] : [p]);
 };
 async function fetchVoice(text: string): Promise<string | null> {
+  const gen = interrupted;
   try {
     const { supabase } = await import("@/integrations/supabase/client");
     const tok = (await supabase.auth.getSession()).data.session?.access_token;
     if (!tok) return null;
-    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7000);
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7000); inflight.add(ctrl);
     const r = await fetch(TTS_URL, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: voiceName(), speed: voiceSpeed() }), signal: ctrl.signal });
-    clearTimeout(t);
+    clearTimeout(t); inflight.delete(ctrl);
     if (!r.ok) { if (r.status !== 401) offForAWhile(); return null; }
     const b = await r.blob();
     return b.size > 500 ? URL.createObjectURL(b) : null;
-  } catch { offForAWhile(); return null; }
+  } catch { if (gen === interrupted) offForAWhile(); return null; }
 }
 const want = (p: string) => { if (!voiceCache.has(p)) voiceCache.set(p, fetchVoice(p)); if (voiceCache.size > 30) voiceCache.delete(voiceCache.keys().next().value as string); };
 /** Start downloading the voice for `text` now (call as soon as a sentence is known, before it's spoken). */

@@ -9,6 +9,7 @@ import AuroraAura from "./AuroraAura";
 import AuroraDock from "./AuroraDock";
 import { setWakeEnabled, wakeEnabled } from "./AuroraWake";
 import { Capacitor } from "@capacitor/core";
+import { askBatteryOnce } from "@/lib/bargeIn";
 import { askAurora } from "@/services/auroraChatAi";
 import { listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 import { ImageCard, SongCard } from "./AuroraCreations";
@@ -92,6 +93,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
         const o = await AuroraDevice.overlayStatus();
         if (!o.granted) { toast("Allow “Display over other apps” so Aurora can open when you say Hey Aurora"); await AuroraDevice.overlaySettings(); }
       } catch { /* older app */ }
+      void askBatteryOnce();
     }
   };
   const [loading, setLoading] = useState(false);
