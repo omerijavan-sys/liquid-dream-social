@@ -1,8 +1,8 @@
 import { noteTurn } from "@/services/auroraPersona";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Mic, MicOff, Keyboard, Square, Minus, Wand2, Share2 } from "lucide-react";
-import { magicOn, useMagic, setMagic, SILLY_PROMPT, sillyOpener, shareSilly } from "@/lib/magicMode";
+import { magicOn, useMagic, setMagic, SILLY_PROMPT } from "@/lib/magicMode";
+import { wakeChime } from "@/lib/auroraChime";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { useNavigate } from "react-router-dom";
@@ -32,26 +32,15 @@ interface Props {
  * Continuous speech recognition -> streamed AI reply -> spoken response,
  * then automatically resumes listening for a natural back-and-forth.
  */
+const WAKE = /\b(?:(?:hey|hi|okay|ok|hello)[ ,]+)?aurora\b[ ,.!?:-]*/i;
 const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigate }: Props) => {
   const [phase, setPhase] = useState<Phase>("idle");
   const [intensity, setIntensity] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
-  const [debug, setDebug] = useState("");
-  const [hud, setHud] = useState("");
-  useEffect(() => {
-    if (!overlay) return;
-    void (async () => { try { const { App } = await import("@capacitor/app"); setHud(`v${(await App.getInfo()).build}`); } catch { setHud("web"); } })();
-  }, [overlay]);
   const [minimized, setMinimized] = useState(false);
   const magic = useMagic();
-  const toggleMagic = () => {
-    const on = !magic; setMagic(on);
-    if (on) { const q = sillyOpener(); setReply(q); busyRef.current = true; speak(q, () => { busyRef.current = false; if (wantListeningRef.current) startRecognition(); }); }
-    else { setReply("Magic mode off. Back to being sensible. Mostly."); }
-  };
-  const shareLine = async () => { const r = await shareSilly(reply); toast[r === "failed" ? "error" : "success"](r === "shared" ? "Shared!" : r === "copied" ? "Copied. Paste it anywhere!" : "Couldn't share that"); };
   /** Phone/PC commands act outside the app, so Aurora tucks into the left-edge orb instead of covering the screen. */
   const dockIfRemote = (a: { type?: string } | null | undefined) => { if (!overlay && a && (a.type === "device" || a.type === "pc")) setMinimized(true); };
   useEffect(() => { if (!open) setMinimized(false); }, [open]);
@@ -63,6 +52,9 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   const halt = () => { speakGenRef.current++; stopSpeaking(); };
   const pendingRef = useRef<{ action: Parameters<typeof runAction>[0]; say: string } | null>(null);
   const wantListeningRef = useRef(false);
+  const answeredRef = useRef(false);      // she has answered at least once this session
+  const lastAnswerRef = useRef(0);        // when the last answer finished: a short follow-up window needs no wake word
+  const wokeRef = useRef(false);          // "Hey Aurora" was just heard: the next thing said is the command
   const phaseRef = useRef<Phase>("idle");
   const busyRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -111,7 +103,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   const speak = useCallback((text: string, onDone: () => void) => {
     if (!text.trim()) { onDone(); return; }
     setPhaseSafe("speaking");
-    void speakAurora(text, () => setPhaseSafe("speaking")).catch(() => undefined).finally(onDone);
+    void speakAurora(text, () => setPhaseSafe("speaking")).catch(() => undefined).finally(() => { lastAnswerRef.current = Date.now(); onDone(); });
   }, []);
 
   /* ---------------- recognition control ---------------- */
@@ -125,6 +117,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
   const askAI = useCallback(
     async (text: string) => {
       busyRef.current = true;
+      answeredRef.current = true; wokeRef.current = false;
       stopRecognition();
       setPhaseSafe("thinking");
       setReply("");
@@ -139,6 +132,10 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           else setPhaseSafe("idle");
         });
       };
+      if (/\bmagic mode\b/.test(lower) && !pendingRef.current) {
+        const off = /\b(off|stop|disable|end)\b/.test(lower); setMagic(!off);
+        done(off ? "Magic mode off. Back to being sensible. Mostly." : "Magic mode on. Quack. Would you rather fight one horse-sized duck, or a hundred duck-sized horses?"); return;
+      }
       // a call or text waits for a spoken yes/no before anything happens
       if (pendingRef.current) {
         const p = pendingRef.current; pendingRef.current = null;
@@ -238,6 +235,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       }
       setHistory([...convo, { role: "assistant" as const, content: spoken }].slice(-16));
       const afterSpeech = () => {
+        lastAnswerRef.current = Date.now();
         busyRef.current = false;
         if (wantListeningRef.current) startRecognition();
         else setPhaseSafe("idle");
@@ -255,14 +253,11 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     [history, navigate, speak, stopRecognition],
   );
 
-  const diag = async (code: string) => {
-    let build = "web";
-    try { if (Capacitor.isNativePlatform()) { const { App } = await import("@capacitor/app"); build = `v${(await App.getInfo()).build}`; } } catch { /* ignore */ }
-    setDebug(`${code} · ${earsUsed} · ${build}`);
-  };
+  /** After she has answered and a few seconds pass, she waits quietly until she hears "Hey Aurora" again. */
+  const isPassive = () => answeredRef.current && !wokeRef.current && Date.now() - lastAnswerRef.current > 6000;
   const startRecognition = useCallback(() => {
     if (!canListen()) {
-      setNote("This browser can't listen. Try Chrome or Edge, or use the Android app.");
+      setNote("Voice isn't supported here");
       return;
     }
     if (busyRef.current) return;
@@ -273,25 +268,30 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       continuous: true,
       onReady: () => setNote(""),
       onLevel: (v) => setIntensity(v),
-      onPartial: (t) => { setTranscript(t); setNote(""); },
-      onFinal: (t) => { if (!busyRef.current) askAI(t); },
+      onPartial: (t) => {
+        setNote("");
+        if (isPassive() && WAKE.test(t) && !wokeRef.current) { wokeRef.current = true; wakeChime(); halt(); }
+        if (!isPassive()) setTranscript(t);
+      },
+      onFinal: (t) => {
+        if (busyRef.current) return;
+        const m = t.match(WAKE);
+        if (isPassive() && !m) return; // not for Aurora: keep waiting for "Hey Aurora"
+        if (m && !wokeRef.current) { wakeChime(); halt(); }
+        const cmd = (m ? t.slice((m.index ?? 0) + m[0].length) : t).trim();
+        if (m && cmd.length < 2) { wokeRef.current = true; setTranscript(""); return; } // just the wake word: the next phrase is the command
+        askAI(cmd || t);
+      },
       onError: (err) => {
         const why: Record<string, string> = {
-          "not-allowed": "Microphone is blocked. Allow microphone access for Primegram in your browser or phone settings, then tap the orb.",
-          "service-not-allowed": "Speech recognition is blocked. Allow microphone access, then tap the orb.",
-          "audio-capture": "No microphone found.",
-          network: "I couldn't reach the speech service. Check your internet connection and tap the orb.",
-          "stt-failed": "I couldn't make out what you said. Tap the orb and try again.",
-          unsupported: "This browser can't listen. Try Chrome or Edge, or use the Android app.",
-          "update-app": "Voice needs the newest Primegram app. Install the latest APK from primegramx.co.ke/primegram.apk, then open Aurora again.",
-          "no-service": "This phone has no speech recognition service. Install or enable the Google app (Google Speech Services), then try again.",
-          "no-start": "The microphone didn't start. Check Primegram has Microphone permission in Android Settings → Apps → Primegram → Permissions, and that no other app is using the mic.",
-          "start-failed": "Couldn't start the microphone. Tap the orb to try again.",
+          "not-allowed": "Mic blocked · Tap to retry", "service-not-allowed": "Mic blocked · Tap to retry",
+          "audio-capture": "Mic unavailable · Tap to retry", "no-start": "Mic unavailable · Tap to retry", "start-failed": "Mic unavailable · Tap to retry",
+          network: "No connection · Tap to retry", "stt-failed": "Didn't catch that · Tap to retry",
+          unsupported: "Voice isn't supported here", "update-app": "Update Primegram for voice", "no-service": "Turn on Google speech · Tap to retry",
         };
         if (err === "no-speech" || err === "aborted") return;
-        void diag(err);
-        if (err.startsWith("stt: ")) { setNote(err.slice(5)); return; }
-        setNote(why[err] ?? `Voice problem — ${err}. Tap the orb to retry.`);
+        if (err.startsWith("stt: ")) { setNote("Didn't catch that · Tap to retry"); return; }
+        setNote(why[err] ?? "Mic problem · Tap to retry");
         if (err === "not-allowed" || err === "service-not-allowed" || err === "unsupported" || err === "update-app") { wantListeningRef.current = false; setPhaseSafe("idle"); }
       },
       onEnd: () => {
@@ -305,7 +305,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
 
   const beginSession = useCallback(() => {
     // Siri-style chime when she starts listening (the Android assistant window plays its own natively)
-    if (!overlay || !Capacitor.isNativePlatform()) { try { const a = new Audio("/aurora/chime.wav"); a.volume = 0.7; void a.play().catch(() => undefined); } catch { /* ignore */ } }
+    if (!overlay || !Capacitor.isNativePlatform()) { wakeChime(); }
     wantListeningRef.current = true;
     // Start recognition synchronously inside the tap so the browser keeps the user gesture
     startRecognition();
@@ -346,17 +346,24 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
 
   useEffect(() => () => endSession(), [endSession]);
 
-  const label =
-    phase === "listening"
-      ? "Listening…"
-      : phase === "thinking"
-        ? "Thinking…"
-        : phase === "speaking"
-          ? "Speaking…"
-          : magic ? "Magic mode 🦆" : "Tap the orb to talk";
+  const [, setTick] = useState(0);
+  useEffect(() => { if (!open) return; const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t); }, [open]);
+
+  const passive = isPassive();
+  const status =
+    note ? note
+    : phase === "thinking" ? "Thinking…"
+    : phase === "speaking" ? (reply || "Speaking…")
+    : phase === "listening" ? (passive ? "Hey Aurora · Listening…" : transcript ? `“${transcript}”` : "Listening… Tap to speak")
+    : "Tap to speak";
 
   const aState = phase === "listening" ? "listening" : phase === "speaking" ? "speaking" : phase === "thinking" ? "thinking" : "idle";
-  const toggleMic = () => (wantListeningRef.current ? endSession() : beginSession());
+  /** Tap the orb: cut her off if she is talking, otherwise start or stop listening. */
+  const toggleMic = () => {
+    if (phase === "speaking" || phase === "thinking") { halt(); busyRef.current = false; wokeRef.current = true; if (wantListeningRef.current) startRecognition(); else beginSession(); return; }
+    if (note || !wantListeningRef.current) { setNote(""); wokeRef.current = true; beginSession(); return; }
+    endSession();
+  };
   if (open && minimized) return <AuroraDock onRestore={() => setMinimized(false)} state={aState} level={intensity} />;
   return (
     <AnimatePresence>
@@ -366,42 +373,23 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           role="dialog" aria-label="Aurora assistant"
           className="pointer-events-none fixed inset-0 z-[70]"
         >
-          {/* Siri-style glow around the screen edge; the app stays visible and usable behind it */}
-          <style>{`
-            @keyframes aurora-edge { 0% { filter: hue-rotate(0deg) } 100% { filter: hue-rotate(360deg) } }
-            @keyframes aurora-edge-pulse { 0%,100% { opacity: .75 } 50% { opacity: 1 } }
-          `}</style>
-          <div className="absolute inset-0" style={{
-            boxShadow: `inset 0 0 ${phase === "listening" ? 38 + Math.min(40, intensity * 90) : 30}px 6px rgba(124,92,255,.75), inset 0 0 90px 10px rgba(34,211,238,.35), inset 0 0 140px 14px rgba(217,70,239,.25)`,
-            animation: "aurora-edge 6s linear infinite, aurora-edge-pulse 2.4s ease-in-out infinite",
-            transition: "box-shadow .15s ease-out",
-          }} />
+          {/* tap anywhere outside the pill to close; the screen behind stays 100% clear */}
           {overlay && <div className="pointer-events-auto absolute inset-0" aria-hidden onClick={() => { endSession(); onClose(); }} />}
           <div className="absolute inset-x-0 bottom-0 flex justify-center px-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
             <motion.div
               initial={{ y: 80, opacity: 0, scale: 0.95 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 80, opacity: 0 }}
               transition={{ type: "spring", stiffness: 320, damping: 28 }}
-              className="pointer-events-auto flex w-full max-w-md items-center gap-3 aurora-glass rounded-[2rem] p-3 pr-4"
+              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+              onDragEnd={(_, i) => { if (i.offset.y > 50 || i.velocity.y > 500) { endSession(); onClose(); } }}
+              className="pointer-events-auto flex h-[88px] w-full max-w-md items-center gap-3 px-3"
+              style={{ borderRadius: 24, background: "rgba(20,20,30,0.45)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 8px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.22)" }}
             >
-              <button onClick={toggleMic} aria-label={wantListeningRef.current ? "Mute microphone" : "Start listening"} className="shrink-0">
-                <AuroraAura size={76} level={phase === "speaking" ? 0.5 : intensity} state={aState} />
+              <button onClick={toggleMic} aria-label="Aurora: tap to talk or stop" className="shrink-0">
+                <AuroraAura size={64} level={phase === "listening" || phase === "speaking" ? Math.max(0.15, intensity) : 0} state={aState} />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-white/50">{label}</p>
-                <div className="max-h-[22dvh] overflow-y-auto break-words">
-                  {transcript && !reply && <p className="text-sm italic text-white/80">“{transcript}”</p>}
-                  {reply ? <p className="text-sm leading-snug text-white">{reply}</p> : !transcript && !note && <p className="text-sm text-white/60">{phase === "idle" ? "Tap the orb to talk" : "Go ahead, I'm listening"}</p>}
-                  {note && <p className="mt-1 text-xs text-amber-300">{note}</p>}
-                  {note && debug && <p className="mt-0.5 text-[10px] text-white/40">{debug}</p>}
-                  {overlay && hud && <p className="mt-0.5 text-[10px] text-white/30">{hud} · {earsUsed} · {phase}</p>}
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-col gap-1.5">
-                <button onClick={toggleMagic} aria-label={magic ? "Turn magic mode off" : "Turn magic mode on"} aria-pressed={magic} className={`flex h-8 w-8 items-center justify-center rounded-full ${magic ? "bg-fuchsia-500/70 shadow-[0_0_14px_rgba(217,70,239,.8)]" : "bg-white/10"}`}><Wand2 className="h-3.5 w-3.5" /></button>
-                {magic && reply && <button onClick={() => void shareLine()} aria-label="Share this" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Share2 className="h-3.5 w-3.5" /></button>}
-                <button onClick={() => { halt(); busyRef.current = false; if (wantListeningRef.current) startRecognition(); else setPhaseSafe("idle"); }} aria-label="Stop speaking" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Square className="h-3.5 w-3.5" /></button>
-                {!overlay && <button onClick={() => setMinimized(true)} aria-label="Minimize to orb" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Minus className="h-4 w-4" /></button>}
-                <button onClick={() => { endSession(); onClose(); }} aria-label="Close assistant" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-sky-200/60">Aurora</p>
+                <p className={`truncate text-[15px] font-medium leading-tight ${note ? "text-amber-200" : "text-white"}`}>{status}</p>
               </div>
             </motion.div>
           </div>
@@ -410,5 +398,4 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     </AnimatePresence>
   );
 };
-
 export default SiriAssistant;

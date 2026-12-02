@@ -9,7 +9,7 @@ const native = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() ===
 const nativeSR = () => native() && Capacitor.isPluginAvailable("SpeechRecognition");
 const nativeTTS = () => native() && Capacitor.isPluginAvailable("TextToSpeech");
 const webSR = () => !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
-const FEMALE = /female|woman|samantha|karen|moira|tessa|serena|ava\b|allison|susan|zira|hazel|aria|jenny|libby|sonia|google uk english female|google us english|-x-(tpf|iob|iog|sfg|iol|enb|ene|afs|tpc)/i;
+const FEMALE = /female|woman|natural|samantha|karen|moira|tessa|serena|ava\b|allison|susan|zira|hazel|aria|jenny|libby|sonia|google uk english female|google us english|-x-(tpf|iob|iog|sfg|iol|enb|ene|afs|tpc)/i;
 /**
  * Higher = better. Natural-sounding voices that live ON the device win: cloud voices ("network", "Online") sound good
  * but every sentence is downloaded first, which is what made Aurora's voice lag behind her text.
@@ -180,7 +180,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
       const voice = await getNativeVoice();
       onStart?.();
-      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1.02, pitch: 1.0, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
+      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1.05, pitch: 1.02, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
       return;
     } catch { /* fall through to the web voice */ }
   }
@@ -192,7 +192,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
     await new Promise<void>((done) => {
       const u = new SpeechSynthesisUtterance(c);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
-      u.rate = 1.03; u.pitch = 1.0; u.volume = 1;
+      u.rate = 1.05; u.pitch = 1.02; u.volume = 1;
       let started = false;
       u.onstart = () => { if (!started) { started = true; onStart?.(); } };
       u.onend = () => done(); u.onerror = () => done();
@@ -409,7 +409,7 @@ async function cloudListen(o: ListenOpts): Promise<Listener> {
     const loud = rms > Math.max(0.018, floor * 3);
     if (loud) { if (!spoke) o.onPartial?.("…"); spoke = true; lastVoice = now; }
     else if (!spoke) floor = floor * 0.95 + rms * 0.05;
-    const stopNow = (spoke && now - lastVoice > 1000) || (!spoke && now - t0 > 8000) || now - t0 > 15000;
+    const stopNow = (spoke && now - lastVoice > 850) || (!spoke && now - t0 > 8000) || now - t0 > 15000;
     if (stopNow && rec?.state === "recording") { clearInterval(tick); rec.stop(); }
   }, 100);
   return { stop: () => { cancelled = true; clearInterval(tick); if (rec?.state === "recording") rec.stop(); else finish(); } };
