@@ -57,10 +57,26 @@ export const stopSpeaking = () => {
   if (nativeTTS()) void import("@capacitor-community/text-to-speech").then((m) => m.TextToSpeech.stop()).catch(() => undefined);
 };
 
+const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty"];
+const say99 = (n: number) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? ` ${ONES[n % 10]}` : ""));
+/** "10:30 AM" -> "ten thirty A M", "7:05 pm" -> "seven oh five P M", "9:00" -> "nine o'clock" */
+const spokenTime = (h: string, m: string, ap?: string) => {
+  const hh = Number(h) % 24, mm = Number(m);
+  const hour = ap ? say99(((hh + 11) % 12) + 1) : say99(hh);
+  const min = mm === 0 ? (ap ? "" : " o'clock") : mm < 10 ? ` oh ${say99(mm)}` : ` ${say99(mm)}`;
+  const suffix = ap ? ` ${ap.replace(/\./g, "").toUpperCase().split("").join(" ")}` : "";
+  return `${hour}${min}${suffix}`;
+};
 const natural = (t: string) => t
-  .replace(/(\d+)\s?°\s?C\b/g, "$1 degrees celsius").replace(/(\d+)\s?%/g, "$1 percent").replace(/&/g, " and ")
+  .replace(/\b(\d{1,2}):(\d{2})\s?([ap]\.?m\.?)?(?!\d)/gi, (_m, h, mi, ap) => spokenTime(h, mi, ap))
+  .replace(/\b(?:KES|KSh|Ksh|Kshs)\.?\s?([\d,]+(?:\.\d+)?)/g, (_m, n) => `${n.replace(/,/g, "")} shillings`)
+  .replace(/(\d+)\s?°\s?C\b/g, "$1 degrees").replace(/(\d+)\s?°\s?F\b/g, "$1 degrees fahrenheit").replace(/(\d+)\s?°/g, "$1 degrees")
+  .replace(/(\d+)\s?%/g, "$1 percent").replace(/&/g, " and ")
   .replace(/\bvs\.?\b/gi, "versus").replace(/\be\.g\./gi, "for example").replace(/\bi\.e\./gi, "that is")
+  .replace(/^\s*[-•*]\s+/gm, "").replace(/\*\*|__|~~/g, "")
   .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ").replace(/\s*[\u2014\u2013]\s*/g, ", ");
+export const spokenText = (t: string) => clean(t);
 const clean = (t: string) => natural(t).replace(/```[\s\S]*?```/g, " ").replace(/\[\[ACTION:[\s\S]*?\]\]/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[#*_`~>\[\]()]/g, "").replace(/\s+/g, " ").trim();
 const chunks = (t: string) => t.match(/[^.!?\n]+[.!?]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [t];
 
@@ -81,6 +97,7 @@ const getNativeVoice = () => (nativeVoice ??= (async () => {
 /** Call when Aurora opens so her voice is ready before the first reply. */
 let engineWarm = false;
 export const warmSpeech = () => {
+  prepareFillers();
   if (cloudVoiceOn()) { void fetch(`${TTS_URL}?ping=1`, { cache: "no-store" }).catch(() => undefined); } // wake the voice server now, not when she first answers
   if (!nativeTTS()) { void pickWebVoice(); return; }
   void getNativeVoice().then(async (voice) => {
@@ -115,7 +132,7 @@ export const AURORA_VOICES = [
   { id: "andrew", name: "Andrew", note: "American · warm male" },
 ] as const;
 const voiceName = () => { try { return localStorage.getItem("aurora_voice_name") || "ava"; } catch { return "ava"; } };
-const voiceSpeed = () => { try { return Number(localStorage.getItem("aurora_voice_speed") ?? 0) || 0; } catch { return 0; } };
+const voiceSpeed = () => { try { return Number(localStorage.getItem("aurora_voice_speed") ?? 3) || 0; } catch { return 3; } }; // +3% = a slightly conversational 1.03x
 export const setAuroraVoice = (id: string, speed?: number) => {
   try { localStorage.setItem("aurora_voice_name", id); if (speed !== undefined) localStorage.setItem("aurora_voice_speed", String(speed)); localStorage.setItem("aurora_voice_style", "natural"); } catch { /* ignore */ }
   cloudOffUntil = 0; voiceCache.clear();
@@ -148,6 +165,52 @@ const want = (p: string) => { if (!voiceCache.has(p)) voiceCache.set(p, fetchVoi
 /** Start downloading the voice for `text` now (call as soon as a sentence is known, before it's spoken). */
 export const prepareSpeech = (text: string) => { const say = clean(text); if (say && cloudVoiceOn()) cloudParts(say).forEach(want); };
 
+/* ---------------- voice level (drives the orb) and instant filler phrases ---------------- */
+let levelCb: ((v: number) => void) | null = null;
+/** The orb listens here: called ~60 times a second while Aurora speaks, with her loudness 0..1. */
+export const onSpeechLevel = (fn: ((v: number) => void) | null) => { levelCb = fn; };
+let speechCtx: AudioContext | null = null;
+const meterAudio = (a: HTMLAudioElement): (() => void) => {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    speechCtx = speechCtx ?? new AC(); void speechCtx.resume().catch(() => undefined);
+    const an = speechCtx.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = 0.5;
+    const src = speechCtx.createMediaElementSource(a); src.connect(an); an.connect(speechCtx.destination);
+    const buf = new Uint8Array(an.frequencyBinCount); let raf = 0, sm = 0;
+    const tick = () => {
+      an.getByteFrequencyData(buf);
+      // voice sits in the low-mid bands: weight them, so consonants and vowels both move the orb
+      let sum = 0, n = Math.min(48, buf.length); for (let i = 2; i < n; i++) sum += buf[i];
+      const v = Math.min(1, (sum / (n - 2)) / 140);
+      sm = sm * 0.55 + v * 0.45; levelCb?.(sm); raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => { cancelAnimationFrame(raf); levelCb?.(0); try { src.disconnect(); an.disconnect(); } catch { /* ignore */ } };
+  } catch { return () => undefined; }
+};
+/** For the phone's own voice, which can't be tapped: a soft breathing pulse while she talks. */
+const pulseLevel = (): (() => void) => {
+  const t0 = Date.now(); const id = window.setInterval(() => levelCb?.(0.25 + 0.2 * Math.abs(Math.sin((Date.now() - t0) / 140)) + 0.1 * Math.random()), 50);
+  return () => { clearInterval(id); levelCb?.(0); };
+};
+
+const FILLERS = ["One sec.", "Let me check that.", "Looking into it.", "Hang on.", "Give me a moment."];
+const fillerUrls = new Map<string, string>();
+let fillerBusy: Promise<void> = Promise.resolve();
+/** Download the short "one sec" phrases once, so they play instantly from memory later. */
+export const prepareFillers = () => { if (!cloudVoiceOn()) return; FILLERS.forEach((f) => { if (!fillerUrls.has(f)) void fetchVoice(f).then((u) => { if (u) fillerUrls.set(f, u); }); }); };
+/** A brief spoken acknowledgment while the real answer is still being worked out. */
+export const speakFiller = (): void => {
+  const urls = [...fillerUrls.values()]; if (!urls.length) return;
+  const url = urls[Math.floor(Math.random() * urls.length)];
+  fillerBusy = new Promise<void>((done) => {
+    const a = new Audio(url); const stop = meterAudio(a);
+    a.onended = a.onerror = () => { stop(); done(); };
+    a.play().catch(() => { stop(); done(); });
+    setTimeout(() => { stop(); done(); }, 3000);
+  });
+};
+
 /** Plays the natural voice. Returns how many parts were spoken; the caller finishes the rest with the phone's voice. */
 async function playNatural(parts: string[], mine: number, onStart?: () => void): Promise<number> {
   parts.forEach(want);
@@ -161,9 +224,10 @@ async function playNatural(parts: string[], mine: number, onStart?: () => void):
     if (!url) return i;
     const ok = await new Promise<boolean>((done) => {
       const a = new Audio(url); current = a;
+      const unmeter = meterAudio(a);
       a.onplaying = () => { if (!started) { started = true; onStart?.(); } };
-      a.onended = () => done(true); a.onerror = () => done(false);
-      a.play().catch(() => done(false));
+      a.onended = () => { unmeter(); done(true); }; a.onerror = () => { unmeter(); done(false); };
+      a.play().catch(() => { unmeter(); done(false); });
     });
     URL.revokeObjectURL(url); current = null;
     if (!ok) { if (!started) offForAWhile(); return i; }
@@ -176,6 +240,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
   let say = clean(text); if (!say) return;
   if (magicOn()) quack(); // magic mode: a duck quack before she speaks
   const mine = ++stopFlag;
+  await Promise.race([fillerBusy, new Promise((r) => setTimeout(r, 1500))]);
   await audioReset();
   if (cloudVoiceOn()) {
     const parts = cloudParts(say);
@@ -187,20 +252,24 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
       const voice = await getNativeVoice();
-      onStart?.();
-      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1.05, pitch: 1.02, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
+      onStart?.(); const unpulse = pulseLevel();
+      try {
+      for (const c of chunks(say)) { if (mine !== stopFlag) return; await TextToSpeech.speak({ text: c, lang: "en-US", rate: 1.02, pitch: 1.04, volume: 1, category: "ambient", ...(voice !== undefined ? { voice } : {}) }); }
+      } finally { unpulse(); }
       return;
     } catch { /* fall through to the web voice */ }
   }
   const s = window.speechSynthesis; if (!s) return;
   const v = await pickWebVoice();
   s.cancel();
+  const unpulseWeb = pulseLevel();
+  try {
   for (const c of chunks(say)) {
     if (mine !== stopFlag) return;
     await new Promise<void>((done) => {
       const u = new SpeechSynthesisUtterance(c);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
-      u.rate = 1.05; u.pitch = 1.02; u.volume = 1;
+      u.rate = 1.02; u.pitch = 1.04; u.volume = 1;
       let started = false;
       u.onstart = () => { if (!started) { started = true; onStart?.(); } };
       u.onend = () => done(); u.onerror = () => done();
@@ -210,6 +279,7 @@ export async function speakAurora(text: string, onStart?: () => void): Promise<v
       setTimeout(done, 20000);
     });
   }
+  } finally { unpulseWeb(); }
 }
 
 /* ---------------- ears ---------------- */

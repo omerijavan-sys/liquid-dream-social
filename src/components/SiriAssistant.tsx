@@ -12,7 +12,8 @@ import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
 import { watchForBargeIn } from "@/lib/bargeIn";
-import { earsUsed, lastErrorDetail, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
+import { thinkChime } from "@/lib/auroraChime";
+import { onSpeechLevel, speakFiller, earsUsed, lastErrorDetail, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
@@ -124,6 +125,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       stopRecognition();
       setPhaseSafe("thinking");
       setReply("");
+      thinkChime();
 
       // Instant local commands: "open movies", "go back", "scroll down"...
       const lower = text.toLowerCase().replace(/^(hey |hi |ok |okay )?aurora[, ]*/i, "").trim();
@@ -169,11 +171,13 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
       const gen = ++speakGenRef.current;
       // her words appear as each sentence starts being spoken, so the text and the voice stay together
       const sayNow = (sentence: string, upTo: number) => {
-        streamedAny = true;
+        streamedAny = true; clearTimeout(fillerT);
         prepareSpeech(sentence); // download her voice for this sentence while the previous one is playing
         chain = chain.then(() => (speakGenRef.current === gen ? speakAurora(sentence, () => { setPhaseSafe("speaking"); if (speakGenRef.current === gen) setReply(splitAction(full).text.slice(0, upTo)); }).catch(() => undefined) : undefined));
       };
-      const ctrl = new AbortController(); abortRef.current = ctrl;
+      // if the answer takes more than ~1.2 s, a short "one sec" keeps her feeling alive
+      const fillerT = window.setTimeout(() => { if (!streamedAny && speakGenRef.current === gen && !ctrlRef.aborted) speakFiller(); }, 1200);
+      const ctrl = new AbortController(); abortRef.current = ctrl; const ctrlRef = ctrl.signal;
       try {
         const resp = await fetch(CHAT_URL, {
           signal: ctrl.signal,
@@ -220,6 +224,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
         full = e?.message || "Sorry, I couldn't reach my brain just now.";
         setReply(full);
       }
+      clearTimeout(fillerT);
       if (ctrl.signal.aborted || speakGenRef.current !== gen) return;
 
       void noteTurn(text);
@@ -260,6 +265,9 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [history, navigate, speak, stopRecognition],
   );
+
+  // while she speaks, the orb follows the real loudness of her voice
+  useEffect(() => { onSpeechLevel((v) => { if (phaseRef.current === "speaking") setIntensity(v); }); return () => onSpeechLevel(null); }, []);
 
   /* ---------------- talk to interrupt ---------------- */
   const bargeRef = useRef<() => void>(() => undefined);
