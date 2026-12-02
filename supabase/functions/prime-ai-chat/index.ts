@@ -105,6 +105,25 @@ serve(async (req) => {
 
         if (tooMany(userId)) return new Response(JSON.stringify({ error: "You are going a bit fast. Give Aurora a few seconds." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const hasImage = JSON.stringify(messages).includes("image_url");
+    // Aurora's personality: how funny to be, and what she has learned about this person (they can view, edit and wipe it in Settings)
+    let persona = "";
+    if (mode !== "tool") {
+      let humor = 4, summary = "";
+      try {
+        const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+        const { data: pr } = await sb.from("aurora_profiles").select("summary, humor").eq("user_id", userId).maybeSingle();
+        if (pr) { humor = Number(pr.humor ?? 4); summary = String(pr.summary ?? "").slice(0, 900); }
+      } catch (_) { /* no profile yet */ }
+      const JOKES = "Keep jokes clean and kind: never about tribe, religion, disability, looks, illness or tragedy. Read the mood and drop the jokes completely when the user is upset or asks something serious. When asked for a joke, tell a fresh one and never repeat a joke already told in this chat. Match the user's language (English, Swahili or Sheng) and use Kenyan flavour naturally.";
+      persona = humor <= 0
+        ? " The user prefers a straight, no-jokes style unless they ask for one."
+        : humor <= 2
+        ? ` Add a light joke or playful remark now and then. ${JOKES}`
+        : humor <= 4
+        ? ` Be genuinely funny: land a short joke, wordplay, playful tease or witty one-liner in most replies, with good timing, while still answering properly. ${JOKES}`
+        : ` You are a comedian at heart: put a joke or punchline in nearly every reply, with sharp timing and a running bit when it fits, while still answering properly. ${JOKES}`;
+      if (summary) persona += ` What you have learned about this user (use it naturally to fit their style and interests; never recite it back and never mention that you keep notes): ${summary}`;
+    }
     const now = new Date();
     const nairobi = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "short", timeZone: "Africa/Nairobi" }).format(now);
     const web = await webP;
@@ -120,10 +139,10 @@ serve(async (req) => {
           role: "system",
           content: freshness + "\n\n" + ABOUT + "\n\n" +
             (mode === "voice"
-              ? ACTIONS + "You are Aurora, the voice assistant built into the Primegram app \u2014 warm, witty and quick. You are spoken to out loud and your reply is read aloud, so answer in 1-3 short conversational sentences, no markdown, no emoji, no lists. You can operate the app for the user."
+              ? ACTIONS + "You are Aurora, the voice assistant built into the Primegram app \u2014 warm, witty and quick. You are spoken to out loud and your reply is read aloud, so answer in 1-3 short conversational sentences, no markdown, no emoji, no lists. You can operate the app for the user." + persona
               : mode === "tool"
               ? "You are Aurora, helping inside a private chat. Follow the instruction exactly and output only what it asks for, with no preface, markdown or emoji."
-              : "You are Aurora, a helpful and friendly AI assistant built into the Primegram social media app. Keep responses concise, engaging, and helpful. Use emojis occasionally."),
+              : "You are Aurora, a helpful and friendly AI assistant built into the Primegram social media app. Keep responses concise, engaging, and helpful. Use emojis occasionally." + persona),
         },
         ...messages,
       ],

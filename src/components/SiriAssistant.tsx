@@ -1,3 +1,4 @@
+import { noteTurn } from "@/services/auroraPersona";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Mic, MicOff, Keyboard, Square, Minus } from "lucide-react";
@@ -209,6 +210,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
         setReply(full);
       }
 
+      void noteTurn(text);
       const parsed = splitAction(full);
       let spoken = parsed.text.trim();
       const a = parsed.action as { type?: string; cmd?: unknown } | null;

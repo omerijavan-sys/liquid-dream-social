@@ -1,3 +1,4 @@
+import { noteTurn } from "@/services/auroraPersona";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { authHeader } from "@/utils/authFetch";
 import { useState, useRef, useEffect } from "react";
@@ -304,6 +305,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
         }
       }
       if (assistantSoFar) {
+        void noteTurn(text);
         speak(assistantSoFar);
         checkForCommands(assistantSoFar);
       }
