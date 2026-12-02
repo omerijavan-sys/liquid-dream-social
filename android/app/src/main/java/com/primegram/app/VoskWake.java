@@ -138,6 +138,7 @@ final class VoskWake {
             rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 8192) * 2);
             if (rec.getState() != AudioRecord.STATE_INITIALIZED) { failed = true; retryAt = System.currentTimeMillis() + 30000; return; }
             rz = new Recognizer(model, RATE, GRAMMAR);
+            rz.setWords(true); // word confidences, so a final result must clear SENSITIVITY
             rec.startRecording();
             short[] buf = new short[2048];
             double noise = 300; // running estimate of room noise
@@ -169,11 +170,21 @@ final class VoskWake {
         }
     }
 
+    /** Minimum confidence for a finished phrase. The fast partial path still wakes her the moment "aurora" is heard. */
+    private static final double SENSITIVITY = 0.65;
+
     private static boolean heard(String json) {
         try {
             JSONObject o = new JSONObject(json);
-            String t = o.has("text") ? o.getString("text") : o.optString("partial", "");
-            return t.contains("aurora");
+            if (!o.has("text")) return o.optString("partial", "").contains("aurora"); // partial: quick path
+            if (!o.getString("text").contains("aurora")) return false;
+            org.json.JSONArray w = o.optJSONArray("result");
+            if (w == null) return true;
+            for (int i = 0; i < w.length(); i++) {
+                JSONObject x = w.getJSONObject(i);
+                if (x.optString("word").contains("aurora") && x.optDouble("conf", 1.0) >= SENSITIVITY) return true;
+            }
+            return false;
         } catch (Exception e) { return false; }
     }
 }

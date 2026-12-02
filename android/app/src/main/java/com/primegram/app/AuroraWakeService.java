@@ -125,7 +125,7 @@ public class AuroraWakeService extends Service {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(ID, n);
-        } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; } // Android refused (e.g. started from the background)
+        } catch (RuntimeException e) { BootReceiver.offer(this); stopSelf(); return START_NOT_STICKY; } // Android refused (e.g. started from the background): leave a one-tap notification
         running = true;
         unmuteBeeps(); // never leave a stream muted if the service restarts mid-beep
         h.removeCallbacksAndMessages(null);
@@ -137,8 +137,11 @@ public class AuroraWakeService extends Service {
     private void loop() {
         if (!running) return;
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        boolean free = pm.isInteractive() && !AssistantActivity.visible && !MainActivity.isForeground();
-        if (!free) { if (sr != null || (vosk != null && vosk.running())) release(); h.postDelayed(this::loop, 2000); return; }
+        // the keyword spotter works with the screen off too; only the system-recogniser fallback needs the screen on
+        boolean free = !AssistantActivity.visible && !MainActivity.isForeground();
+        boolean screenOn = pm.isInteractive();
+        if (free) holdCpu(true);
+        if (!free) { holdCpu(false); if (sr != null || (vosk != null && vosk.running())) release(); h.postDelayed(this::loop, 2000); return; }
         if (vosk == null) vosk = new VoskWake(this, new VoskWake.Listener() {
             @Override public void onWake() { h.post(() -> wake("")); }
             @Override public void onStatus(String t) { h.post(() -> note(t)); }
@@ -147,7 +150,7 @@ public class AuroraWakeService extends Service {
         // pauses music) is only a fallback while the spotter's model is unavailable and nothing is playing.
         vosk.start();
         if (vosk.ready()) { if (sr != null) stopRec(); }
-        else if (!vosk.busy() && vosk.unavailable() && !musicOn() && !listening) startRec();
+        else if (screenOn && !vosk.busy() && vosk.unavailable() && !musicOn() && !listening) startRec();
         h.postDelayed(this::loop, 2000);
     }
 
@@ -234,7 +237,20 @@ public class AuroraWakeService extends Service {
         return false;
     }
 
+    private long lastWakeAt = 0;
+    private android.os.PowerManager.WakeLock cpu;
+    /** Keeps the processor awake while she is listening, so "Hey Aurora" still works with the screen off. */
+    private void holdCpu(boolean on) {
+        try {
+            if (on && cpu == null) { cpu = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "primegram:aurora-wake"); cpu.setReferenceCounted(false); cpu.acquire(); }
+            else if (!on && cpu != null) { if (cpu.isHeld()) cpu.release(); cpu = null; }
+        } catch (RuntimeException ignored) { }
+    }
+
     private void wake(String rest) {
+        long now = System.currentTimeMillis();
+        if (now - lastWakeAt < 1500) return; // cooldown: one wake per 1.5 s, so echoes and repeats don't fire twice
+        lastWakeAt = now;
         release();
         AuroraChime.play(this); // she heard you
         pendingWake = rest;
@@ -263,6 +279,7 @@ public class AuroraWakeService extends Service {
     }
 
     @Override public void onDestroy() {
+        holdCpu(false);
         unmuteBeeps();
         if (vosk != null) { vosk.destroy(); vosk = null; }
         if (instance == this) instance = null;

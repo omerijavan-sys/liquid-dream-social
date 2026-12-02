@@ -5,6 +5,8 @@ installGlobalErrorLogging();
 import "./index.css";
 import { applyAppearance } from "./utils/preferences";
 
+import { installAndroidWakeWord } from "./lib/androidWakeWord";
+installAndroidWakeWord();
 applyAppearance();
 window.addEventListener("primegram:preferences", applyAppearance);
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyAppearance);

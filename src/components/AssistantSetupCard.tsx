@@ -20,14 +20,17 @@ const AssistantSetupCard = () => {
     if (on) {
       try {
         const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-        const p = await SpeechRecognition.requestPermissions();
-        if (p.speechRecognition !== "granted") { toast.error("Aurora needs the microphone for this."); return; }
+        await SpeechRecognition.requestPermissions(); // only asks; the service itself checks the real microphone permission
       } catch { /* plugin missing: let Android decide */ }
     }
     const r = await AuroraDevice.setAlwaysListen({ on }).catch(() => ({ ok: false, message: "Couldn't change it." }));
     if (!r.ok) { toast.error(r.message ?? "Couldn't change it."); return; }
     setAlways(on);
-    toast(on ? "Say \"Hey Aurora\" any time the phone is unlocked. For this to open her from other apps, set Aurora as your assistant too." : "Always listening is off.");
+    toast(on ? "Say \"Hey Aurora\" any time, even with the screen off. For this to open her from other apps, allow \"Display over other apps\" and set Aurora as your assistant too." : "Always listening is off.");
+    if (on) {
+      try { const o = await AuroraDevice.overlayStatus(); if (!o.granted) await AuroraDevice.overlaySettings(); } catch { /* older app */ }
+      void import("@/lib/bargeIn").then((m) => m.askBatteryOnce());
+    }
   };
 
   const row = "aurora-glass flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left text-sm";
