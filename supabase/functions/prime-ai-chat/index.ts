@@ -17,7 +17,7 @@ function candidates(voice: boolean, hasImage: boolean): Cand[] {
 // light per-person limit (best effort per instance) so one user can't burn the shared free allowance
 const hits = new Map<string, number[]>();
 const tooMany = (id: string) => { const now = Date.now(); const a = (hits.get(id) ?? []).filter((t) => now - t < 60000); a.push(now); hits.set(id, a); return a.length > 20; };
-const FRESH = /\b(news|today|tonight|latest|current|currently|now|price|score|scores|weather|who is|who won|who's|when is|when does|how much|result|results|update|trending|release|released|this week|this year|202\d)\b/i;
+const FRESH = /\b(news|today|tonight|latest|currently|price|score|scores|weather|who won|result|results|trending|released|this week|this year|202\d)\b/i;
 
 const stripTags = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 
@@ -25,7 +25,7 @@ const stripTags = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&
 async function webContext(query: string): Promise<string> {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 2500);
+    const t = setTimeout(() => ctrl.abort(), 1200);
     const r = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query.slice(0, 200))}`, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }, signal: ctrl.signal });
     clearTimeout(t);
     if (!r.ok) return "";
@@ -111,7 +111,7 @@ serve(async (req) => {
       let humor = 4, summary = "";
       try {
         const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-        const { data: pr } = await sb.from("aurora_profiles").select("summary, humor").eq("user_id", userId).maybeSingle();
+        const { data: pr } = await Promise.race([sb.from("aurora_profiles").select("summary, humor").eq("user_id", userId).maybeSingle(), new Promise<{ data: null }>((r) => setTimeout(() => r({ data: null }), 500))]) as { data: { summary?: string; humor?: number } | null };
         if (pr) { humor = Number(pr.humor ?? 4); summary = String(pr.summary ?? "").slice(0, 900); }
       } catch (_) { /* no profile yet */ }
       const JOKES = "Keep jokes clean and kind: never about tribe, religion, disability, looks, illness or tragedy. Read the mood and drop the jokes completely when the user is upset or asks something serious. When asked for a joke, tell a fresh one and never repeat a joke already told in this chat. Match the user's language (English, Swahili or Sheng) and use Kenyan flavour naturally.";
@@ -156,7 +156,7 @@ serve(async (req) => {
     let pre: string[] = []; let buf = "";
     for (const c of candidates(mode === "voice", hasImage)) {
       try {
-        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), mode === "voice" ? 8000 : 12000); // voice gives up on a slow provider sooner
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), mode === "voice" ? 3500 : 12000); // voice gives up on a slow provider sooner
         const r = await fetch(c.url, { method: "POST", headers: c.headers, body: payload(c.model, c.extra), signal: ctrl.signal });
         if (!r.ok) { clearTimeout(t); lastStatus = r.status; console.error("AI provider failed:", c.label, r.status, (await r.text()).slice(0, 200)); continue; }
         const rd = r.body!.getReader(); let got = false; pre = []; buf = "";
