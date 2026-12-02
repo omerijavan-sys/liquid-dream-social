@@ -269,8 +269,41 @@ async function ownListen(o: ListenOpts): Promise<Listener | null> {
 
 let srReady = false;
 
-/** Starts one recognition run. Always call the returned stop() when done. */
+/** The exact reason of the last listening failure (for the status line and logs), e.g. "not-allowed · own · cloud:NotAllowedError". */
+export let lastErrorDetail = "";
+const RECOVERABLE = new Set(["not-allowed", "service-not-allowed", "audio-capture", "start-failed", "no-start", "no-service"]);
+
+/**
+ * Starts one recognition run. If the phone's own recognizer or the WebView mic is refused or unavailable, the same request
+ * is retried straight away through Primegram's cloud transcription, so the person only ever sees an error when both fail,
+ * and then the status carries the exact reasons.
+ */
 export async function listen(o: ListenOpts): Promise<Listener> {
+  const trail: string[] = [];
+  let fellBack = false, inner: Listener | null = null;
+  const fail = (code: string) => {
+    lastErrorDetail = `${code} · ${earsUsed || "none"}${trail.length ? ` · ${trail.join(" · ")}` : ""}`;
+    console.warn("[aurora] mic error:", lastErrorDetail);
+    o.onError?.(code);
+  };
+  const first: ListenOpts = {
+    ...o,
+    onError: (code) => {
+      trail.push(code);
+      if (!fellBack && !o.noCloud && native() && canRecord() && RECOVERABLE.has(code)) {
+        fellBack = true; cloudMode = true; ownEars = false; earsUsed = "cloud";
+        void cloudListen({ ...o, onError: (c2) => { trail.push(`cloud:${c2}`); fail(c2); } }).then((l) => { inner = l; });
+        return;
+      }
+      fail(code);
+    },
+    onEnd: () => { if (!fellBack) o.onEnd?.(); },
+  };
+  const h = await listenOnce(first);
+  return { stop: () => { if (inner) inner.stop(); else h.stop(); } };
+}
+
+async function listenOnce(o: ListenOpts): Promise<Listener> {
   if (native() && !nativeSR() && !webSR()) { o.onError?.("update-app"); o.onEnd?.(); return { stop() {} }; }
   if (native() && cloudMode && canRecord()) { earsUsed = "cloud"; return cloudListen(o); }
   if (native()) {

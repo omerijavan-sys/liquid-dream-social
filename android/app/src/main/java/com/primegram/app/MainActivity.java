@@ -1,6 +1,10 @@
 package com.primegram.app;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import com.getcapacitor.BridgeActivity;
@@ -66,4 +70,15 @@ public class MainActivity extends BridgeActivity {
         // keep "Hey Aurora" running if the user switched always-listening on (allowed while the app is open)
         try { if (AuroraWakeService.enabled(this) && !AuroraWakeService.running) AuroraWakeService.setEnabled(this, true); } catch (RuntimeException ignored) { }
     }
+
+    /** Ask for the microphone as soon as Primegram opens, so Aurora never meets a missing permission later. */
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !micAsked) {
+            micAsked = true;
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO}, 4107);
+        }
+    }
+    private boolean micAsked = false;
 }

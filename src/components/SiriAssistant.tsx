@@ -11,7 +11,7 @@ import AuroraDock from "./AuroraDock";
 import { authHeader } from "@/utils/authFetch";
 import { Button } from "@/components/ui/button";
 import { parseIntent, runAction, splitAction } from "@/utils/auroraActions";
-import { earsUsed, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
+import { earsUsed, lastErrorDetail, warmSpeech, prepareSpeech, listen, speakAurora, stopSpeaking, canListen, type Listener } from "@/lib/auroraSpeech";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
 
@@ -291,7 +291,9 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
         };
         if (err === "no-speech" || err === "aborted") return;
         if (err.startsWith("stt: ")) { setNote("Didn't catch that · Tap to retry"); return; }
-        setNote(why[err] ?? "Mic problem · Tap to retry");
+        const base = why[err] ?? "Mic problem";
+        const detail = lastErrorDetail && /not-allowed|audio-capture|start-failed|no-service|unavailable|problem/i.test(base + err) ? ` (${lastErrorDetail})` : "";
+        setNote(base.replace(" · Tap to retry", "") + detail + " · Tap to retry");
         if (err === "not-allowed" || err === "service-not-allowed" || err === "unsupported" || err === "update-app") { wantListeningRef.current = false; setPhaseSafe("idle"); }
       },
       onEnd: () => {
