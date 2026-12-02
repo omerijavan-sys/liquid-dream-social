@@ -278,9 +278,10 @@ export async function listen(o: ListenOpts): Promise<Listener> {
     if (!srReady && nativeSR()) {
       try {
         const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-        let perm = await SpeechRecognition.checkPermissions();
-        if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
-        if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
+        // only ask; never block here. The plugin can report "denied" for the speech alias even when the
+        // microphone itself is granted, so Aurora's own ears (which check RECORD_AUDIO directly) decide.
+        const perm = await SpeechRecognition.checkPermissions();
+        if (perm.speechRecognition !== "granted") await SpeechRecognition.requestPermissions();
       } catch { /* let Android decide */ }
     }
     const own = await ownListen(o);
@@ -295,9 +296,9 @@ export async function listen(o: ListenOpts): Promise<Listener> {
         if (!av.available) { o.onError?.("no-service"); o.onEnd?.(); return { stop() {} }; }
       } catch (e) { o.onError?.(`plugin: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
       try {
-        let perm = await SpeechRecognition.checkPermissions();
-        if (perm.speechRecognition !== "granted") perm = await SpeechRecognition.requestPermissions();
-        if (perm.speechRecognition !== "granted") { o.onError?.("not-allowed"); o.onEnd?.(); return { stop() {} }; }
+        const perm = await SpeechRecognition.checkPermissions();
+        if (perm.speechRecognition !== "granted") await SpeechRecognition.requestPermissions();
+        // a "denied" answer is not trusted on its own: start() below fails with a real error if the mic is blocked
       } catch (e) { o.onError?.(`permission: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
       srReady = true; // checked once per app run, so every later turn starts listening straight away
     }

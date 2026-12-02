@@ -36,7 +36,8 @@ import java.util.Locale;
     name = "AuroraDevice",
     permissions = {
         @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
-        @Permission(alias = "call", strings = { Manifest.permission.CALL_PHONE })
+        @Permission(alias = "call", strings = { Manifest.permission.CALL_PHONE }),
+        @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO })
     }
 )
 public class AuroraDevicePlugin extends Plugin {
@@ -354,6 +355,11 @@ public class AuroraDevicePlugin extends Plugin {
     public void listenStart(PluginCall call) {
         final String lang = call.getString("lang", "en-US");
         if (getActivity() == null) { call.reject("no-activity"); return; }
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // ask for the microphone ourselves, then carry on listening once it is granted
+            requestPermissionForAlias("mic", call, "micPerm");
+            return;
+        }
         AuroraWakeService.pauseNow();
         getActivity().runOnUiThread(() -> {
             try {
@@ -562,5 +568,11 @@ public class AuroraDevicePlugin extends Plugin {
                 JSObject r = new JSObject(); r.put("ok", false); r.put("message", "Couldn't share that file."); call.resolve(r);
             }
         }).start();
+    }
+
+    @PermissionCallback
+    private void micPerm(PluginCall call) {
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listenStart(call);
+        else call.reject("not-allowed");
     }
 }
