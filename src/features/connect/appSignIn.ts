@@ -42,7 +42,7 @@ export const APPS = {
   },
   "aurora-chat": {
     name: "Aurora Chat",
-    returnTo: { web: "https://aurora-empire.vercel.app/chat/#signin&" },
+    returnTo: { web: "https://aurora-empire.vercel.app/chat/#signin&", android: "aurorachat://signin?" },
     gets: [
       "Aurora Chat signs you in as you, so it sees your name, username, photo and verified tick, and the people you follow.",
       "Your chats are kept on Primegram's servers under your account, and only the people in each chat can read them.",
