@@ -18,6 +18,7 @@ import AiBioHelper from "@/components/AiBioHelper";
 import AssistantSetupCard from "@/components/AssistantSetupCard";
 import AuroraVoicePicker from "@/components/AuroraVoicePicker";
 import AuroraPersonaCard from "@/components/AuroraPersonaCard";
+import PhoneCallsCard from "@/components/calls/PhoneCallsCard";
 import DownloadAppsCard from "@/components/DownloadAppsCard";
 import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
@@ -664,6 +665,7 @@ const SettingsPage = () => {
             <AssistantSetupCard />
             <AuroraVoicePicker />
             <AuroraPersonaCard />
+            <PhoneCallsCard />
 
             <section className="rounded-2xl lg p-4 ">
               <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>

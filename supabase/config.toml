@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.wa-verify]
 verify_jwt = false
+
+[functions.calls-webhook]
+verify_jwt = false
