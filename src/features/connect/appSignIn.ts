@@ -40,6 +40,15 @@ export const APPS = {
     ],
     never: "It never gets your password, email, phone number, messages or wallet, and it cannot post.",
   },
+  "aurora-chat": {
+    name: "Aurora Chat",
+    returnTo: { web: "https://aurora-empire.vercel.app/chat/#signin&" },
+    gets: [
+      "Aurora Chat signs you in as you, so it sees your name, username, photo and verified tick, and the people you follow.",
+      "Your chats are kept on Primegram's servers under your account, and only the people in each chat can read them.",
+    ],
+    never: "It never gets your password, email or phone number, and it cannot post to Primegram.",
+  },
 } satisfies Record<string, ConnectApp>;
 
 export type AppId = keyof typeof APPS;
