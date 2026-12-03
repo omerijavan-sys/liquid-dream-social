@@ -45,6 +45,15 @@
                 <data android:scheme="com.primegram.app" android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Aurora apps send "Continue with Primegram" to https://primegramx.co.ke/connect. With the app installed,
+                 Android opens it here instead of the browser (needs public/.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="primegramx.co.ke" android:pathPrefix="/connect" />
+            </intent-filter>
+
         </activity>
 
         <!-- Launcher icons: exactly one alias is enabled at a time (see AppIconPlugin). -->

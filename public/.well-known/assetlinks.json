@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.primegram.app",
+    "sha256_cert_fingerprints": ["42:BA:4C:15:55:D8:C6:5A:73:1C:9B:72:40:33:16:F7:9E:DE:1E:96:97:DA:DE:E2:4E:76:93:CA:05:63:80:19"]
+  }
+}]

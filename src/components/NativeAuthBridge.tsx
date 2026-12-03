@@ -45,6 +45,13 @@ const NativeAuthBridge = () => {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const handle = CapApp.addListener("appUrlOpen", async ({ url }) => {
+      // An Aurora app's "Continue with Primegram" link opened here: show the approval screen in the app, where the
+      // person is already signed in. The answer then goes to the app's own return address.
+      if (url.startsWith("https://primegramx.co.ke/connect")) {
+        const u = new URL(url);
+        window.location.assign(u.pathname + u.search);
+        return;
+      }
       if (!url.startsWith(NATIVE_REDIRECT)) return;
       await closeExternalBrowser();
       if (url.includes("spotify_code=") || url.includes("spotify_error=")) {
