@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.chat-connect-session]
 verify_jwt = false
+
+[functions.firebase-verify-sync]
+verify_jwt = false

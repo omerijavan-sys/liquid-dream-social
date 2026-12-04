@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import { AuraDialog, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
@@ -29,6 +30,8 @@ interface Profile {
   avatar_url: string | null;
   cover_url?: string | null;
   is_verified?: boolean | null;
+  email_verified?: boolean | null;
+  phone_verified?: boolean | null;
   is_official?: boolean | null;
   badge?: string | null;
 }
@@ -101,7 +104,7 @@ const ProfilePage = () => {
     const fetchData = async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge")
+        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, email_verified, phone_verified")
         .eq("user_id", user.id)
         .single();
       if (data) setProfile(data);
@@ -232,7 +235,7 @@ const ProfilePage = () => {
             <button onClick={() => setListMode("following")} className="depth-press"><p className="text-base font-bold text-white">{myFollowing.size}</p><p className="text-[10px] text-white/65">Following</p></button>
           </div>
         </div>
-        <p className="text-sm font-bold text-white">{profile?.display_name || "User"}<VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} /><StreakBadge userId={user?.id} /></p>
+        <p className="text-sm font-bold text-white">{profile?.display_name || "User"}<VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>
         <p className="mt-1 text-xs text-white/60">{profile?.bio || "No bio yet"}</p>
         {user && <ListeningNow userId={user.id} />}
         {user && <PublicVibe userId={user.id} />}

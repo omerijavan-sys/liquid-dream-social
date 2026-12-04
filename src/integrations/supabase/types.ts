@@ -1322,6 +1322,9 @@ export type Database = {
       }
       profiles: {
         Row: {
+          email_verified: boolean
+          phone_verified: boolean
+          phone_verified_at: string | null
           adult_verified_at: string | null
           avatar_url: string | null
           badge: string | null
@@ -1342,6 +1345,9 @@ export type Database = {
           username: string | null
         }
         Insert: {
+          email_verified?: boolean
+          phone_verified?: boolean
+          phone_verified_at?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null
@@ -1362,6 +1368,9 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          email_verified?: boolean
+          phone_verified?: boolean
+          phone_verified_at?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null

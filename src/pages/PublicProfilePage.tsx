@@ -19,6 +19,7 @@ import { AuraDialog, AnalyticsDialog, auraGlowStyle, useAuraRank } from "@/compo
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import VerificationBadges from "@/components/VerificationBadges";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -32,6 +33,8 @@ type Profile = {
   avatar_url: string | null;
   cover_url?: string | null;
   is_verified: boolean | null;
+  email_verified?: boolean | null;
+  phone_verified?: boolean | null;
   is_official: boolean | null;
   badge?: string | null;
 };
@@ -165,7 +168,7 @@ const PublicProfilePage = () => {
       const [profileRes, postsRes, followersRes, followingRes, followRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,email_verified,phone_verified")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -253,6 +256,7 @@ const PublicProfilePage = () => {
                 <h2 className="flex items-center gap-1 font-semibold text-foreground">
                   {profile.display_name || profile.username || "User"}
                   <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} />
+                  <VerificationBadges email={profile.email_verified} phone={profile.phone_verified} className="ml-1" />
                   <StreakBadge userId={userId} />
                 </h2>
                 {profile.username && <p className="text-sm text-muted-foreground">@{profile.username}</p>}
