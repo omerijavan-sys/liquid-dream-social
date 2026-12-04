@@ -26,7 +26,7 @@ const MESSAGES: Record<string, string> = {
   "auth/captcha-check-failed": "Security check failed. Refresh the page and try again.",
   "auth/credential-already-in-use": "That phone number is already linked to another verification login.",
   "auth/provider-already-linked": "A phone number is already linked here. Refresh and check your status.",
-  "auth/operation-not-allowed": "This sign-in method isn't switched on in Firebase yet.",
+  "auth/operation-not-allowed": "Firebase refused this. Phone sign-in must be Enabled, and the country (Kenya +254) must be allowed under Authentication → Settings → SMS region policy.",
   "auth/network-request-failed": "No connection. Check your internet and try again.",
   "auth/quota-exceeded": "The SMS limit has been reached for today. Try again tomorrow.",
   "auth/billing-not-enabled": "Live SMS codes need Firebase's Blaze (pay-as-you-go) plan. You can still verify with a Firebase test phone number.",
@@ -37,7 +37,8 @@ export const friendlyAuthError = (e: unknown): VerifyError => {
   const code = (e as { code?: string })?.code || "unknown";
   const billing = code === "auth/billing-not-enabled" || /billing[-_ ]not[-_ ]enabled/i.test(String((e as Error)?.message));
   const key = billing ? "auth/billing-not-enabled" : code;
-  return new VerifyError(MESSAGES[key] || (e as Error)?.message || "Something went wrong. Please try again.", key, billing);
+  const base = MESSAGES[key] || (e as Error)?.message || "Something went wrong. Please try again.";
+  return new VerifyError(code !== "unknown" && !base.includes(code) ? `${base} (${code})` : base, key, billing);
 };
 
 /** Ask our server to check the Firebase token and record the result in Supabase. */
