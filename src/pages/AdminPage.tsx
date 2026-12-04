@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRoles } from "@/hooks/useRole";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import AuroraAppsPanel from "@/features/connect/AuroraAppsPanel";
+import AuroraSupportCard from "@/components/admin/AuroraSupportCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -732,6 +733,7 @@ const AdminPage = () => {
             </TabsContent>}
 
             {full && <TabsContent value="tickets" className="mt-4 space-y-3">
+              <AuroraSupportCard nameFor={usernameFor} />
               {(tickets ?? []).map((t: any) => (
                 <Card key={t.id} className={glass}>
                   <CardContent className="p-3 space-y-2">
