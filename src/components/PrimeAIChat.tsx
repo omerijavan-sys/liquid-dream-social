@@ -18,6 +18,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
+import { canForge, extractModules, stripModules } from "@/lib/auroraForge";
+import ForgeCard from "@/forge/ForgeCard";
 
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/prime-ai-chat`;
@@ -179,6 +181,8 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
     const last = [...messages].reverse().find((m) => m.role === "assistant"); if (!last) return;
     const r = await shareSilly(last.content); toast[r === "failed" ? "error" : "success"](r === "shared" ? "Shared!" : r === "copied" ? "Copied. Paste it anywhere!" : "Couldn't share that");
   };
+  const [forgeOk, setForgeOk] = useState(false);
+  useEffect(() => { void canForge().then(setForgeOk).catch(() => setForgeOk(false)); }, []);
   const askedByVoice = useRef(false); // typed chats stay silent; spoken questions get spoken answers
   const speak = (text: string) => {
     if (!voiceOn && !askedByVoice.current) return;
@@ -327,8 +331,8 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
       }
       if (assistantSoFar) {
         void noteTurn(text);
-        speak(assistantSoFar);
-        checkForCommands(assistantSoFar);
+        speak(stripModules(assistantSoFar));
+        checkForCommands(stripModules(assistantSoFar));
       }
     } catch (e: any) { toast.error(e.message || "AI error"); }
     finally { setLoading(false); }
@@ -373,8 +377,9 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
                 <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm aurora-glass ${msg.role === "user" ? "aurora-glass-user" : ""}`}>
                     {msg.role === "assistant" ? (
-                      <div className="prose prose-sm prose-invert max-w-none"><ReactMarkdown>{msg.content}</ReactMarkdown></div>
+                      <div className="prose prose-sm prose-invert max-w-none"><ReactMarkdown>{stripModules(msg.content)}</ReactMarkdown></div>
                     ) : msg.content}
+                    {msg.role === "assistant" && forgeOk && extractModules(msg.content).modules.map((m) => <ForgeCard key={m.id + m.code.length} module={m} />)}
                     {msg.creation?.kind === "image" && <ImageCard prompt={msg.creation.prompt} seed={msg.creation.seed} />}
                     {msg.creation?.kind === "song" && <SongCard spec={msg.creation.spec} />}
                     {msg.attachments?.map((a, k) => (

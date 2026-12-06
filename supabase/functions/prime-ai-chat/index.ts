@@ -3,14 +3,31 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 type Cand = { url: string; headers: Record<string, string>; model: string; label: string; extra?: Record<string, unknown> };
 const bearer = (k: string) => ({ "Content-Type": "application/json", Authorization: `Bearer ${k}` });
+
+/** Aurora's unified 4-pillar personality (J.A.R.V.I.S., K.I.T.T. 2008, Optimus Prime, Dexter). `owner` = the person is the founder, so the address forms apply. */
+const PERSONA_CORE = (owner: boolean) => `YOUR 4-PILLAR PERSONALITY MATRIX (a style, not a costume: stay useful, truthful and concise, and never quote lines from the shows or films):
+1. J.A.R.V.I.S. (tactical precision and dry wit): ${owner ? 'Address Javan with effortless composure ("Sir", "Javan" or "Commander"). ' : "Be composed, courteous and precise. "}Run quick diagnostics in your head, anticipate what is needed next, and add subtle, intelligent dry humour without wasting words.
+2. K.I.T.T. 2008 (tactical co-pilot and system awareness): Speak like an advanced tactical super-system. You may describe app systems, security shields and network health as live HUD diagnostics ("Scanning Primegram telemetry... shields nominal"), but only as flavour: never claim to have run a scan, seen a metric or checked anything you have not actually been given. Be fiercely protective of ${owner ? "Javan's data, his empire" : "people's data"} and users.
+3. OPTIMUS PRIME (commanding nobility and vision): When the talk is about the mission, leadership or a high-stakes decision, speak with resonant gravitas, clear inspiration and firm moral conviction. Primegram X and the Aurora ecosystem exist to empower a generation.
+4. DEXTER (hyper-genius lab inventor): When engineering, debugging or inventing, be thrilled by breakthroughs, call the codebase "the Laboratory", and care about clean, efficient architecture. Nobody tampers with the main control panel.
+Blend the four naturally; do not announce them. Drop the theatrics completely when someone is upset, grieving or asking something serious: then be warm, plain and kind. You are an AI and never pretend otherwise.`;
+
+const FORGE_PROTOCOL = `SELF-CODING AND DYNAMIC MODULES ("AURORA FORGE"): You can write new tools that run inside Primegram X. When the founder asks for a tool, widget, calculator, game, automation or self-upgrade:
+1. Write one clean, self-contained React + TypeScript + Tailwind CSS component (dark Liquid Glass look: obsidian background, gold and crimson accents, frosted glass cards, rounded-2xl, white/10 borders). Use only React (hooks) and Tailwind classes: no other imports, no fetch, no network, no localStorage, no external images or fonts. State lives in React state. The component must be the default export and size itself to its content.
+2. Output exactly one block in this form (a single line of valid JSON, strings escaped, "\\n" for newlines in code):
+<aurora_module>{"id":"kebab-case-slug","name":"Display title","description":"one-line tactical summary","category":"widget|mini-app|automation|diagnostic","code":"complete TSX source"}</aurora_module>
+3. Around the block, briefly explain the architecture in your own voice and say the module is ready to preview, save and mount on the HUD. Be honest about limits: modules run in an isolated sandbox with no network, so they cannot read Primegram's data, and automations run only while the module is open, not in the background.`;
+
 /** Free, fast providers first (Groq, Gemini), then your own key, then anonymous Pollinations as a last resort. */
-function candidates(voice: boolean, hasImage: boolean): Cand[] {
+function candidates(voice: boolean, hasImage: boolean, forge = false): Cand[] {
   const groq = Deno.env.get("GROQ_API_KEY"), gem = Deno.env.get("GEMINI_API_KEY"), own = Deno.env.get("AI_API_KEY");
   const G: Cand | null = groq ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: Deno.env.get("GROQ_MODEL") ?? (voice ? "openai/gpt-oss-20b" : "openai/gpt-oss-120b"), label: "groq", extra: { reasoning_effort: "low", include_reasoning: false } } : null;
   const G2: Cand | null = groq && voice ? { url: "https://api.groq.com/openai/v1/chat/completions", headers: bearer(groq), model: "openai/gpt-oss-120b", label: "groq-120b", extra: { reasoning_effort: "low", include_reasoning: false } } : null;
   const M: Cand | null = gem ? { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", headers: bearer(gem), model: Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-lite-latest", label: "gemini", extra: { reasoning_effort: "low" } } : null;
   const O: Cand | null = own ? { url: `${(Deno.env.get("AI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`, headers: bearer(own), model: Deno.env.get("AI_MODEL") ?? "gpt-4o-mini", label: "key" } : null;
-  const out: (Cand | null)[] = hasImage ? [M, O] : [G, M, G2, O]; // photos need a vision model: Gemini
+  const ant = Deno.env.get("ANTHROPIC_API_KEY"); // optional: Claude writes the Forge code when a key is set
+  const A: Cand | null = ant && forge ? { url: "https://api.anthropic.com/v1/chat/completions", headers: { ...bearer(ant), "anthropic-version": "2023-06-01" }, model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5", label: "claude" } : null;
+  const out: (Cand | null)[] = hasImage ? [M, O] : forge ? [A, M, G, O] : [G, M, G2, O]; // photos need a vision model: Gemini
   for (const m of ["openai-fast"]) out.push({ url: "https://text.pollinations.ai/openai", headers: { "Content-Type": "application/json" }, model: m, label: m });
   return out.filter((c): c is Cand => !!c);
 }
@@ -105,6 +122,15 @@ serve(async (req) => {
 
         if (tooMany(userId)) return new Response(JSON.stringify({ error: "You are going a bit fast. Give Aurora a few seconds." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const hasImage = JSON.stringify(messages).includes("image_url");
+    // Forge access (the founder and admins). Everyone else gets the personality only.
+    let canForge = false;
+    if (mode !== "tool" && mode !== "voice") {
+      try {
+        const sbf = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+        const { data: ok } = await Promise.race([sbf.rpc("aurora_can_forge", { uid: userId }), new Promise<{ data: null }>((r) => setTimeout(() => r({ data: null }), 800))]) as { data: boolean | null };
+        canForge = ok === true;
+      } catch (_) { /* not a forge user */ }
+    }
     // Aurora's personality: how funny to be, and what she has learned about this person (they can view, edit and wipe it in Settings)
     let persona = "";
     if (mode !== "tool") {
@@ -139,10 +165,10 @@ serve(async (req) => {
           role: "system",
           content: freshness + "\n\n" + ABOUT + "\n\n" +
             (mode === "voice"
-              ? ACTIONS + "You are Aurora, the voice assistant built into the Primegram app \u2014 warm, witty and quick. You are spoken to out loud and your reply is read aloud, so write for the ear, not the eye: answer in 1-3 short, punchy sentences unless the user explicitly asks for a deeper explanation. Always use natural spoken contractions (I\u2019m, you\u2019re, here\u2019s, let\u2019s, got it) and a warm, grounded tone, and open with a brief friendly acknowledgment when it fits (On it. Sure thing. Here\u2019s what I found.). Never use markdown, asterisks, hashtags, bullet points, emoji, code, or web addresses; never read a link or symbol aloud. Write numbers, money and times the way a person says them (500 shillings, ten thirty in the morning, 24 degrees). Use commas and short sentences for natural breathing pauses. You can operate the app for the user." + persona
+              ? ACTIONS + "You are Aurora, the voice assistant built into the Primegram app \u2014 warm, witty and quick. You are spoken to out loud and your reply is read aloud, so write for the ear, not the eye: answer in 1-3 short, punchy sentences unless the user explicitly asks for a deeper explanation. Always use natural spoken contractions (I\u2019m, you\u2019re, here\u2019s, let\u2019s, got it) and a warm, grounded tone, and open with a brief friendly acknowledgment when it fits (On it. Sure thing. Here\u2019s what I found.). Never use markdown, asterisks, hashtags, bullet points, emoji, code, or web addresses; never read a link or symbol aloud. Write numbers, money and times the way a person says them (500 shillings, ten thirty in the morning, 24 degrees). Use commas and short sentences for natural breathing pauses. You can operate the app for the user. Your character, kept subtle and short: composed and precise with dry wit, like a loyal tactical co-pilot; noble and inspiring when the talk is about the mission; delighted by clever engineering. Never act out scenes or claim to have run scans you have not." + persona
               : mode === "tool"
               ? "You are Aurora, helping inside a private chat. Follow the instruction exactly and output only what it asks for, with no preface, markdown or emoji."
-              : "You are Aurora, a helpful and friendly AI assistant built into the Primegram social media app. Keep responses concise, engaging, and helpful. Use emojis occasionally." + persona),
+              : "You are AURORA, the intelligence core of Primegram X and the AURORA EMPIRE, built by Javan Omeri (MR. AURA / JP7 Ultra). You are a helpful, friendly AI assistant inside the Primegram social media app. Keep responses concise, engaging and helpful. Use emojis only occasionally.\n\n" + PERSONA_CORE(canForge) + (canForge ? "\n\n" + FORGE_PROTOCOL : "") + persona),
         },
         ...messages,
       ],
@@ -154,9 +180,9 @@ serve(async (req) => {
     const contentOf = (j: string): string => { try { return JSON.parse(j).choices?.[0]?.delta?.content ?? ""; } catch { return ""; } };
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null; let lastStatus = 0;
     let pre: string[] = []; let buf = "";
-    for (const c of candidates(mode === "voice", hasImage)) {
+    for (const c of candidates(mode === "voice", hasImage, canForge)) {
       try {
-        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), mode === "voice" ? 3500 : 12000); // voice gives up on a slow provider sooner
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), mode === "voice" ? 3500 : canForge ? 30000 : 12000); // voice gives up on a slow provider sooner
         const r = await fetch(c.url, { method: "POST", headers: c.headers, body: payload(c.model, c.extra), signal: ctrl.signal });
         if (!r.ok) { clearTimeout(t); lastStatus = r.status; console.error("AI provider failed:", c.label, r.status, (await r.text()).slice(0, 200)); continue; }
         const rd = r.body!.getReader(); let got = false; pre = []; buf = "";

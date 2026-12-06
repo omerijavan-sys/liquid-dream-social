@@ -668,6 +668,7 @@ const SettingsPage = () => {
             <AuroraPersonaCard />
             <PhoneCallsCard />
             <VerificationCenter />
+            <button onClick={() => navigate("/forge")} className="w-full rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-left text-sm font-medium text-amber-100">Aurora Forge · Laboratory</button>
 
             <section className="rounded-2xl lg p-4 ">
               <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>

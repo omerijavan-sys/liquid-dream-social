@@ -3,6 +3,7 @@ import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import { useState, useEffect, useRef, useCallback } from "react";
 import TopNavBar from "@/components/TopNavBar";
 import GlassTabBar from "@/components/GlassTabBar";
+import AuroraHud from "@/components/AuroraHud";
 import DailyDrops from "@/features/drops/DailyDrops";
 import ChallengeBanner from "@/features/challenges/ChallengeBanner";
 import { FeedSkeleton } from "@/components/PostSkeleton";
@@ -172,6 +173,7 @@ const Index = () => {
         <div className="mt-2 mb-4">
           <StoriesBar />
         </div>
+        <AuroraHud />
         <DailyDrops />
         <ChallengeBanner />
         <WrappedBanner />
