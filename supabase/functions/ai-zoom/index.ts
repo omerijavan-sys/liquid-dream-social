@@ -13,6 +13,32 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+/** Calls Gemini's image model directly with the photo and the prompt, and returns the edited picture as a data URL. */
+async function geminiZoom(apiKey: string, imageDataUrl: string, prompt: string): Promise<Response> {
+  const m = imageDataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+  if (!m) return json({ error: "imageDataUrl must be a base64 data:image/* URL" }, 400);
+  const model = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: m[1], data: m[2] } }] }],
+      generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+    }),
+  });
+  if (!res.ok) {
+    if (res.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
+    console.error("ai-zoom gemini error", res.status, (await res.text()).slice(0, 300));
+    return json({ error: "AI service unavailable" }, 502);
+  }
+  const data = await res.json();
+  // deno-lint-ignore no-explicit-any
+  const part = (data?.candidates?.[0]?.content?.parts ?? []).find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+  const img = part?.inlineData ?? part?.inline_data;
+  if (!img?.data) return json({ error: "No image returned" }, 502);
+  return json({ imageUrl: `data:${img.mimeType ?? img.mime_type ?? "image/png"};base64,${img.data}` });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -31,8 +57,10 @@ Deno.serve(async (req) => {
     );
     if (claimsError || !claims?.claims?.sub) return json({ error: "Unauthorized" }, 401);
 
+    // The Lovable AI gateway is only available on Lovable's own backend; elsewhere use a Gemini key directly.
     const key = Deno.env.get("LOVABLE_API_KEY");
-    if (!key) return json({ error: "Missing LOVABLE_API_KEY" }, 500);
+    const gemini = Deno.env.get("GEMINI_API_KEY");
+    if (!key && !gemini) return json({ error: "AI zoom isn't set up yet." }, 503);
 
     const { imageDataUrl, prompt } = await req.json();
     if (
@@ -48,6 +76,8 @@ Deno.serve(async (req) => {
       typeof prompt === "string" && prompt.trim().length > 0
         ? prompt.slice(0, 1000)
         : "Enhance this zoomed-in photo: sharpen blurry details, intelligently outpaint missing edges, recover natural texture, and produce a photorealistic high-resolution result. Keep the subject and composition identical.";
+
+    if (!key) return await geminiZoom(gemini!, imageDataUrl, userPrompt);
 
     const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",

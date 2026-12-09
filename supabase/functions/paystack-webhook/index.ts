@@ -21,14 +21,23 @@ function safeEqual(a: string, b: string) {
 async function processCharge(admin: any, data: any): Promise<{ ok: boolean; duplicate: boolean }> {
   const reference = String(data.reference ?? "");
   const meta = data.metadata ?? {};
-  if (!reference || data.currency !== "KES") return { ok: false, duplicate: false };
+  // Only payments started by initialize-paystack-payment carry a pg_ reference; anything else was not created by us.
+  if (!/^pg_[0-9a-f]{32}$/.test(reference) || data.currency !== "KES") { console.error("unknown payment reference", reference); return { ok: false, duplicate: false }; }
   const type = String(meta.payment_type ?? "");
   if (!["tip", "subscription", "topup", "group_verify"].includes(type)) return { ok: false, duplicate: false };
   const gross = Math.round(Number(data.amount)) / 100;
   if (type === "group_verify" && gross !== 100) { console.error("wrong group verify amount", reference); return { ok: false, duplicate: false }; }
   if (Math.abs(gross - Number(meta.amount_kes)) > 0.01) { console.error("amount mismatch", reference); return { ok: false, duplicate: false }; }
-  const buyerId = meta.buyer_id as string;
+  if (type !== "group_verify" && (gross < 10 || gross > 150000)) { console.error("amount out of range", reference); return { ok: false, duplicate: false }; }
+  const buyerId = String(meta.buyer_id ?? "");
   const creatorId = (meta.creator_id as string | null) || null;
+  if (!/^[0-9a-f-]{36}$/i.test(buyerId)) { console.error("missing buyer", reference); return { ok: false, duplicate: false }; }
+  if (type === "subscription") {
+    // A subscription only unlocks when it was paid at the creator's own monthly price.
+    if (!creatorId) return { ok: false, duplicate: false };
+    const { data: cp } = await admin.from("creator_profiles").select("monthly_price").eq("user_id", creatorId).maybeSingle();
+    if (!cp?.monthly_price || gross + 0.01 < Number(cp.monthly_price)) { console.error("subscription paid below price", reference); return { ok: false, duplicate: false }; }
+  }
   const platformFee = type === "group_verify" ? gross : type === "topup" ? 0 : Math.round(gross * PLATFORM_RATE * 100) / 100;
   const paystackFee = Math.round(Number(data.fees ?? 0)) / 100;
   // bearer=subaccount: the Paystack processing fee comes out of the creator's 85% share

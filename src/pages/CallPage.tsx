@@ -57,6 +57,8 @@ const CallPage = () => {
   const pendingIce = useRef<RTCIceCandidateInit[]>([]);
   const stopRingRef = useRef<(() => void) | null>(null);
   const endedRef = useRef(false);
+  // Set once the call has connected, so the no-answer timeout never ends a call that was answered.
+  const answeredRef = useRef(false);
   // Set when the browser only lets the other person's video play without sound until the user taps.
   const [needsTapForSound, setNeedsTapForSound] = useState(false);
 
@@ -122,6 +124,7 @@ const CallPage = () => {
     if (!userId || !user) return;
     let cancelled = false;
     endedRef.current = false;
+    answeredRef.current = false;
     pendingIce.current = [];
     let readyTimer: ReturnType<typeof setInterval> | undefined;
     let invitationChannel: ReturnType<typeof supabase.channel> | undefined;
@@ -178,6 +181,7 @@ const CallPage = () => {
       pc.onconnectionstatechange = () => {
         const s = pc.connectionState;
         if (s === "connected") {
+          answeredRef.current = true;
           stopRingRef.current?.();
           stopRingRef.current = null;
           setStatus("connected");
@@ -293,7 +297,7 @@ const CallPage = () => {
     const timer = setInterval(() => { if (pcRef.current?.connectionState === "connected") setCallTime(t => t + 1); }, 1000);
     // Give up if the other side never answers within 45 seconds.
     const noAnswer = setTimeout(() => {
-      if (!endedRef.current && pcRef.current?.connectionState !== "connected") {
+      if (!endedRef.current && !answeredRef.current && pcRef.current?.connectionState !== "connected") {
         toast.error("No answer");
         hangUp();
       }
