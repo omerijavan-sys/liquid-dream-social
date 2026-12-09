@@ -196,7 +196,7 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
     const l = [...lists, { name, items: [{ id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, kind: "track" as Kind }] }];
     saveLists(l); setNewName(""); setAddFor(null); toast.success(`Created "${name}"`);
   };
-  const useInPost = (it: Item) => { stopMusic(); onClose(); navigate("/create", { state: { track: { title: it.title, artist: it.artist, artUrl: it.artwork } } }); };
+  const sendToPost = (it: Item) => { stopMusic(); onClose(); navigate("/create", { state: { track: { title: it.title, artist: it.artist, artUrl: it.artwork } } }); };
 
   useEffect(() => {
     if (!open || kind === "mine" || kind === "saved") return;
@@ -227,7 +227,7 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
         {saving === it.id ? <Loader2 className="h-4 w-4 animate-spin" /> : savedKeys.has(dlKey(it.id)) ? <CheckCircle2 className="h-4 w-4 text-emerald-300" /> : <Download className="h-4 w-4" />}
       </button>
       <button onClick={() => setAddFor(it)} aria-label="Add to playlist" className="rounded-full p-2 hover:bg-white/10"><ListPlus className="h-4 w-4" /></button>
-      <button onClick={() => useInPost(it)} aria-label="Use in a post" className="rounded-full p-2 hover:bg-white/10"><Send className="h-4 w-4" /></button>
+      <button onClick={() => sendToPost(it)} aria-label="Use in a post" className="rounded-full p-2 hover:bg-white/10"><Send className="h-4 w-4" /></button>
     </div>
   );
 
@@ -352,7 +352,7 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
             </div>
           )}
 
-          <AnimatePresence>{now && <NowPlaying item={now} onClose={() => { setNow(null); stopMusic(); }} onNext={queue.length > 1 ? () => advance(1) : undefined} onPrev={queue.length > 1 ? () => advance(-1) : undefined} onUse={() => useInPost(now)} />}</AnimatePresence>
+          <AnimatePresence>{now && <NowPlaying item={now} onClose={() => { setNow(null); stopMusic(); }} onNext={queue.length > 1 ? () => advance(1) : undefined} onPrev={queue.length > 1 ? () => advance(-1) : undefined} onUse={() => sendToPost(now)} />}</AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>

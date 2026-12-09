@@ -85,7 +85,8 @@ jobs:
             echo "PRIMEGRAM_KEY_ALIAS=${{ secrets.PRIMEGRAM_KEY_ALIAS || 'primegram' }}" >> "$GITHUB_ENV"
             echo "Using signing key from repository secrets"
           else
-            echo "No signing secrets set; using the key bundled in the repo"
+            echo "::error::Signing secrets are missing. Add PRIMEGRAM_KEYSTORE_BASE64, PRIMEGRAM_KEYSTORE_PASSWORD and PRIMEGRAM_KEY_PASSWORD in the repository's Actions secrets."
+            exit 1
           fi
 
       - name: Build APK

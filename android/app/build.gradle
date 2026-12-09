@@ -20,8 +20,8 @@ android {
     // Release signing. Order of precedence:
     //   1. android/keystore.properties  (local machine, git-ignored)  -> your permanent release key
     //   2. PRIMEGRAM_KEYSTORE_* env vars (GitHub Actions secrets)
-    //   3. the legacy key committed in the repo, ONLY so existing installs can still upgrade until the new key is in place.
-    // Android only accepts an in-place upgrade when the new APK is signed with the same key as the installed one.
+    // There is no fallback: the old key that used to be committed here is public and must never sign a release again.
+    // A release build without one of the two fails instead of producing an APK anyone could impersonate.
     def keystoreProps = new Properties()
     def keystorePropsFile = rootProject.file("keystore.properties")
     if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
@@ -38,26 +38,11 @@ android {
                 storePassword System.getenv("PRIMEGRAM_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("PRIMEGRAM_KEY_ALIAS") ?: "primegram"
                 keyPassword System.getenv("PRIMEGRAM_KEY_PASSWORD")
-            } else {
-                logger.warn("WARNING: no keystore.properties / secrets found - signing with the legacy in-repo key.")
-                storeFile file("primegram.keystore")
-                storePassword "primegram-keystore"
-                keyAlias "primegram"
-                keyPassword "primegram-keystore"
             }
-        }
-        // Debug builds keep the legacy key so debug installs upgrade over each other.
-        primegram {
-            storeFile file("primegram.keystore")
-            storePassword "primegram-keystore"
-            keyAlias "primegram"
-            keyPassword "primegram-keystore"
         }
     }
     buildTypes {
-        debug {
-            signingConfig signingConfigs.primegram
-        }
+        // Debug builds use Android's standard local debug key.
         release {
             signingConfig signingConfigs.release
             minifyEnabled true
@@ -106,4 +91,12 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// Stop release builds early, with a clear message, when no private signing key is configured.
+gradle.taskGraph.whenReady { graph ->
+    def releaseTask = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)Release/ }
+    if (releaseTask && !rootProject.file("keystore.properties").exists() && !System.getenv("PRIMEGRAM_KEYSTORE_FILE")) {
+        throw new GradleException("No release signing key. Add android/keystore.properties or the PRIMEGRAM_KEYSTORE_* secrets.")
+    }
 }

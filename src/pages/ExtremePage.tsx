@@ -317,7 +317,7 @@ const SoundsTab = () => {
     catch (e) { setPreviewingId(null); toast.error(e instanceof Error ? e.message : "This track could not be played."); }
   };
 
-  const useSound = (t: UploadedTrack) => {
+  const pickSound = (t: UploadedTrack) => {
     audioRef.current?.pause(); setPreviewingId(null);
     navigate("/create", { state: { track: { title: t.title, artist: t.artist || names[t.user_id] || "", artUrl: t.cover_url, streamUrl: t.audio_url } } });
   };
@@ -371,7 +371,7 @@ const SoundsTab = () => {
             {previewingId === t.id ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </Button>
           {user?.id !== t.user_id && <CreatorTipButton creatorId={t.user_id} creatorName={names[t.user_id] || "creator"} trackId={t.id} compact />}
-          <Button size="sm" onClick={() => useSound(t)}>Use</Button>
+          <Button size="sm" onClick={() => pickSound(t)}>Use</Button>
           {user?.id === t.user_id && <Button size="icon" variant="ghost" aria-label="Delete track" onClick={() => void remove(t)}><Trash2 className="h-4 w-4" /></Button>}
         </div>
         {user?.id === t.user_id && t.allow_studio !== undefined && <StudioChoice checked={t.allow_studio} onChange={allow => void share(t, allow)} />}

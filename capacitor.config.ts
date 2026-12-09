@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
     url: 'https://primegramx.co.ke',
     cleartext: false,
     androidScheme: 'https',
-    allowNavigation: ['primegramx.co.ke', 'www.primegramx.co.ke', '*.supabase.co'],
+    allowNavigation: ['primegramx.co.ke', 'www.primegramx.co.ke', 'nrtvvddlnreqskzqksss.supabase.co', 'iyyenycwokksfqywmoio.supabase.co'],
   },
 };
 
