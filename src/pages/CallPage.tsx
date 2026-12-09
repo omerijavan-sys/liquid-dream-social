@@ -1,7 +1,7 @@
 import { logSecurityEvent } from "@/utils/audit";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { PhoneOff, Mic, MicOff, Video, VideoOff, RefreshCw, SkipForward, Send, Flag, ScreenShare, ScreenShareOff } from "lucide-react";
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Volume2, RefreshCw, SkipForward, Send, Flag, ScreenShare, ScreenShareOff } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -57,6 +57,27 @@ const CallPage = () => {
   const pendingIce = useRef<RTCIceCandidateInit[]>([]);
   const stopRingRef = useRef<(() => void) | null>(null);
   const endedRef = useRef(false);
+  // Set when the browser only lets the other person's video play without sound until the user taps.
+  const [needsTapForSound, setNeedsTapForSound] = useState(false);
+
+  /** Starts the other person's video. If the browser blocks playback with sound, shows the picture muted and asks for a tap. */
+  const playRemote = useCallback(() => {
+    const v = remoteVideoRef.current;
+    if (!v || !v.srcObject) return;
+    v.play().catch((err: unknown) => {
+      if ((err as { name?: string })?.name !== "NotAllowedError") return;
+      v.muted = true;
+      void v.play().catch(() => undefined);
+      setNeedsTapForSound(true);
+    });
+  }, []);
+  const enableRemoteSound = () => {
+    const v = remoteVideoRef.current;
+    if (!v) return;
+    v.muted = false;
+    void v.play().catch(() => undefined);
+    setNeedsTapForSound(false);
+  };
 
   const send = useCallback(
     (event: string, payload: Record<string, unknown> = {}) => {
@@ -126,7 +147,7 @@ const CallPage = () => {
       pcRef.current = pc;
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: audioOnly ? false : { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: audioOnly ? false : { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: true,
       });
       if (cancelled) {
@@ -138,9 +159,18 @@ const CallPage = () => {
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
 
       pc.ontrack = (e) => {
-        if (remoteVideoRef.current && e.streams[0]) {
-          remoteVideoRef.current.srcObject = e.streams[0];
+        const v = remoteVideoRef.current;
+        if (!v) return;
+        // Some browsers deliver a track without its stream: collect those tracks into one stream ourselves.
+        let remote = e.streams[0];
+        if (!remote) {
+          remote = v.srcObject instanceof MediaStream ? v.srcObject : new MediaStream();
+          if (!remote.getTracks().includes(e.track)) remote.addTrack(e.track);
         }
+        if (v.srcObject !== remote) v.srcObject = remote;
+        // Video often arrives "muted" until the first frames come in; play again once they do.
+        e.track.onunmute = () => playRemote();
+        playRemote();
       };
       pc.onicecandidate = (e) => {
         if (e.candidate) send("ice", { candidate: e.candidate.toJSON() });
@@ -400,6 +430,11 @@ const CallPage = () => {
         </div>
       )}
       {status !== "connected" && <div className="absolute inset-0 bg-background/40 backdrop-blur-md" />}
+      {needsTapForSound && (
+        <button onClick={enableRemoteSound} className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/70 px-5 py-3 text-sm font-semibold text-white backdrop-blur">
+          <Volume2 className="h-5 w-5" /> Tap to hear {peerName}
+        </button>
+      )}
       {status === "connected" && <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent" />}
       {status === "connected" && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/70 to-transparent" />}
 
@@ -425,7 +460,7 @@ const CallPage = () => {
           dragConstraints={{ left: -220, right: 0, top: -420, bottom: 0 }}
           className="w-24 h-36 rounded-2xl overflow-hidden border-2 border-white/40 bg-black shadow-2xl cursor-grab active:cursor-grabbing"
         >
-          <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover relative z-10 ${facing === "user" && !sharing ? "mirror" : ""}`} />
+          <video ref={localVideoRef} autoPlay playsInline muted className={`w-full h-full object-cover relative z-10 ${facing === "user" && !sharing ? "-scale-x-100" : ""}`} />
         </motion.div>}
       </div>
 
