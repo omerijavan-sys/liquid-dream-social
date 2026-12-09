@@ -3,10 +3,10 @@
 // supabase function: mcp
 // Bundled from src/lib/mcp/index.ts by @lovable.dev/mcp-js.
 // src/lib/mcp/index.ts
-import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@0.24.0";
+import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@3.6.3";
 
 // src/lib/mcp/tools/whoami.ts
-import { defineTool } from "npm:@lovable.dev/mcp-js@0.24.0";
+import { defineTool } from "npm:@lovable.dev/mcp-js@3.6.3";
 var whoami_default = defineTool({
   name: "whoami",
   title: "Who am I",
@@ -17,7 +17,7 @@ var whoami_default = defineTool({
     if (!ctx.isAuthenticated()) {
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     }
-    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@^2.103.0");
+    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@2.103.0");
     const sb = createClient2(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
       global: { headers: { Authorization: `Bearer ${ctx.getToken()}` } },
       auth: { persistSession: false, autoRefreshToken: false }
@@ -33,8 +33,8 @@ var whoami_default = defineTool({
 });
 
 // src/lib/mcp/tools/list-posts.ts
-import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z } from "npm:zod@^3.25.76";
+import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z } from "npm:zod@^4.6.7";
 var list_posts_default = defineTool2({
   name: "list_my_posts",
   title: "List my posts",
@@ -47,7 +47,7 @@ var list_posts_default = defineTool2({
     if (!ctx.isAuthenticated()) {
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     }
-    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@^2.103.0");
+    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@2.103.0");
     const sb = createClient2(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
       global: { headers: { Authorization: `Bearer ${ctx.getToken()}` } },
       auth: { persistSession: false, autoRefreshToken: false }
@@ -62,8 +62,8 @@ var list_posts_default = defineTool2({
 });
 
 // src/lib/mcp/tools/create-post.ts
-import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z as z2 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z as z2 } from "npm:zod@^4.6.7";
 var create_post_default = defineTool3({
   name: "create_post",
   title: "Create post",
@@ -78,7 +78,7 @@ var create_post_default = defineTool3({
     if (!ctx.isAuthenticated()) {
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     }
-    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@^2.103.0");
+    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@2.103.0");
     const sb = createClient2(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
       global: { headers: { Authorization: `Bearer ${ctx.getToken()}` } },
       auth: { persistSession: false, autoRefreshToken: false }
@@ -93,8 +93,8 @@ var create_post_default = defineTool3({
 });
 
 // src/lib/mcp/tools/list-messages.ts
-import { defineTool as defineTool4 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z as z3 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool4 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z as z3 } from "npm:zod@^4.6.7";
 var list_messages_default = defineTool4({
   name: "list_recent_messages",
   title: "List recent messages",
@@ -107,7 +107,7 @@ var list_messages_default = defineTool4({
     if (!ctx.isAuthenticated()) {
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     }
-    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@^2.103.0");
+    const { createClient: createClient2 } = await import("npm:@supabase/supabase-js@2.103.0");
     const sb = createClient2(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
       global: { headers: { Authorization: `Bearer ${ctx.getToken()}` } },
       auth: { persistSession: false, autoRefreshToken: false }
@@ -123,11 +123,11 @@ var list_messages_default = defineTool4({
 });
 
 // src/lib/mcp/tools/like-post.ts
-import { defineTool as defineTool5 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z as z4 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool5 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z as z4 } from "npm:zod@^4.6.7";
 
 // src/lib/mcp/supabase.ts
-import { createClient } from "npm:@supabase/supabase-js@^2.103.0";
+import { createClient } from "npm:@supabase/supabase-js@2.103.0";
 function runtimeEnv(name) {
   const runtime = globalThis;
   return runtime.Deno?.env?.get?.(name) ?? runtime.process?.env?.[name];
@@ -208,8 +208,8 @@ var like_post_default = defineTool5({
 });
 
 // src/lib/mcp/tools/comment-on-post.ts
-import { defineTool as defineTool6 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z as z5 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool6 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z as z5 } from "npm:zod@^4.6.7";
 var comment_on_post_default = defineTool6({
   name: "comment_on_post",
   title: "Comment on a post",
@@ -234,8 +234,8 @@ var comment_on_post_default = defineTool6({
 });
 
 // src/lib/mcp/tools/list-post-comments.ts
-import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@0.24.0";
-import { z as z6 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@3.6.3";
+import { z as z6 } from "npm:zod@^4.6.7";
 var list_post_comments_default = defineTool7({
   name: "list_post_comments",
   title: "List comments on a post",
@@ -274,5 +274,5 @@ var mcp_default = defineMcp({
 });
 
 // lovable-mcp-supabase-entry.ts
-import { createSupabaseHandler } from "npm:@lovable.dev/mcp-js@0.24.0/stacks/supabase";
+import { createSupabaseHandler } from "npm:@lovable.dev/mcp-js@3.6.3/stacks/supabase";
 Deno.serve(createSupabaseHandler(mcp_default, { functionName: "mcp" }));
