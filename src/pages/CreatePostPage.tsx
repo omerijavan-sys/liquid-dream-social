@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/contexts/AuthContext";
 import { aiCaptions, polishCaption, safetyNote } from "@/services/auroraChatAi";
 import { suggestCaptions } from "@/utils/aiCaption";
@@ -408,18 +409,22 @@ const CreatePostPage = () => {
     );
   };
 
-  // AI Infinity Zoom: snap current frame and ask AI to outpaint / enhance further detail
+  // Aurora zoom: snap the current frame and ask Aurora to sharpen it and recover detail
   const aiInfinityZoom = async () => {
     if (!videoStreamRef.current || !canvasRef.current) return;
     setAiZooming(true);
     try {
       const dataUrl = captureCrop(1024);
       if (!dataUrl) throw new Error("Camera not ready");
-      toast.loading("AI is enhancing zoom…", { id: "ai-zoom" });
+      toast.loading("Aurora is enhancing your zoom…", { id: "ai-zoom" });
       const { data, error } = await supabase.functions.invoke("ai-zoom", {
         body: { imageDataUrl: dataUrl },
       });
-      if (error) throw error;
+      if (error) {
+        // Show Aurora's own message (for example "not set up yet") instead of a generic status-code error.
+        const details = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+        throw new Error(details?.error || "Aurora couldn't enhance this shot. Try again.");
+      }
       if (!data?.imageUrl) throw new Error("No image returned");
 
       // Convert returned data URL to File
@@ -429,9 +434,9 @@ const CreatePostPage = () => {
       setFile(f);
       setPreview(URL.createObjectURL(blob));
       setMediaType("image");
-      toast.success("AI zoom complete ✨", { id: "ai-zoom" });
+      toast.success("Aurora zoom complete ✨", { id: "ai-zoom" });
     } catch (e: any) {
-      toast.error(e.message || "AI zoom failed", { id: "ai-zoom" });
+      toast.error(e.message || "Aurora zoom failed", { id: "ai-zoom" });
     } finally {
       setAiZooming(false);
     }
@@ -922,7 +927,7 @@ const CreatePostPage = () => {
                       <span
                         className={`w-1.5 h-1.5 rounded-full bg-primary ${aiBusy ? "animate-pulse" : ""}`}
                       />
-                      AI ∞
+                      Aurora ∞
                     </span>
                   )}
                 </div>
@@ -996,7 +1001,7 @@ const CreatePostPage = () => {
                 aria-label="Camera zoom"
               />
               <p className="text-[10px] text-muted-foreground">
-                Pinch or scroll to zoom. Past {6}x the AI keeps repainting the frame live so zoom
+                Pinch or scroll to zoom. Past {6}x Aurora keeps repainting the frame live so zoom
                 stays sharp all the way to {MAX_ZOOM}x.
               </p>
               <button
@@ -1004,7 +1009,7 @@ const CreatePostPage = () => {
                 disabled={aiZooming}
                 className="depth-press w-full py-2 rounded-xl liquid-glass-subtle text-foreground text-xs font-semibold disabled:opacity-40"
               >
-                {aiZooming ? "Enhancing…" : "Capture max-detail AI shot"}
+                {aiZooming ? "Aurora is enhancing…" : "Capture max-detail Aurora shot"}
               </button>
             </div>}
 

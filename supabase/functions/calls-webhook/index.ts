@@ -19,14 +19,16 @@ const guardrails = (owner: string) => `You are Aurora, an AI phone assistant act
 const digits = (s: unknown) => String(s ?? "").replace(/[^\d+]/g, "");
 const ok = (o: unknown = {}) => new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } });
 
-/** A small free-first AI call (Groq, Gemini, your own key, then keyless Pollinations) for the call summary. */
+/**
+ * A small AI call (Groq, Gemini, then your own key) for the call summary. Transcripts are private, so they only go to
+ * providers we hold a key and agreement with; with none configured, the call simply has no AI summary.
+ */
 async function complete(prompt: string): Promise<string> {
   const groq = Deno.env.get("GROQ_API_KEY"), gem = Deno.env.get("GEMINI_API_KEY"), own = Deno.env.get("AI_API_KEY");
   const tries: [string, Record<string, string>, string][] = [];
   if (groq) tries.push(["https://api.groq.com/openai/v1/chat/completions", { Authorization: `Bearer ${groq}` }, "openai/gpt-oss-20b"]);
   if (gem) tries.push(["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", { Authorization: `Bearer ${gem}` }, "gemini-flash-lite-latest"]);
   if (own) tries.push([`${(Deno.env.get("AI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`, { Authorization: `Bearer ${own}` }, Deno.env.get("AI_MODEL") ?? "gpt-4o-mini"]);
-  tries.push(["https://text.pollinations.ai/openai", {}, "openai-fast"]);
   for (const [u, h, model] of tries) {
     try {
       const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }] }) });
