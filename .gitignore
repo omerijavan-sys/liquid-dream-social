@@ -34,3 +34,9 @@ android/keystore.properties
 keystore.properties
 *.jks
 *.keystore.bak
+
+# Signing keys must never be committed
+*.keystore
+*.jks
+# Installers
+*.msi

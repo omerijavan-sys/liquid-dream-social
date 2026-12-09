@@ -8,6 +8,9 @@ Deno.serve(async (req) => {
     const { token, to, group, text } = await req.json().catch(() => ({})) as { token?: string; to?: string; group?: string; text?: string };
     const msg = (text ?? "").trim().slice(0, 1000);
     if (!token || !msg || (!to && !group)) return ok({ error: "bad request" }, 400);
+    // Both ids end up in database filters, so accept only real ids.
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if ((to && !UUID.test(to)) || (group && !UUID.test(group))) return ok({ error: "bad request" }, 400);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: dev } = await db.from("push_tokens").select("user_id").eq("token", token).maybeSingle();
     if (!dev) return ok({ error: "unknown device" }, 401);
