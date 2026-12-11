@@ -30,6 +30,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: authUser }) }));
+vi.mock("@/hooks/useRole", () => ({ useRoles: () => ({ roles: [], isAdmin: false, isModerator: false, isMinorAdmin: false, loading: false }) }));
 const authUser = { id: "owner" };
 vi.mock("@/utils/blocks", () => ({ getBlockedIds: async () => new Set<string>() }));
 vi.mock("@/services/auroraChatAi", () => ({ askAurora: vi.fn(), previewForAI: vi.fn(), safetyNote: async () => null }));

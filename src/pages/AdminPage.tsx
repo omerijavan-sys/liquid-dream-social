@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ChallengeAdmin from "@/features/challenges/ChallengeAdmin";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { BADGE_OPTIONS, badgePatch, badgeValue, premiumPatch } from "@/features/admin/adminActions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -14,13 +15,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
-import { isActive, TIER_BADGE, TIERS } from "@/lib/premium";
+import { isActive, TIERS } from "@/lib/premium";
 import AdminReceipts from "@/components/admin/AdminReceipts";
 import AdminImpersonation from "@/components/admin/AdminImpersonation";
 import LiquidBackground from "@/components/LiquidBackground";
 import {
   Shield, Users, FileText, Video, MessageCircle, Flag, Trash2, ArrowLeft,
-  BadgeCheck, Search, ScrollText, Loader2, Banknote, TrendingUp,
+  BadgeCheck, Search, ScrollText, Loader2, Banknote, TrendingUp, LayoutDashboard, Gavel, Settings2, ChevronRight, LifeBuoy,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -130,7 +131,10 @@ const AdminPage = () => {
   const { user } = useAuth();
   const { isAdmin, isModerator, isMinorAdmin, loading } = useRoles();
   const qc = useQueryClient();
-  const [q, setQ] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState(() => params.get("q") ?? "");
+  const tab = params.get("tab") ?? "overview";
+  const setTab = (t: string) => setParams((prev) => { const n = new URLSearchParams(prev); n.set("tab", t); n.delete("q"); return n; }, { replace: true });
 
   const enabled = isModerator; // admins and minor admins
   const full = isAdmin; // money, badges, health, audit and team are admin-only
@@ -412,6 +416,51 @@ const AdminPage = () => {
 
   const glass = "border-white/10 bg-white/5 backdrop-blur-2xl";
 
+  // Admin console layout: a few sections, each with its own screens. Minor admins only see what they can use.
+  const openReports = (reports ?? []).filter((r: any) => r.status === "open").length;
+  const openChat = (chatReports ?? []).filter((r: any) => r.status === "open").length;
+  const openTickets = (tickets ?? []).filter((t: any) => t.status === "open").length;
+  const pendingPayouts = (withdrawals ?? []).filter((w: any) => w.status === "pending").length;
+  type Sub = { id: string; label: string; count?: number; show?: boolean };
+  const sections = ([
+    { id: "home", label: "Overview", icon: LayoutDashboard, tabs: [{ id: "overview", label: "Overview" }] },
+    { id: "people", label: "People", icon: Users, tabs: [
+      { id: "users", label: "Users" },
+      { id: "bans", label: "Bans", count: (bans ?? []).length || undefined },
+      { id: "team", label: "Team", show: full },
+      { id: "impersonation", label: "Impersonation", show: full },
+    ] },
+    { id: "moderation", label: "Moderation", icon: Gavel, tabs: [
+      { id: "reports", label: "Reports", count: openReports },
+      { id: "chat", label: "Chat reports", count: openChat },
+      { id: "content", label: "Content" },
+    ] },
+    { id: "money", label: "Money", icon: Banknote, show: full, tabs: [
+      { id: "revenue", label: "Revenue" },
+      { id: "withdrawals", label: "Withdrawals", count: pendingPayouts },
+      { id: "receipts", label: "Receipts" },
+    ] },
+    { id: "app", label: "App", icon: Settings2, show: full, tabs: [
+      { id: "tickets", label: "Support", count: openTickets },
+      { id: "health", label: "Health & usage" },
+      { id: "apps", label: "Aurora apps" },
+      { id: "challenges", label: "Challenges" },
+      { id: "audit", label: "Audit log" },
+    ] },
+  ] as { id: string; label: string; icon: typeof Users; show?: boolean; tabs: Sub[] }[])
+    .filter((sec) => sec.show !== false)
+    .map((sec) => ({ ...sec, tabs: sec.tabs.filter((t) => t.show !== false) }));
+  const current = sections.find((sec) => sec.tabs.some((t) => t.id === tab)) ?? sections[0];
+  const activeTab = current.tabs.some((t) => t.id === tab) ? tab : "overview";
+  const attention = [
+    { tab: "reports", label: "Open reports", count: openReports, icon: Flag },
+    { tab: "chat", label: "Open video chat reports", count: openChat, icon: MessageCircle },
+    ...(full ? [
+      { tab: "withdrawals", label: "Withdrawals to pay", count: pendingPayouts, icon: Banknote },
+      { tab: "tickets", label: "Open support tickets", count: openTickets, icon: LifeBuoy },
+    ] : []),
+  ];
+
   return (
     <div className="min-h-screen relative pb-24">
       <LiquidBackground />
@@ -427,41 +476,63 @@ const AdminPage = () => {
           </Button>
         </header>
 
-        <main className="max-w-5xl mx-auto p-4 space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {stats.map((s) => (
-              <Card key={s.label} className={glass}>
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="rounded-full bg-primary/15 p-2.5">
-                    <s.icon className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-xl font-bold">{s.value}</p>
-                    <p className="text-xs text-muted-foreground">{s.label}</p>
-                  </div>
+        <main className="max-w-5xl mx-auto p-4 space-y-4">
+          {/* Sections, then the screens inside the chosen section. */}
+          <nav aria-label="Admin sections" className="grid grid-cols-5 gap-2">
+            {sections.map((sec) => {
+              const on = sec.id === current.id;
+              const waiting = sec.tabs.reduce((n, t) => n + (t.count ?? 0), 0);
+              return (
+                <button key={sec.id} type="button" onClick={() => setTab(sec.tabs[0].id)} aria-current={on ? "page" : undefined}
+                  className={`relative flex flex-col items-center gap-1 rounded-2xl border px-1 py-2.5 text-[11px] font-semibold transition-colors ${on ? "border-primary/60 bg-primary/20 text-foreground" : `${glass} text-muted-foreground`}`}>
+                  <sec.icon className="h-5 w-5" />{sec.label}
+                  {waiting > 0 && <span className="absolute right-1.5 top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{waiting > 99 ? "99+" : waiting}</span>}
+                </button>
+              );
+            })}
+          </nav>
+
+          <Tabs value={activeTab} onValueChange={setTab}>
+            {current.tabs.length > 1 && (
+              <TabsList className={`${glass} w-full justify-start overflow-x-auto`}>
+                {current.tabs.map((t) => (
+                  <TabsTrigger key={t.id} value={t.id}>{t.label}{t.count ? ` (${t.count})` : ""}</TabsTrigger>
+                ))}
+              </TabsList>
+            )}
+
+            <TabsContent value="overview" className="mt-4 space-y-4">
+              <Card className={glass}>
+                <CardHeader className="pb-2"><CardTitle className="text-sm">Needs attention</CardTitle></CardHeader>
+                <CardContent className="space-y-1.5">
+                  {attention.every((a) => !a.count) && <p className="text-sm text-muted-foreground">All clear. Nothing is waiting for you.</p>}
+                  {attention.filter((a) => a.count).map((a) => (
+                    <button key={a.tab} type="button" onClick={() => setTab(a.tab)} className="flex w-full items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-left text-sm hover:bg-white/10">
+                      <a.icon className="h-4 w-4 text-red-400" />
+                      <span className="flex-1">{a.label}</span>
+                      <Badge variant="destructive">{a.count}</Badge>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  ))}
                 </CardContent>
               </Card>
-            ))}
-          </div>
-
-          <Tabs defaultValue="users">
-            <TabsList className={`${glass} w-full justify-start overflow-x-auto`}>
-              <TabsTrigger value="users">Users</TabsTrigger>
-              <TabsTrigger value="content">Content</TabsTrigger>
-              <TabsTrigger value="reports">Reports</TabsTrigger>
-              <TabsTrigger value="chat">Chat reports ({(chatReports ?? []).filter((r: any) => r.status === "open").length})</TabsTrigger>
-              <TabsTrigger value="bans">Bans ({(bans ?? []).length})</TabsTrigger>
-              {full && <TabsTrigger value="health">Health &amp; usage</TabsTrigger>}
-              {full && <TabsTrigger value="apps">Aurora apps</TabsTrigger>}
-              {full && <TabsTrigger value="revenue">Revenue</TabsTrigger>}
-              {full && <TabsTrigger value="receipts">Receipts</TabsTrigger>}
-              {full && <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>}
-              {full && <TabsTrigger value="impersonation">Impersonation</TabsTrigger>}
-              {full && <TabsTrigger value="tickets">Support ({(tickets ?? []).filter((t: any) => t.status === "open").length})</TabsTrigger>}
-              {full && <TabsTrigger value="audit">Audit log</TabsTrigger>}
-              {full && <TabsTrigger value="team">Team</TabsTrigger>}
-              {full && <TabsTrigger value="challenges">Challenges</TabsTrigger>}
-            </TabsList>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                {stats.map((st) => (
+                  <Card key={st.label} className={glass}>
+                    <CardContent className="p-4 flex items-center gap-3">
+                      <div className="rounded-full bg-primary/15 p-2.5">
+                        <st.icon className="h-5 w-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-xl font-bold">{st.value}</p>
+                        <p className="text-xs text-muted-foreground">{st.label}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">Tip: you can also manage people from anywhere in the app. Open someone's profile and tap the red shield, or use "Admin" in a post's or reel's ⋯ menu.</p>
+            </TabsContent>
 
             <TabsContent value="users" className="mt-4 space-y-3">
               <div className="relative">
@@ -491,22 +562,11 @@ const AdminPage = () => {
                     </div>
                     {full && (                    <select
                       aria-label="Badge"
-                      value={p.is_official ? "official" : p.badge ?? (p.is_verified ? "verified" : "")}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        const patch: Record<string, unknown> = { is_official: v === "official", is_verified: v === "verified", badge: ["blue", "grey", "gold", "black", "all_access"].includes(v) ? v : null };
-                        void setBadges(p.user_id, patch as never);
-                      }}
+                      value={badgeValue(p)}
+                      onChange={(e) => void setBadges(p.user_id, badgePatch(e.target.value) as never)}
                       className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs"
                     >
-                      <option value="">No badge</option>
-                      <option value="verified">Blue tick (verified)</option>
-                      <option value="official">Official (gold shield)</option>
-                      <option value="blue">Blue tick (old Prime Blue)</option>
-                      <option value="grey">Prime Grey</option>
-                      <option value="gold">Prime Gold</option>
-                      <option value="black">Founder Black</option>
-                      <option value="all_access">All Access</option>
+                      {BADGE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>)}
                     {full && (
                       <select aria-label="Premium tier" className="h-8 rounded-md border border-input bg-background px-2 text-xs"
@@ -515,12 +575,8 @@ const AdminPage = () => {
                         onChange={(e) => {
                           const v = e.target.value;
                           if (!v && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
-                          // A granted tier comes with its badge (blue, grey, gold or black), which stays until an admin removes it.
-                          // Removing Premium also removes the badge that came with it; Official and All Access stay.
-                          const keepBadge = p.badge === "all_access" ? p.badge : null;
-                          void setBadges(p.user_id, v
-                            ? { premium_tier: v, premium_until: new Date(Date.now() + 30 * 86400000).toISOString(), badge: keepBadge ?? TIER_BADGE[v] ?? null }
-                            : { premium_until: null, ...(p.badge && p.badge !== "all_access" ? { badge: null } : {}) });
+                          // A granted tier comes with its badge, which stays until an admin removes it.
+                          void setBadges(p.user_id, premiumPatch(v, p.badge) as never);
                         }}>
                         <option value="">No Premium</option>
                         {TIERS.map(t => <option key={t.id} value={t.id}>{t.name} · {t.tickName} badge + 30 days</option>)}

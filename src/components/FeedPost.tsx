@@ -8,7 +8,7 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield } from "lucide-react";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
 import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
@@ -34,6 +34,9 @@ import PostCrushButton from "@/features/connect/PostCrushButton";
 import { CrushLinkButton } from "@/features/connect/CrushLink";
 import { findCrushLink } from "@/features/connect/links";
 import { CollabNames, ProductSheet, usePostExtras } from "@/features/shop/PostExtras";
+import { useRoles } from "@/hooks/useRole";
+import AdminUserSheet from "@/features/admin/AdminUserSheet";
+import { deleteContent } from "@/features/admin/adminActions";
 
 interface FeedPostProps {
   allowComments?: boolean;
@@ -251,6 +254,15 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
 
   const [reportOpen, setReportOpen] = useState(false);
   const report = () => { if (!postId) { toast.error("This post can't be reported"); return; } setReportOpen(true); };
+  // Admins moderate right from the feed: remove someone's post or open their admin tools.
+  const { isModerator } = useRoles();
+  const [adminOpen, setAdminOpen] = useState(false);
+  const adminDelete = async () => {
+    if (!postId || !window.confirm(`Remove this post by ${username}? This can't be undone.`)) return;
+    try { await deleteContent("posts", postId); setHidden(true); toast.success("Post removed"); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't remove the post"); }
+  };
+
   const deleteOwn = async () => {
     if (!postId || !me || authorId !== me) return;
     if (!window.confirm("Delete this post? This can't be undone.")) return;
@@ -375,9 +387,17 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               {authorId && authorId === me
                 ? <DropdownMenuItem onClick={() => void deleteOwn()} className="text-destructive focus:text-destructive"><Trash2 className="w-4 h-4 mr-2" />Delete post</DropdownMenuItem>
                 : <DropdownMenuItem onClick={report} className="text-destructive focus:text-destructive"><Flag className="w-4 h-4 mr-2" />Report</DropdownMenuItem>}
+              {isModerator && authorId && authorId !== me && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setAdminOpen(true)} className="text-red-400 focus:text-red-400"><Shield className="w-4 h-4 mr-2" />Admin: manage {username}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void adminDelete()} className="text-red-400 focus:text-red-400"><Trash2 className="w-4 h-4 mr-2" />Admin: remove post</DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} targetType="post" targetId={postId} />
+          {adminOpen && authorId && <AdminUserSheet userId={authorId} onClose={() => setAdminOpen(false)} />}
           {postId && authorId === me && (
             <EditPostDialog open={editOpen} onOpenChange={setEditOpen} postId={postId} caption={captionText} altText={alt} showAlt={mediaType !== "text" && !!image}
               onSaved={(c, a) => { setCaptionText(c); setAlt(a); }} />

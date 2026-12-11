@@ -1,3 +1,5 @@
+import AdminUserSheet from "@/features/admin/AdminUserSheet";
+import { useRoles } from "@/hooks/useRole";
 import ShopTab from "@/features/shop/ShopTab";
 import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import PublicVibe from "@/features/vibe/PublicVibe";
@@ -11,7 +13,7 @@ import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { useNavigate, useParams } from "react-router-dom";
 import ListeningNow from "@/components/ListeningNow";
 import { motion } from "framer-motion";
-import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, Pin, UserSquare2, X, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, Pin, UserSquare2, X, ShoppingBag, Shield } from "lucide-react";
 import ProfileActionsMenu from "@/components/ProfileActionsMenu";
 import RichText from "@/components/RichText";
 import ProfileCover from "@/components/ProfileCover";
@@ -78,6 +80,8 @@ const PublicProfilePage = () => {
   const [reelTotal, setReelTotal] = useState(0);
   const [postTotal, setPostTotal] = useState<number | null>(null);
   useEffect(() => { if (!userId) return; void supabase.from("posts").select("id", { count: "exact", head: true }).eq("user_id", userId).neq("media_type", "story").then(({ count }) => setPostTotal(count)); }, [userId, contentKey]);
+  const { isModerator } = useRoles();
+  const [adminOpen, setAdminOpen] = useState(false);
   const [ptab, setPtab] = useState<"posts" | "reels" | "tagged" | "shop">("posts");
   const [followsYou, setFollowsYou] = useState(false);
   const [tagged, setTagged] = useState<ProfilePost[]>([]);
@@ -199,6 +203,7 @@ const PublicProfilePage = () => {
 
   return (
     <div className="min-h-screen bg-background pb-28">
+      {adminOpen && userId && <AdminUserSheet userId={userId} onClose={() => { setAdminOpen(false); setContentKey((k) => k + 1); }} />}
       <header className="liquid-glass-elevated safe-area-top sticky top-0 z-20">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-5 py-4">
           <button onClick={() => navigate(-1)} aria-label="Go back" className="depth-press">
@@ -210,6 +215,11 @@ const PublicProfilePage = () => {
           </h1>
           {userId && (
             <div className="ml-auto flex items-center gap-3">
+              {isModerator && user?.id !== userId && (
+                <button onClick={() => setAdminOpen(true)} aria-label="Admin tools" title="Admin tools" className="depth-press flex h-8 w-8 items-center justify-center rounded-full bg-red-500/15 text-red-400">
+                  <Shield className="h-4 w-4" />
+                </button>
+              )}
               {creatorPrice !== null && user?.id !== userId && (
                 <button onClick={() => document.getElementById("creator-sub-btn")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label={`Subscribe · ${creatorPrice} KES per month`} className="depth-press flex items-center gap-1 rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
                   <BadgeDollarSign className="h-4 w-4" />{creatorPrice.toLocaleString()}

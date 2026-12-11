@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
-import { ChevronDown, Heart, MessageCircle, Star, Users, Sparkles } from "lucide-react";
+import { ChevronDown, Heart, MessageCircle, Star, Users, Sparkles, Shield } from "lucide-react";
+import { useAdminQueue } from "@/features/admin/useAdminQueue";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -47,6 +48,7 @@ const TopNavBar = ({ feedMode, onFeedModeChange }: { feedMode?: FeedMode; onFeed
   const { scrollY } = useScroll();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isModerator, queue } = useAdminQueue();
   const unread = useUnread(user?.id);
 
   useMotionValueEvent(scrollY, "change", (latest) => {
@@ -97,6 +99,16 @@ const TopNavBar = ({ feedMode, onFeedModeChange }: { feedMode?: FeedMode; onFeed
         </div>
 
         <div className="flex items-center gap-1">
+          {isModerator && (
+            <button className={iconBtn} onClick={() => navigate("/admin")} aria-label={queue?.total ? `Admin console, ${queue.total} waiting` : "Admin console"}>
+              <Shield className="h-6 w-6 text-red-400" strokeWidth={1.75} />
+              {!!queue?.total && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                  {queue.total > 9 ? "9+" : queue.total}
+                </span>
+              )}
+            </button>
+          )}
           <button className={iconBtn} onClick={() => navigate("/notifications")} aria-label={unread.notifications ? `Notifications, ${unread.notifications} new` : "Notifications"}>
             <Heart className="h-6 w-6 text-foreground" strokeWidth={1.75} />
             {unread.notifications > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-like" />}
