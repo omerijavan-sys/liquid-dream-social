@@ -38,6 +38,11 @@ export const PrivacyPanel = () => {
     if (error) { setState(state); toast.error(errMsg(error, "Couldn't save setting")); }
   };
 
+  const hints: Partial<Record<keyof PrivacyState, string>> = {
+    is_private: state.is_private
+      ? "Only followers you approve see your posts, reels, stories and highlights. Requests appear in Notifications."
+      : "Anyone can see your posts and follow you. Turning this off approves everyone still waiting.",
+  };
   const items: Array<[keyof PrivacyState, string]> = [
     ["is_private", "Private Account"],
     ["show_activity", "Show Activity Status"],
@@ -47,8 +52,11 @@ export const PrivacyPanel = () => {
   return (
     <div className="space-y-3">
       {items.map(([key, label]) => (
-        <div key={key} className={`${card} flex items-center justify-between`}>
-          <span className="text-sm text-foreground">{label}</span>
+        <div key={key} className={`${card} flex items-center justify-between gap-3`}>
+          <span className="min-w-0">
+            <span className="block text-sm text-foreground">{label}</span>
+            {hints[key] && <span className="mt-0.5 block text-xs text-muted-foreground">{hints[key]}</span>}
+          </span>
           <Switch disabled={loading} checked={state[key]} onCheckedChange={() => void toggle(key)} aria-label={label} />
         </div>
       ))}
@@ -82,7 +90,7 @@ export const BlockedPanel = () => {
   if (loading) return <p className="text-sm text-muted-foreground">Loading...</p>;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Blocked people can't message you. Block someone from their profile.</p>
+      <p className="text-xs text-muted-foreground">Blocked people can't see your profile, posts, reels or stories, can't follow you, and can't message you. Blocking also removes follows both ways. Block someone from their profile.</p>
       {rows.length === 0 && <p className={`${card} text-sm text-muted-foreground`}>You haven't blocked anyone.</p>}
       {rows.map(r => (
         <div key={r.blocked_id} className={`${card} flex items-center justify-between gap-3`}>

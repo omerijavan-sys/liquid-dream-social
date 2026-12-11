@@ -21,6 +21,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
+import StoryHighlights from "@/features/stories/StoryHighlights";
 import { AuraDialog, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 
 interface Profile {
@@ -249,6 +250,7 @@ const ProfilePage = () => {
           </button>
         </div>
         <VibeSection />
+        {user && <StoryHighlights userId={user.id} isOwner className="mt-4 text-white" />}
 
         {suggested.length > 0 && (
           <div className="mt-4">

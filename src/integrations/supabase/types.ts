@@ -426,6 +426,24 @@ export type Database = {
         }
         Relationships: []
       }
+      follow_requests: {
+        Row: {
+          created_at: string
+          requester_id: string
+          target_id: string
+        }
+        Insert: {
+          created_at?: string
+          requester_id: string
+          target_id: string
+        }
+        Update: {
+          created_at?: string
+          requester_id?: string
+          target_id?: string
+        }
+        Relationships: []
+      }
       follows: {
         Row: {
           created_at: string
@@ -1817,6 +1835,48 @@ export type Database = {
         }
         Relationships: []
       }
+      story_highlight_items: {
+        Row: {
+          added_at: string
+          highlight_id: string
+          story_id: string
+        }
+        Insert: {
+          added_at?: string
+          highlight_id: string
+          story_id: string
+        }
+        Update: {
+          added_at?: string
+          highlight_id?: string
+          story_id?: string
+        }
+        Relationships: []
+      }
+      story_highlights: {
+        Row: {
+          cover_url: string | null
+          created_at: string
+          id: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          cover_url?: string | null
+          created_at?: string
+          id?: string
+          title: string
+          user_id?: string
+        }
+        Update: {
+          cover_url?: string | null
+          created_at?: string
+          id?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       story_comments: {
         Row: {
           content: string
@@ -1848,6 +1908,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      story_views: {
+        Row: {
+          story_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        Insert: {
+          story_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          story_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: []
       }
       subscriptions: {
         Row: {
@@ -2426,6 +2504,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      follow_user: { Args: { _target: string }; Returns: string }
       grant_referral_perks: {
         Args: { n: number; uid: string }
         Returns: undefined
@@ -2567,6 +2646,8 @@ export type Database = {
           display_name: string
         }[]
       }
+      remove_follower: { Args: { _follower: string }; Returns: undefined }
+      is_private_account: { Args: { _uid: string }; Returns: boolean }
       register_post_view: { Args: { _post_id: string }; Returns: number }
       register_push_token: {
         Args: { _platform?: string; _token: string }
@@ -2574,6 +2655,10 @@ export type Database = {
       }
       register_reel_view: { Args: { _reel_id: string }; Returns: number }
       request_referral_withdrawal: { Args: { _phone: string }; Returns: Json }
+      respond_follow_request: {
+        Args: { _accept: boolean; _requester: string }
+        Returns: undefined
+      }
       streak_tier: { Args: { n: number }; Returns: string }
       suggested_people: {
         Args: { _limit?: number }
@@ -2587,6 +2672,7 @@ export type Database = {
           username: string
         }[]
       }
+      unfollow_user: { Args: { _target: string }; Returns: undefined }
       user_today: { Args: { uid: string }; Returns: string }
       verify_adult: { Args: { _dob: string }; Returns: boolean }
       wallet_balance: { Args: { _user_id: string }; Returns: number }

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { ArrowLeft, Heart, MessageCircle, UserPlus, AtSign } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import FollowRequests from "@/components/FollowRequests";
 
 const NotificationsPage = () => {
   const navigate = useNavigate();
@@ -13,6 +14,7 @@ const NotificationsPage = () => {
           <span className="text-headline text-foreground text-base">Notifications</span>
         </div>
       </div>
+      <FollowRequests />
       <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
         <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
           <Heart className="w-8 h-8 text-muted-foreground relative z-10" />

@@ -2,7 +2,7 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search } from "lucide-react";
+import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye } from "lucide-react";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import { UPLOAD_CACHE } from "@/utils/media";
+import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
 
 interface StoryBubbleProps {
   name: string;
@@ -92,12 +93,28 @@ const StoriesBar = () => {
   // Portrait photos/videos fill the whole screen; wide ones stay whole over a blurred copy of themselves.
   const [storyCover, setStoryCover] = useState(true);
   const fit = storyCover ? "object-cover" : "object-contain";
+  // Stories this user has already watched (their ring goes grey and they move to the end).
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const storyIdsKey = stories.map(s => s.id).join(",");
+  const myId = user?.id;
+  useEffect(() => {
+    if (!myId || !storyIdsKey) return;
+    void getSeenStoryIds(myId, storyIdsKey.split(",")).then(setSeen);
+  }, [myId, storyIdsKey]);
+  // Rings and order only refresh once the viewer closes, so playback order never shifts while you watch.
+  const [ringSeen, setRingSeen] = useState<Set<string>>(seen);
+  useEffect(() => { if (!viewingStory) setRingSeen(seen); }, [seen, viewingStory]);
+  const isUnseen = useCallback((st: StoryView) => st.user_id !== user?.id && !ringSeen.has(st.id), [ringSeen, user?.id]);
   // One circle per person: all of someone's live stories sit together, oldest first (the order you watch them in).
+  // Your own circle comes first, then people with stories you haven't seen yet.
   const groups = useMemo(() => {
     const m = new Map<string, StoryView[]>();
     for (const st of stories) { const a = m.get(st.user_id); if (a) a.push(st); else m.set(st.user_id, [st]); }
-    return [...m.values()].map(list => [...list].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)));
-  }, [stories]);
+    const rank = (g: StoryView[]) => (g[0].user_id === user?.id ? 0 : g.some(isUnseen) ? 1 : 2);
+    return [...m.values()]
+      .map(list => [...list].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)))
+      .sort((a, b) => rank(a) - rank(b));
+  }, [stories, user?.id, isUnseen]);
   const flat = useMemo(() => groups.flat(), [groups]);
   const viewingGroup = viewingStory ? groups.find(g => g[0].user_id === viewingStory.user_id) ?? [] : [];
   const viewingIndex = viewingStory ? viewingGroup.findIndex(x => x.id === viewingStory.id) : -1;
@@ -195,6 +212,24 @@ const StoriesBar = () => {
     const ch = supabase.channel("live-now").on("postgres_changes", { event: "*", schema: "public", table: "live_streams" }, () => { void load(); }).subscribe();
     return () => { void supabase.removeChannel(ch); };
   }, []);
+
+  // Count a view the first time someone else's story is opened.
+  useEffect(() => {
+    if (!myId || !viewingStory || viewingStory.user_id === myId || seen.has(viewingStory.id)) return;
+    const id = viewingStory.id;
+    setSeen(prev => new Set(prev).add(id));
+    void recordStoryView(id, myId);
+  }, [viewingStory, myId, seen]);
+
+  // Who has seen your own story.
+  const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
+  const [viewersOpen, setViewersOpen] = useState(false);
+  const ownStoryId = viewingStory && viewingStory.user_id === user?.id ? viewingStory.id : null;
+  useEffect(() => {
+    setViewers(null); setViewersOpen(false);
+    if (!ownStoryId) return;
+    void getStoryViewers(ownStoryId).then(setViewers);
+  }, [ownStoryId]);
 
   // Keep the remaining display time while a story is paused.
   useEffect(() => {
@@ -371,7 +406,7 @@ const StoriesBar = () => {
           ))}
           {groups.map((g, i) => (
             <div key={g[0].user_id} className="relative shrink-0">
-              <StoryBubble name={g[0].display_name} imageUrl={g[0].cover_url} initial={g[0].display_name[0]} gradient="linear-gradient(135deg, hsl(350, 80%, 58%), hsl(280, 70%, 55%))" hasNew index={i + 1} onClick={() => openStory(g[0])} />
+              <StoryBubble name={g[0].display_name} imageUrl={g[0].cover_url} initial={g[0].display_name[0]} gradient="linear-gradient(135deg, hsl(350, 80%, 58%), hsl(280, 70%, 55%))" hasNew={g[0].user_id === user?.id || g.some(isUnseen)} index={i + 1} onClick={() => openStory(g.find(isUnseen) ?? g[0])} />
               {g.length > 1 && <span aria-label={`${g.length} stories`} className="pointer-events-none absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-background bg-primary px-1 text-[10px] font-bold text-primary-foreground">{g.length}</span>}
             </div>
           ))}
@@ -470,6 +505,11 @@ const StoriesBar = () => {
               </div>
             </div>
             <div className="absolute bottom-4 left-4 right-28 z-20 flex flex-col gap-2">
+              {viewingStory.user_id === user?.id ? (
+                <button type="button" onClick={() => { setViewersOpen(true); setPaused(true); }} className="flex w-fit items-center gap-1.5 rounded-full bg-background/80 px-3 py-1.5 text-sm font-medium text-foreground backdrop-blur-md">
+                  <Eye className="h-4 w-4" />{viewers === null ? "Seen by…" : `Seen by ${viewers.length}`}
+                </button>
+              ) : (
               <div className="flex items-center gap-2">
                 {["❤️", "😂", "😮", "🔥", "👏"].map((emoji) => (
                   <button key={emoji} type="button" aria-label={`React ${emoji}`} disabled={viewingStory.user_id === user?.id} onClick={() => void handleReaction(emoji)} className="rounded-full bg-background/70 px-2.5 py-1.5 text-lg backdrop-blur-md disabled:opacity-50">
@@ -477,6 +517,7 @@ const StoriesBar = () => {
                   </button>
                 ))}
               </div>
+              )}
               <div className="flex items-center gap-2">
                 <input value={commentText} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)} onChange={e => setCommentText(e.target.value)} onKeyDown={e => e.key === "Enter" && void sendStoryComment()} placeholder="Add a comment…" maxLength={500} className="min-w-0 flex-1 rounded-full bg-background/80 px-4 py-2 text-sm text-foreground outline-none backdrop-blur-md" />
                 <button type="button" aria-label="Send comment" onClick={() => void sendStoryComment()} className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Send className="h-4 w-4" /></button>
@@ -490,6 +531,18 @@ const StoriesBar = () => {
                   <div key={c.id} className="flex items-start gap-2 py-1.5 text-sm"><span className="font-semibold text-foreground">{c.name}</span><span className="flex-1 text-foreground/90">{c.content}</span>
                     {(c.user_id === user?.id || viewingStory.user_id === user?.id) && <button aria-label="Delete comment" onClick={async () => { await supabase.from("story_comments" as any).delete().eq("id", c.id); void loadStoryComments(viewingStory.id); }} className="text-xs text-muted-foreground">✕</button>}
                   </div>
+                ))}
+              </div>
+            )}
+            {viewersOpen && (
+              <div role="dialog" aria-label="Story viewers" className="absolute inset-x-0 bottom-0 z-30 max-h-[55%] overflow-y-auto rounded-t-3xl bg-background/95 p-4 backdrop-blur-xl">
+                <div className="mb-2 flex items-center justify-between"><span className="font-semibold text-foreground">Seen by {viewers?.length ?? 0}</span><button onClick={() => { setViewersOpen(false); setPaused(false); }} aria-label="Close viewers"><X className="h-5 w-5 text-foreground" /></button></div>
+                {!viewers?.length ? <p className="py-4 text-center text-sm text-muted-foreground">No views yet</p> : viewers.map(v => (
+                  <button key={v.user_id} type="button" onClick={() => navigate(`/profile/${v.user_id}`)} className="flex w-full items-center gap-3 py-1.5 text-left">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-sm font-bold">{v.avatar_url ? <img src={v.avatar_url} alt="" className="h-full w-full object-cover" /> : v.name[0]?.toUpperCase()}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{v.name}</span>
+                    <span className="text-xs text-muted-foreground">{new Date(v.viewed_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  </button>
                 ))}
               </div>
             )}

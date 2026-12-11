@@ -11,9 +11,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import ListeningNow from "@/components/ListeningNow";
 import { requestPin } from "@/components/WalletPin";
 import { motion } from "framer-motion";
-import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, X } from "lucide-react";
+import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, X } from "lucide-react";
 import ProfileCover from "@/components/ProfileCover";
 import { FollowButton } from "@/components/FollowListDialog";
+import StoryHighlights from "@/features/stories/StoryHighlights";
+import { getFollowState } from "@/lib/follow";
 import CommentsSection from "@/components/CommentsSection";
 import { AuraDialog, AnalyticsDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
@@ -64,23 +66,27 @@ const PublicProfilePage = () => {
   const [avatarOpen, setAvatarOpen] = useState(false);
   const aura = useAuraRank(userId);
   const glow = auraGlowStyle(aura?.aura ?? 0);
+  // Posts and reels reload when you follow or unfollow, since a private account's content depends on it.
+  const [contentKey, setContentKey] = useState(0);
   const [reelTotal, setReelTotal] = useState(0);
   const [postTotal, setPostTotal] = useState<number | null>(null);
-  useEffect(() => { if (!userId) return; void supabase.from("posts").select("id", { count: "exact", head: true }).eq("user_id", userId).neq("media_type", "story").then(({ count }) => setPostTotal(count)); }, [userId]);
+  useEffect(() => { if (!userId) return; void supabase.from("posts").select("id", { count: "exact", head: true }).eq("user_id", userId).neq("media_type", "story").then(({ count }) => setPostTotal(count)); }, [userId, contentKey]);
   const [ptab, setPtab] = useState<"posts" | "reels">("posts");
   const [reels, setReels] = useState<{ id: string; video_url: string; caption: string | null; thumbnail_url: string | null; views_count: number | null; likes_count: number | null }[]>([]);
   useEffect(() => {
     if (!userId) return;
     void supabase.from("reels").select("id, video_url, caption, thumbnail_url, views_count, likes_count").eq("user_id", userId).order("created_at", { ascending: false }).then(async ({ data }) => setReels((await dropDeadMedia((data ?? []) as { video_url: string | null }[], r => [r.video_url])) as never));
-  }, [userId]);
+  }, [userId, contentKey]);
   const reelViews = reels.reduce((n, r) => n + (r.views_count ?? 0), 0);
   const reelLikes = reels.reduce((n, r) => n + (r.likes_count ?? 0), 0);
-  useEffect(() => { if (!userId) return; void supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", userId).is("source_post_id", null).then(({ count }) => setReelTotal(count ?? 0)); }, [userId]);
+  useEffect(() => { if (!userId) return; void supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", userId).is("source_post_id", null).then(({ count }) => setReelTotal(count ?? 0)); }, [userId, contentKey]);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [followers, setFollowers] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [following, setFollowing] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedPost, setSelectedPost] = useState<ProfilePost | null>(null);
   const [selectedReelId, setSelectedReelId] = useState<string | null>(null);
@@ -165,7 +171,7 @@ const PublicProfilePage = () => {
     let cancelled = false;
     setLoading(true);
     const load = async () => {
-      const [profileRes, postsRes, followersRes, followingRes, followRes] = await Promise.all([
+      const [profileRes, postsRes, followersRes, followingRes, followState, privateRes] = await Promise.all([
         supabase
           .from("profiles")
           .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,email_verified,phone_verified")
@@ -180,24 +186,27 @@ const PublicProfilePage = () => {
           .limit(60),
         supabase.from("follows").select("id", { count: "exact", head: true }).eq("following_id", userId),
         supabase.from("follows").select("id", { count: "exact", head: true }).eq("follower_id", userId),
-        user && user.id !== userId
-          ? supabase.from("follows").select("id").eq("follower_id", user.id).eq("following_id", userId).maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
+        user && user.id !== userId ? getFollowState(user.id, userId) : Promise.resolve("none" as const),
+        user ? supabase.rpc("is_private_account", { _uid: userId }) : Promise.resolve({ data: false, error: null }),
       ]);
       if (cancelled) return;
-      if (profileRes.error || postsRes.error || followersRes.error || followingRes.error || followRes.error) {
+      if (profileRes.error || postsRes.error || followersRes.error || followingRes.error) {
         toast.error("Couldn't load this profile");
       }
       setProfile(profileRes.data);
       setPosts(await dropDeadMedia(postsRes.data ?? [], postMediaUrls));
       setFollowers(followersRes.count ?? 0);
       setFollowingCount(followingRes.count ?? 0);
-      setFollowing(!!followRes.data);
+      setFollowing(followState === "following");
+      setRequested(followState === "requested");
+      setIsPrivate(!!privateRes.data);
       setLoading(false);
     };
     void load();
     return () => { cancelled = true; };
-  }, [user, userId]);
+  }, [user, userId, contentKey]);
+  // A private account's posts, reels and highlights are only for the people it approved.
+  const locked = isPrivate && !following && user?.id !== userId;
 
   return (
     <div className="min-h-screen bg-background pb-28">
@@ -267,7 +276,7 @@ const PublicProfilePage = () => {
               {user && user.id !== userId && (
                 <div className="relative z-10 mt-4 flex gap-2">
                   <div className="flex-1 [&>button]:w-full">
-                    <FollowButton targetId={userId!} following={following} onChange={setFollowing} />
+                    <FollowButton targetId={userId!} following={following} requested={requested} onRequestedChange={setRequested} onChange={(v) => { setFollowing(v); setFollowers(n => Math.max(0, n + (v ? 1 : -1))); if (isPrivate) setContentKey(k => k + 1); }} />
                   </div>
                   <button
                     onClick={() => navigate(`/messages?to=${userId}`)}
@@ -277,7 +286,7 @@ const PublicProfilePage = () => {
                   </button>
                   <button
                     onClick={async () => {
-                      if (!window.confirm("Block this account? They won't be able to message you.")) return;
+                      if (!window.confirm("Block this account? They won't be able to see your profile or content, follow you or message you.")) return;
                       const { error } = await supabase.from("user_blocks" as never).upsert({ blocker_id: user.id, blocked_id: userId } as never);
                       if (error) toast.error("Couldn't block this account"); else { invalidateBlocked(); toast.success("Blocked. Manage in Settings → Blocked Accounts."); navigate(-1); }
                     }}
@@ -318,6 +327,14 @@ const PublicProfilePage = () => {
               )}
             </section>
 
+            {locked ? (
+              <div className="flex flex-col items-center border-t border-border px-6 py-16 text-center">
+                <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-full border-2 border-foreground/70"><Lock className="h-6 w-6 text-foreground" /></span>
+                <p className="font-semibold text-foreground">This account is private</p>
+                <p className="mt-1 text-sm text-muted-foreground">{requested ? "Your follow request is waiting for approval." : "Follow this account to see their photos, reels and stories."}</p>
+              </div>
+            ) : (<>
+            {userId && <StoryHighlights userId={userId} isOwner={user?.id === userId} className="px-4 pb-3 text-foreground" />}
             <div className="flex border-y border-border text-foreground">
               {([["posts", Grid3X3, "Posts"], ["reels", Film, "Reels"]] as const).map(([id, Icon, label]) => (
                 <button key={id} onClick={() => setPtab(id)} className={`flex flex-1 items-center justify-center gap-1.5 py-3 text-xs font-semibold ${ptab === id ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}><Icon className="h-4 w-4" />{label}{id === "reels" ? ` · ${reels.length}` : ""}</button>
@@ -371,6 +388,7 @@ const PublicProfilePage = () => {
             ) : (
               <div className="py-16 text-center text-sm text-muted-foreground">No posts yet.</div>
             )}
+            </>)}
           </>
         )}
       </main>
