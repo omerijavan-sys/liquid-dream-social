@@ -178,7 +178,7 @@ const PublicProfilePage = () => {
       // Archived posts are the owner's only; up to 3 pinned posts come first.
       const visible = (postsRes.data ?? []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
-      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(userId) as typeof visible), postMediaUrls));
+      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(userId).catch(() => []) as typeof visible), postMediaUrls));
       setFollowsYou(!!followsYouRes.data);
       setFollowers(followersRes.count ?? 0);
       setFollowingCount(followingRes.count ?? 0);
@@ -187,7 +187,11 @@ const PublicProfilePage = () => {
       setIsPrivate(!!privateRes.data);
       setLoading(false);
     };
-    void load();
+    // Whatever fails, never leave the profile spinning forever.
+    load().catch((e) => {
+      console.error("profile load", e);
+      if (!cancelled) { toast.error("Couldn't load this profile"); setLoading(false); }
+    });
     return () => { cancelled = true; };
   }, [user, userId, contentKey]);
   // A private account's posts, reels and highlights are only for the people it approved.

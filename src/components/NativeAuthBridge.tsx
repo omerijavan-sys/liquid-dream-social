@@ -30,7 +30,13 @@ async function nativeGoogleIdTokenSignIn(): Promise<boolean> {
 
 /** Google sign-in from the Android app: native account picker when available, otherwise the system browser. */
 export async function nativeGoogleSignIn() {
-  if (await nativeGoogleIdTokenSignIn()) return;
+  // Android's account picker reports "cancelled by the user" for setup problems too (for example an app signing key
+  // Google doesn't know yet), so whenever it fails we carry on in the browser, which always works.
+  try {
+    if (await nativeGoogleIdTokenSignIn()) return;
+  } catch (e) {
+    console.warn("native Google sign-in failed, using the browser instead", e);
+  }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true },

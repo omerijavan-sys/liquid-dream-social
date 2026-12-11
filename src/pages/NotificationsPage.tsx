@@ -90,7 +90,7 @@ const NotificationsPage = () => {
   const [collabDone, setCollabDone] = useState<Map<string, "accepted" | "declined">>(new Map());
   const answerCollab = async (r: Row, accept: boolean) => {
     if (!me || !r.post_id) return;
-    const db = supabase.from as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const db = supabase.from.bind(supabase) as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
     const q = db("post_collaborators");
     const { error } = accept
       ? await q.update({ status: "accepted" }).eq("post_id", r.post_id).eq("user_id", me)

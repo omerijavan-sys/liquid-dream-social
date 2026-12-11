@@ -624,7 +624,7 @@ const CreatePostPage = () => {
         if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
       }
       if (created?.id && (snap.extras.collabs.length || snap.extras.products.length)) {
-        const db = supabase.from as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+        const db = supabase.from.bind(supabase) as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
         if (snap.extras.collabs.length) {
           const { error: cErr } = await db("post_collaborators").insert(snap.extras.collabs.map((c) => ({ post_id: created.id, user_id: c.user_id })));
           if (cErr) toast.error("Your post is up, but a collaborator invite couldn't be sent.");
