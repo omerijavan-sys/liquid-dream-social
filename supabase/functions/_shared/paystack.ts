@@ -8,6 +8,9 @@ export const COIN_KES = 50;
 /** Tips: at least 50 KES; Primegram keeps 10% (5 of every 50), the creator gets the rest straight to M-Pesa or bank. */
 export const TIP_MIN_KES = 50;
 export const TIP_PLATFORM_RATE = 0.1;
+/** Live gifts: Primegram keeps 5% (founding creators 0%); the host gets the rest straight to M-Pesa or bank. */
+export const GIFT_AMOUNTS = [10, 20, 50, 100, 200, 500, 1000, 5000];
+export const GIFT_PLATFORM_RATE = 0.05;
 /** Creator subscriptions keep the old split: 15% to Primegram, Paystack's fee from the creator's share. */
 export const SUBSCRIPTION_PLATFORM_RATE = 0.15;
 

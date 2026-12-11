@@ -1,13 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type CheckoutBody = {
-  payment_type: "tip" | "subscription" | "topup" | "group_verify" | "premium";
+  payment_type: "tip" | "subscription" | "topup" | "group_verify" | "premium" | "gift";
   amount_kes?: number;
   creator_id?: string;
   track_id?: string;
   tier?: string;
   method?: "mpesa" | "card";
   add_card?: boolean;
+  stream_id?: string;
+  gift?: string;
 };
 
 /** Error text from a failed edge function call. */
