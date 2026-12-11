@@ -2,7 +2,7 @@ import { pickVideoMime, videoExt } from "@/utils/media";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { requestPin } from "@/components/WalletPin";
+import { paystackCheckout } from "@/lib/paystackCheckout";
 import { ArrowLeft, Gift, Heart, Loader2, Mic, MicOff, RefreshCw, Send, Users, Video, VideoOff, X } from "lucide-react";
 import { toast } from "sonner";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -255,13 +255,15 @@ const LivePage = () => {
   const sendGift = async (name: string, amount: number) => {
     const sid = streamRef.current?.id ?? id;
     if (!sid || giftBusy) return;
-    if (!(await requestPin())) return;
     setGiftBusy(true);
-    const { error } = await (supabase as any).rpc("live_send_gift", { _stream: sid, _amount: amount, _gift: name });
-    setGiftBusy(false);
-    if (error) { toast.error(error.message || "Couldn't send the gift"); return; }
-    toast.success(`${name} sent · KES ${amount.toLocaleString()}`);
-    setGiftOpen(false); floatHeart(); window.dispatchEvent(new Event("wallet:refresh"));
+    try {
+      // Paid by M-Pesa or card; Paystack sends the host's share straight to their M-Pesa or bank.
+      await paystackCheckout({ payment_type: "gift", amount_kes: amount, stream_id: sid, gift: name });
+      toast.success(`${name} sent · KES ${amount.toLocaleString()}`);
+      setGiftOpen(false); floatHeart();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't send the gift");
+    } finally { setGiftBusy(false); }
   };
   const sendHeart = () => { floatHeart(); void chRef.current?.send({ type: "broadcast", event: "heart", payload: {} }); };
 
@@ -362,7 +364,7 @@ const LivePage = () => {
         <div className="absolute inset-0 z-30 flex items-end bg-black/50" onClick={() => setGiftOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-[28px] lg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ">
             <p className="mb-1 text-center text-sm font-bold">Send a gift</p>
-            <p className="mb-3 text-center text-[11px] text-white/65">Paid with Prime Coins · the host receives 95%</p>
+            <p className="mb-3 text-center text-[11px] text-white/65">Paid by M-Pesa or card · 95% goes straight to the host's M-Pesa or bank</p>
             <div className="grid grid-cols-4 gap-2">
               {GIFTS.map(([emoji, name, amt]) => (
                 <button key={name} disabled={giftBusy} onClick={() => void sendGift(name, amt)} className="flex flex-col items-center gap-0.5 rounded-2xl bg-white/10 py-2.5 active:scale-95 disabled:opacity-50"><span className="text-2xl">{emoji}</span><span className="text-[11px] font-semibold">{name}</span><span className="text-[10px] text-amber-200">KES {amt.toLocaleString()}</span></button>

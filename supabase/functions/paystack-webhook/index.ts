@@ -1,6 +1,6 @@
 import {
   cors, json, serviceClient, caller, paystack, PLAN_LABEL,
-  TIP_MIN_KES, TIP_PLATFORM_RATE, SUBSCRIPTION_PLATFORM_RATE,
+  TIP_MIN_KES, TIP_PLATFORM_RATE, SUBSCRIPTION_PLATFORM_RATE, GIFT_AMOUNTS, GIFT_PLATFORM_RATE,
 } from "../_shared/paystack.ts";
 
 const enc = new TextEncoder();
@@ -71,19 +71,20 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
     // Every other payment is started by initialize-paystack-payment and carries a pg_ reference.
     console.error("unknown payment reference", reference); return { ok: false, duplicate: false };
   }
-  if (!["tip", "subscription", "topup", "group_verify", "premium"].includes(type)) return { ok: false, duplicate: false };
+  if (!["tip", "subscription", "topup", "group_verify", "premium", "gift"].includes(type)) return { ok: false, duplicate: false };
   if (!UUID.test(buyerId)) { console.error("missing buyer", reference); return { ok: false, duplicate: false }; }
   if (!planCode && Math.abs(gross - Number(meta.amount_kes)) > 0.01) { console.error("amount mismatch", reference); return { ok: false, duplicate: false }; }
   if (type === "group_verify" && gross !== 100) { console.error("wrong group verify amount", reference); return { ok: false, duplicate: false }; }
   if (gross < 10 || gross > 150000) { console.error("amount out of range", reference); return { ok: false, duplicate: false }; }
 
-  const creatorId = type === "tip" || type === "subscription" ? ((meta.creator_id as string | null) || null) : null;
+  const creatorId = type === "tip" || type === "subscription" || type === "gift" ? ((meta.creator_id as string | null) || null) : null;
   if (type === "subscription") {
     if (!creatorId) return { ok: false, duplicate: false };
     const { data: cp } = await admin.from("creator_profiles").select("monthly_price").eq("user_id", creatorId).maybeSingle();
     if (!cp?.monthly_price || gross + 0.01 < Number(cp.monthly_price)) { console.error("subscription paid below price", reference); return { ok: false, duplicate: false }; }
   }
   if (type === "tip" && (!creatorId || gross < TIP_MIN_KES)) { console.error("bad tip", reference); return { ok: false, duplicate: false }; }
+  if (type === "gift" && (!creatorId || !GIFT_AMOUNTS.includes(gross))) { console.error("bad gift", reference); return { ok: false, duplicate: false }; }
   if (type === "premium") {
     const { data: plan } = await admin.from("premium_plans").select("price_kes").eq("tier", tier ?? "").maybeSingle();
     if (!plan || gross + 0.01 < Number(plan.price_kes)) { console.error("premium paid below price", reference); return { ok: false, duplicate: false }; }
@@ -94,6 +95,10 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
   else if (type === "tip") {
     // Flat 10% to Primegram; Primegram bears Paystack's fee (bearer=account), so the creator keeps exactly 90%.
     platformFee = Math.round(gross * TIP_PLATFORM_RATE * 100) / 100;
+    creatorNet = Math.round((gross - platformFee) * 100) / 100;
+  } else if (type === "gift") {
+    // 5% (0% for founding creators), set when the payment started; Primegram bears Paystack's fee.
+    platformFee = Math.min(Math.max(Number(meta.platform_fee_kes) || 0, 0), Math.round(gross * GIFT_PLATFORM_RATE * 100) / 100);
     creatorNet = Math.round((gross - platformFee) * 100) / 100;
   } else if (type === "subscription") {
     // bearer=subaccount: Paystack's fee comes out of the creator's 85% share.
@@ -126,6 +131,14 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
       const expires = new Date(base.getTime() + 30 * 86400000).toISOString();
       await admin.from("subscriptions").upsert({ subscriber_id: buyerId, creator_id: creatorId, amount_kes: gross, status: "active", last_reference: reference, expires_at: expires }, { onConflict: "subscriber_id,creator_id" });
       await admin.from("creator_subscriptions").upsert({ subscriber_id: buyerId, creator_id: creatorId, amount: Math.round(gross), status: "active", started_at: new Date().toISOString(), expires_at: expires, canceled_at: null }, { onConflict: "subscriber_id,creator_id" });
+    }
+  } else if (type === "gift") {
+    // Show the gift in the live chat once.
+    const sid = String(meta.stream_id ?? "");
+    if (!duplicate && UUID.test(sid)) {
+      const name = String(meta.item ?? "Live gift: Gift").replace(/^Live gift: /, "");
+      const { error } = await admin.from("live_comments").insert({ stream_id: sid, user_id: buyerId, content: `🎁 ${name} · KES ${gross}` });
+      if (error) console.error("gift comment failed", error);
     }
   } else if (type === "group_verify") {
     const gid = String(meta.group_id ?? "");
