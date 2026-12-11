@@ -39,8 +39,9 @@ Deno.serve(async (req) => {
     const amount = Number(body?.amount)
     const phone = normalizePhone(phoneRaw)
     if (!phone) return json({ error: 'Enter a valid Safaricom number, e.g. 0712 345 678' }, 400)
-    if (!Number.isFinite(amount) || amount < 10 || amount > 150000) {
-      return json({ error: 'Amount must be between 10 and 150,000 KES' }, 400)
+    // Prime Coins: 1 coin = 50 KES, bought in whole coins.
+    if (!Number.isFinite(amount) || amount < 50 || amount > 150000 || amount % 50 !== 0) {
+      return json({ error: 'Top up in whole Prime Coins: multiples of 50 KES, up to 150,000 KES' }, 400)
     }
 
     // Record the request BEFORE asking the customer to pay, so a payment can never arrive for a top-up we don't know.

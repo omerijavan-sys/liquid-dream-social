@@ -8,7 +8,6 @@ import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { useNavigate, useParams } from "react-router-dom";
 import ListeningNow from "@/components/ListeningNow";
-import { requestPin } from "@/components/WalletPin";
 import { motion } from "framer-motion";
 import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, Pin, UserSquare2, X } from "lucide-react";
 import ProfileActionsMenu from "@/components/ProfileActionsMenu";
@@ -104,8 +103,6 @@ const PublicProfilePage = () => {
   const [selectedReelId, setSelectedReelId] = useState<string | null>(null);
   const [creatorPrice, setCreatorPrice] = useState<number | null>(null);
   const [subscribedUntil, setSubscribedUntil] = useState<string | null>(null);
-  const [subscribing, setSubscribing] = useState(false);
-  const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -133,47 +130,7 @@ const PublicProfilePage = () => {
     return () => { cancelled = true; };
   }, [user, userId]);
 
-  useEffect(() => {
-    if (!user) {
-      setWalletBalance(null);
-      return;
-    }
-    let cancelled = false;
-    void supabase.rpc("wallet_my_balance").then(({ data, error }) => {
-      if (cancelled) return;
-      if (error) {
-        toast.error("Couldn't load your wallet balance");
-      } else {
-        setWalletBalance(Number(data ?? 0));
-      }
-    });
-    return () => { cancelled = true; };
-  }, [user]);
-
   const [subModalOpen, setSubModalOpen] = useState(false);
-
-  const subscribe = async () => {
-    if (!user || !userId) return;
-    if (walletBalance !== null && creatorPrice !== null && walletBalance < creatorPrice) {
-      navigate("/wallet");
-      return;
-    }
-    if (!(await requestPin())) return;
-    setSubscribing(true);
-    try {
-      const { data, error } = await supabase.rpc("creator_subscribe", { _creator_id: userId, ...(creatorPrice !== null ? { _expected_price: Math.round(creatorPrice) } : {}) });
-      if (error) throw error;
-      setSubscribedUntil(data);
-      const { data: balance, error: balanceError } = await supabase.rpc("wallet_my_balance");
-      if (balanceError) toast.error("Subscription started, but the updated wallet balance could not be loaded.");
-      else setWalletBalance(Number(balance ?? 0));
-      toast.success("Subscription started for one prepaid month");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't subscribe");
-    } finally {
-      setSubscribing(false);
-    }
-  };
 
   useEffect(() => {
     if (!userId) {
@@ -186,7 +143,7 @@ const PublicProfilePage = () => {
       const [profileRes, postsRes, followersRes, followingRes, followState, privateRes, followsYouRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_until,email_verified,phone_verified")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -234,7 +191,7 @@ const PublicProfilePage = () => {
           </button>
           <h1 className="flex items-center gap-1 text-headline text-foreground">
             {profile?.username ? `@${profile.username}` : "Profile"}
-            <VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={(profile as { premium_until?: string | null } | null)?.premium_until} />
+            <VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={(profile as { premium_until?: string | null } | null)?.premium_until} premiumTier={(profile as { premium_tier?: string | null } | null)?.premium_tier} />
           </h1>
           {userId && (
             <div className="ml-auto flex items-center gap-3">
@@ -281,7 +238,7 @@ const PublicProfilePage = () => {
               <div className="relative z-10 mt-4">
                 <h2 className="flex items-center gap-1 font-semibold text-foreground">
                   {profile.display_name || profile.username || "User"}
-                  <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} premiumUntil={(profile as any).premium_until} />
+                  <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} premiumUntil={(profile as any).premium_until} premiumTier={(profile as any).premium_tier} />
                   <VerificationBadges email={profile.email_verified} phone={profile.phone_verified} className="ml-1" />
                   <StreakBadge userId={userId} />
                 </h2>
@@ -291,46 +248,47 @@ const PublicProfilePage = () => {
                 {userId && <PublicVibe userId={userId} />}
               </div>
               {user && user.id !== userId && (
-                <div className="relative z-10 mt-4 flex gap-2">
-                  <div className="flex-1 [&>button]:w-full">
-                    <FollowButton targetId={userId!} following={following} requested={requested} onRequestedChange={setRequested} onChange={(v) => { setFollowing(v); setFollowers(n => Math.max(0, n + (v ? 1 : -1))); if (isPrivate) setContentKey(k => k + 1); }} />
+                <div className="relative z-10 mt-4 space-y-2">
+                  <div className="flex items-stretch gap-2">
+                    <div className="min-w-0 flex-1 [&>button]:h-9 [&>button]:w-full [&>button]:rounded-xl [&>button]:text-sm [&>button]:font-semibold">
+                      <FollowButton targetId={userId!} following={following} requested={requested} onRequestedChange={setRequested} onChange={(v) => { setFollowing(v); setFollowers(n => Math.max(0, n + (v ? 1 : -1))); if (isPrivate) setContentKey(k => k + 1); }} />
+                    </div>
+                    <button
+                      onClick={() => navigate(`/messages?to=${userId}`)}
+                      className="depth-press h-9 min-w-0 flex-1 rounded-xl liquid-glass text-sm font-semibold text-foreground"
+                    >
+                      Message
+                    </button>
+                    <div className="shrink-0 [&_button]:flex [&_button]:h-9 [&_button]:w-10 [&_button]:items-center [&_button]:justify-center [&_button]:px-0 [&_button]:py-0">
+                      <ProfileActionsMenu me={user.id} userId={userId!} name={profile.username || profile.display_name || "this account"} followsYou={followsYou}
+                        onFollowerRemoved={() => setFollowsYou(false)} />
+                    </div>
                   </div>
-                  <button
-                    onClick={() => navigate(`/messages?to=${userId}`)}
-                    className="depth-press flex-1 rounded-xl liquid-glass py-2 text-sm font-semibold text-foreground"
-                  >
-                    Message
-                  </button>
-                  <ProfileActionsMenu me={user.id} userId={userId!} name={profile.username || profile.display_name || "this account"} followsYou={followsYou}
-                    onFollowerRemoved={() => setFollowsYou(false)} />
                   {creatorPrice !== null && (
-                    <button
-                      id="creator-sub-btn"
-                      onClick={() => {
-                        if (!user) navigate("/auth");
-                        else setSubModalOpen(true);
-                      }}
-                      disabled={subscribing || !!subscribedUntil}
-                      className="depth-press flex-1 rounded-xl bg-primary py-2 text-sm font-semibold text-primary-foreground disabled:opacity-70"
-                    >
-                      {subscribedUntil
-                        ? `Subscribed until ${new Date(subscribedUntil).toLocaleDateString()}`
-                        : subscribing ? "Starting..." : !user ? `Sign in to subscribe · ${creatorPrice.toLocaleString()} KES/month`
-                          : walletBalance !== null && walletBalance < creatorPrice ? "Insufficient balance · top up"
-                            : `Wallet · ${creatorPrice.toLocaleString()} KES/month`}
-                    </button>
-                  )}
-                  {subscribedUntil && (
-                    <button
-                      onClick={async () => {
-                        if (!window.confirm("Unsubscribe? You keep access only until you resubscribe, and there is no refund for the current month.")) return;
-                        const { error } = await supabase.rpc("creator_unsubscribe" as any, { _creator_id: userId } as any);
-                        if (error) toast.error(error.message); else { setSubscribedUntil(null); toast.success("Unsubscribed"); }
-                      }}
-                      className="depth-press rounded-xl liquid-glass px-3 py-2 text-sm font-semibold text-red-300"
-                    >
-                      Unsubscribe
-                    </button>
+                    <div className="flex items-stretch gap-2">
+                      <button
+                        id="creator-sub-btn"
+                        onClick={() => setSubModalOpen(true)}
+                        disabled={!!subscribedUntil}
+                        className="depth-press h-9 min-w-0 flex-1 truncate rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-70"
+                      >
+                        {subscribedUntil
+                          ? `Subscribed until ${new Date(subscribedUntil).toLocaleDateString()}`
+                          : `Subscribe · ${creatorPrice.toLocaleString()} KES/month`}
+                      </button>
+                      {subscribedUntil && (
+                        <button
+                          onClick={async () => {
+                            if (!window.confirm("Unsubscribe? You keep access only until you resubscribe, and there is no refund for the current month.")) return;
+                            const { error } = await supabase.rpc("creator_unsubscribe" as any, { _creator_id: userId } as any);
+                            if (error) toast.error(error.message); else { setSubscribedUntil(null); toast.success("Unsubscribed"); }
+                          }}
+                          className="depth-press h-9 shrink-0 rounded-xl liquid-glass px-3 text-sm font-semibold text-red-300"
+                        >
+                          Unsubscribe
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

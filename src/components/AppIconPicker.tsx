@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { toast } from "sonner";
 import { Check, Lock } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { PLANS, usePremium } from "@/lib/premium";
+import { ICONS_PLAN, TIERS, usePremium } from "@/lib/premium";
 import { TickIcon } from "@/components/VerifiedBadge";
 
 const AppIcon = registerPlugin<{ set(o: { name: string }): Promise<void>; get(): Promise<{ name: string }> }>("AppIcon");
@@ -71,7 +71,7 @@ const AppIconPicker = () => {
       {locked && (
         <div className="liquid-glass relative z-10 rounded-2xl p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><TickIcon />App icons are a Premium feature</p>
-          <p className="mt-1 text-xs text-muted-foreground">Get every icon with Primegram Premium ({PLANS.premium.price} KES/month, includes the blue tick) or on its own for {PLANS.icons.price} KES/month.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Get every icon with any Primegram Premium plan (from {TIERS[0].price} KES/month, includes a tick) or on its own for {ICONS_PLAN.price} KES/month.</p>
           <button onClick={() => navigate("/extreme?tab=verified")} className="mt-3 w-full rounded-xl bg-[#0866FF] py-2.5 text-sm font-semibold text-white">See plans</button>
         </div>
       )}

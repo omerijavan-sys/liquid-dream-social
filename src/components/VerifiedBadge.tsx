@@ -1,14 +1,16 @@
 import { Gem, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isActive } from "@/lib/premium";
+import { isActive, tierById } from "@/lib/premium";
 
 interface VerifiedBadgeProps {
   isVerified?: boolean | null;
   isOfficial?: boolean | null;
   /** Badge an admin granted: gold | black | all_access (blue is the older Prime Blue tick). */
   badge?: string | null;
-  /** When the person's paid Premium ends; an active one shows the blue tick. */
+  /** When the person's paid Premium ends; while active, their tier's tick shows. */
   premiumUntil?: string | null;
+  /** standard (blue) · pro (grey) · max (gold) · ultra (Founder Black). */
+  premiumTier?: string | null;
   className?: string;
 }
 
@@ -33,16 +35,21 @@ export const TickIcon = ({ color = "#0866FF", check = "#fff", className }: { col
 );
 
 /** Blue tick (verified by an admin or Primegram Premium), official shield, or an admin-granted badge. */
-const VerifiedBadge = ({ isVerified, isOfficial, badge, premiumUntil, className }: VerifiedBadgeProps) => {
+const VerifiedBadge = ({ isVerified, isOfficial, badge, premiumUntil, premiumTier, className }: VerifiedBadgeProps) => {
   const wrap = (title: string, node: React.ReactNode) => (
     <span title={title} aria-label={title} role="img" className={cn("inline-flex shrink-0 items-center align-middle", className)}>{node}</span>
   );
   if (isOfficial) return wrap("Official Primegram account", <ShieldCheck className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(245,184,0,0.8)]" />);
+  const tier = isActive(premiumUntil) ? tierById(premiumTier ?? "standard") : undefined;
+  if (tier && tier.id !== "standard") {
+    return wrap(`Primegram Premium ${tier.name}`, <TickIcon color={tier.tick} className={tier.id === "ultra" ? "drop-shadow-[0_0_3px_rgba(255,255,255,0.6)]" : undefined} />);
+  }
   if (badge === "gold") return wrap("Prime Gold", <TickIcon color="#E8A800" />);
   if (badge === "black") return wrap("Founder Black", <TickIcon color="#111" className="drop-shadow-[0_0_3px_rgba(255,255,255,0.6)]" />);
   if (badge === "all_access") return wrap("Prime All Access", <Gem className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(236,72,153,0.8)]" />);
   if (isVerified) return wrap("Verified", <TickIcon />);
-  if (badge === "blue" || isActive(premiumUntil)) return wrap("Primegram Premium", <TickIcon />);
+  if (tier) return wrap("Primegram Premium Standard", <TickIcon />);
+  if (badge === "blue") return wrap("Verified", <TickIcon />);
   return null;
 };
 

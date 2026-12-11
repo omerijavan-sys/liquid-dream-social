@@ -525,7 +525,7 @@ const SettingsPage = () => {
       case "creator":
         return (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Set a monthly subscription price between 50 and 5,000 KES. Each purchase covers one prepaid month and does not auto-renew. Wallet payments pay creators 95%; card/M-Pesa payments via Paystack pay 85% (set up your payout account below).</p>
+            <p className="text-sm text-muted-foreground">Set a monthly subscription price between 50 and 5,000 KES. Each purchase covers one prepaid month and does not auto-renew. Fans pay by card or M-Pesa and you get 85%, settled straight to your payout account (set it up below).</p>
             <label className="block text-sm text-foreground">
               Monthly price (KES)
               <input type="number" min="50" max="5000" step="1" value={creatorPrice} onChange={event => setCreatorPrice(event.target.value)} className="mt-2 w-full rounded-2xl bg-secondary/50 px-4 py-3 outline-none" />

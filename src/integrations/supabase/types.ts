@@ -1473,6 +1473,7 @@ export type Database = {
           icons_until: string | null
           phone_verified_at: string | null
           premium_until: string | null
+          premium_tier: string | null
           adult_verified_at: string | null
           avatar_url: string | null
           badge: string | null
@@ -1499,6 +1500,7 @@ export type Database = {
           icons_until?: string | null
           phone_verified_at?: string | null
           premium_until?: string | null
+          premium_tier?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null
@@ -1525,6 +1527,7 @@ export type Database = {
           icons_until?: string | null
           phone_verified_at?: string | null
           premium_until?: string | null
+          premium_tier?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null

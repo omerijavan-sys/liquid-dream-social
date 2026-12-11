@@ -14,7 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
-import { isActive } from "@/lib/premium";
+import { isActive, TIERS } from "@/lib/premium";
+import AdminReceipts from "@/components/admin/AdminReceipts";
 import LiquidBackground from "@/components/LiquidBackground";
 import {
   Shield, Users, FileText, Video, MessageCircle, Flag, Trash2, ArrowLeft,
@@ -321,7 +322,7 @@ const AdminPage = () => {
 
   const setBadges = async (
     userId: string,
-    patch: { is_verified?: boolean; is_official?: boolean; badge?: string | null; premium_until?: string | null; icons_until?: string | null },
+    patch: { is_verified?: boolean; is_official?: boolean; badge?: string | null; premium_tier?: string | null; premium_until?: string | null; icons_until?: string | null },
   ) => {
     const { error } = await supabase.from("profiles").update(patch).eq("user_id", userId);
     if (error) return toast.error(error.message);
@@ -452,6 +453,7 @@ const AdminPage = () => {
               {full && <TabsTrigger value="health">Health &amp; usage</TabsTrigger>}
               {full && <TabsTrigger value="apps">Aurora apps</TabsTrigger>}
               {full && <TabsTrigger value="revenue">Revenue</TabsTrigger>}
+              {full && <TabsTrigger value="receipts">Receipts</TabsTrigger>}
               {full && <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>}
               {full && <TabsTrigger value="tickets">Support ({(tickets ?? []).filter((t: any) => t.status === "open").length})</TabsTrigger>}
               {full && <TabsTrigger value="audit">Audit log</TabsTrigger>}
@@ -479,7 +481,7 @@ const AdminPage = () => {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium truncate flex items-center gap-1">
                         @{p.username || "unknown"}
-                        <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} />
+                        <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} />
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {p.display_name || "—"}
@@ -503,18 +505,21 @@ const AdminPage = () => {
                       <option value="black">Founder Black</option>
                       <option value="all_access">All Access</option>
                     </select>)}
-                    {full && (() => {
-                      const prem = isActive(p.premium_until);
-                      return (
-                        <Button size="sm" variant={prem ? "secondary" : "outline"} title={prem ? `Premium until ${new Date(p.premium_until).toLocaleDateString()}. Tap to remove` : "Give Primegram Premium (blue tick and app icons) for 30 days, free"}
-                          onClick={() => {
-                            if (prem && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
-                            void setBadges(p.user_id, { premium_until: prem ? null : new Date(Date.now() + 30 * 86400000).toISOString() });
-                          }}>
-                          {prem ? "✓ Premium" : "Give Premium"}
-                        </Button>
-                      );
-                    })()}
+                    {full && (
+                      <select aria-label="Premium tier" className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        title={isActive(p.premium_until) ? `Premium ${p.premium_tier ?? ""} until ${new Date(p.premium_until).toLocaleDateString()}` : "Give a Premium tier for 30 days, free"}
+                        value={isActive(p.premium_until) ? p.premium_tier ?? "standard" : ""}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (!v && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
+                          void setBadges(p.user_id, v
+                            ? { premium_tier: v, premium_until: new Date(Date.now() + 30 * 86400000).toISOString() }
+                            : { premium_until: null });
+                        }}>
+                        <option value="">No Premium</option>
+                        {TIERS.map(t => <option key={t.id} value={t.id}>{t.name} · {t.tickName} (30 days)</option>)}
+                      </select>
+                    )}
                     {full && (() => {
                       const until = (p as { founding_creator_until?: string | null }).founding_creator_until;
                       const on = !!until && new Date(until) > new Date();
@@ -709,6 +714,7 @@ const AdminPage = () => {
               </CardContent></Card>
             </TabsContent>}
 
+            {full && <TabsContent value="receipts" className="mt-4"><AdminReceipts glass={glass} /></TabsContent>}
             {full && <TabsContent value="withdrawals" className="mt-4 space-y-3">
               {(withdrawals ?? []).length === 0 && (
                 <p className="text-sm text-muted-foreground">No withdrawal requests yet.</p>

@@ -1,13 +1,15 @@
-import { requestPin } from "@/components/WalletPin";
 import { useEffect, useState } from "react";
-import { Loader2, Smartphone, CreditCard, Wallet, CheckCircle2 } from "lucide-react";
+import { Loader2, Smartphone, CreditCard, CheckCircle2, Coins } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { supabase } from "@/integrations/supabase/client";
-import { TIP_AMOUNTS } from "@/lib/extreme";
+import { TIP_AMOUNTS, TIP_MIN, tipFee, tipNet, SUBSCRIPTION_FEE } from "@/lib/extreme";
+import { COIN_KES, COIN_PACKS } from "@/lib/coins";
+import { paystackCheckout } from "@/lib/paystackCheckout";
+
+export { pollLedger } from "@/lib/paystackCheckout";
 
 export type PayMode = "tip" | "subscription" | "topup";
-type Method = "wallet" | "mpesa" | "card";
+type Method = "mpesa" | "card";
 
 interface Props {
   open: boolean;
@@ -21,115 +23,54 @@ interface Props {
   onSuccess?: () => void;
 }
 
-const TITLES: Record<PayMode, string> = { tip: "Send a tip", subscription: "Subscribe", topup: "Top up wallet" };
+const TITLES: Record<PayMode, string> = { tip: "Send a tip", subscription: "Subscribe", topup: "Buy Prime Coins" };
 
-export async function pollLedger(reference: string, tries = 20): Promise<boolean> {
-  for (let i = 0; i < tries; i++) {
-    const { data } = await supabase.from("transactions" as never).select("reference").eq("reference", reference).maybeSingle();
-    if (data) return true;
-    // Fallback: ask the server to verify directly with Paystack in case the webhook is delayed.
-    if (i === 3 || i === 8 || i === 14) await supabase.functions.invoke("paystack-webhook", { body: { reference } });
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  return false;
-}
-
+/**
+ * Tips and creator subscriptions are paid by M-Pesa or card and settle straight to the creator's
+ * M-Pesa or bank through Paystack. Top-ups buy Prime Coins (1 coin = 50 KES), which can't be withdrawn.
+ */
 const TipAndSubscribeModal = ({ open, onOpenChange, mode, creatorId, creatorName, price, trackId, onSuccess }: Props) => {
-  const [method, setMethod] = useState<Method>(mode === "topup" ? "mpesa" : "wallet");
-  const [amount, setAmount] = useState<number>(mode === "subscription" ? price ?? 0 : mode === "topup" ? 500 : 50);
+  const [method, setMethod] = useState<Method>("mpesa");
+  const [amount, setAmount] = useState<number>(mode === "topup" ? 5 : TIP_MIN);
   const [custom, setCustom] = useState("");
-  const [balance, setBalance] = useState<number | null>(null);
+  const [saveCard, setSaveCard] = useState(true);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setDone(false);
-    setMethod(mode === "topup" ? "mpesa" : "wallet");
-    setAmount(mode === "subscription" ? price ?? 0 : mode === "topup" ? 500 : 50);
+    setMethod("mpesa");
+    setAmount(mode === "topup" ? 5 : TIP_MIN);
     setCustom("");
-    void supabase.rpc("wallet_my_balance").then(({ data }) => setBalance(Number(data ?? 0)));
-  }, [open, mode, price]);
+  }, [open, mode]);
 
-  const value = mode === "subscription" ? price ?? 0 : custom ? Number(custom) : amount;
-  const fee = Math.round(value * 0.15 * 100) / 100;
-  const net = Math.round((value - fee) * 100) / 100;
-
-  const finish = (msg: string) => {
-    setDone(true);
-    toast.success(msg);
-    onSuccess?.();
-    window.dispatchEvent(new Event("wallet:refresh"));
-  };
-
-  const payWithWallet = async () => {
-    if (!creatorId) return;
-    if (balance !== null && balance < value) { toast.error("Not enough wallet balance — top up first."); return; }
-    if (mode === "tip") {
-      if (!(await requestPin())) return;
-      const { error } = await supabase.rpc("prime_tip", { _recipient: creatorId, _amount: value });
-      if (error) throw error;
-      finish(`${value.toLocaleString()} KES sent to ${creatorName ?? "creator"}`);
-    } else {
-      if (!(await requestPin())) return;
-      const { error } = await supabase.rpc("creator_subscribe", { _creator_id: creatorId, _expected_price: Math.round(value) });
-      if (error) throw error;
-      finish("Subscribed for one month");
-    }
-  };
-
-  const payWithPaystack = async () => {
-    const { data, error } = await supabase.functions.invoke("initialize-paystack-payment", {
-      body: {
-        amount_kes: value, payment_type: mode, creator_id: creatorId, track_id: trackId,
-        method, callback_url: `${window.location.origin}/wallet`,
-      },
-    });
-    if (error || !data?.access_code) {
-      let msg = data?.error as string | undefined;
-      if (!msg && error) { try { msg = (await (error as { context?: Response }).context?.json())?.error; } catch { /* ignore */ } }
-      throw new Error(msg || "Couldn't start the payment");
-    }
-    const reference: string = data.reference;
-    // Small in-page checkout (Paystack popup) like before; fall back to the hosted page if it can't load.
-    let PaystackPop: (new () => { resumeTransaction: (code: string, cb: Record<string, unknown>) => void }) | null = null;
-    try { PaystackPop = (await import("@paystack/inline-js")).default as never; } catch { PaystackPop = null; }
-    if (!PaystackPop) {
-      try { localStorage.setItem("primegram:payReturn", JSON.stringify({ ref: reference, mode, path: window.location.pathname + window.location.search, at: Date.now() })); } catch { /* ignore */ }
-      window.location.assign(data.authorization_url);
-      await new Promise(() => undefined);
-      return;
-    }
-    const Pop = PaystackPop;
-    await new Promise<void>((resolve, reject) => {
-      new Pop().resumeTransaction(data.access_code, {
-        onSuccess: () => resolve(),
-        onCancel: () => reject(new Error("Payment cancelled")),
-        onError: (e: { message?: string }) => reject(new Error(e?.message || "Payment failed")),
-      });
-    });
-    toast.loading("Confirming payment…", { id: "ps-confirm" });
-    const ok = await pollLedger(reference);
-    toast.dismiss("ps-confirm");
-    if (!ok) throw new Error("Payment received but not confirmed yet. It will appear shortly.");
-    finish(mode === "topup" ? "Wallet topped up" : mode === "tip" ? "Tip sent 🎉" : "Subscription unlocked 🎉");
-  };
+  // Top-ups are counted in coins, tips in KES.
+  const picked = custom ? Number(custom) : amount;
+  const value = mode === "subscription" ? price ?? 0 : mode === "topup" ? Math.floor(picked) * COIN_KES : picked;
+  const fee = mode === "tip" ? tipFee(value) : Math.round(value * SUBSCRIPTION_FEE * 100) / 100;
+  const net = mode === "tip" ? tipNet(value) : Math.round((value - fee) * 100) / 100;
 
   const pay = async () => {
-    if (!Number.isFinite(value) || value < (mode === "topup" ? 10 : 5)) { toast.error("Enter a valid amount"); return; }
+    if (mode === "tip" && (!Number.isFinite(value) || value < TIP_MIN)) { toast.error(`The smallest tip is ${TIP_MIN} KES`); return; }
+    if (mode === "topup" && (!Number.isFinite(value) || value < COIN_KES)) { toast.error("Buy at least 1 Prime Coin"); return; }
+    if (mode === "subscription" && !(value > 0)) { toast.error("This creator hasn't set a price"); return; }
     setBusy(true);
     try {
-      if (method === "wallet") await payWithWallet(); else await payWithPaystack();
+      await paystackCheckout({
+        payment_type: mode, amount_kes: value, creator_id: creatorId, track_id: trackId, method,
+        add_card: mode === "topup" && method === "card" && saveCard,
+      });
+      setDone(true);
+      toast.success(mode === "topup" ? `${value / COIN_KES} Prime Coins added` : mode === "tip" ? "Tip sent 🎉" : "Subscription unlocked 🎉");
+      onSuccess?.();
+      window.dispatchEvent(new Event("wallet:refresh"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment failed");
     } finally { setBusy(false); }
   };
 
-  const methods: Array<{ id: Method; label: string; icon: typeof Wallet; hide?: boolean }> = [
-    { id: "wallet", label: `Wallet${balance !== null ? ` · ${balance.toLocaleString()}` : ""}`, icon: Wallet, hide: mode === "topup" },
-    { id: "mpesa", label: "M-Pesa", icon: Smartphone },
-    { id: "card", label: "Card", icon: CreditCard },
-  ];
+  const choices: readonly number[] = mode === "topup" ? COIN_PACKS : TIP_AMOUNTS;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -138,7 +79,7 @@ const TipAndSubscribeModal = ({ open, onOpenChange, mode, creatorId, creatorName
         {done ? (
           <div className="flex flex-col items-center gap-3 py-6">
             <CheckCircle2 className="h-12 w-12 text-emerald-400" />
-            <p className="text-sm">All done — thank you!</p>
+            <p className="text-sm">All done. Thank you!</p>
             <button className="depth-press rounded-xl bg-white/10 px-5 py-2 text-sm" onClick={() => onOpenChange(false)}>Close</button>
           </div>
         ) : (
@@ -146,38 +87,51 @@ const TipAndSubscribeModal = ({ open, onOpenChange, mode, creatorId, creatorName
             {mode !== "subscription" && (
               <div className="space-y-2">
                 <div className="grid grid-cols-3 gap-2">
-                  {(mode === "topup" ? [100, 500, 1000, 2000, 5000, 10000] : TIP_AMOUNTS).map((a) => (
+                  {choices.map((a) => (
                     <button key={a} onClick={() => { setAmount(a); setCustom(""); }}
-                      className={`depth-press rounded-xl border px-2 py-2 text-sm ${!custom && amount === a ? "border-violet-400 bg-violet-500/20" : "border-white/10 bg-white/5"}`}>
-                      {a.toLocaleString()}
+                      className={`depth-press flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-sm ${!custom && amount === a ? "border-violet-400 bg-violet-500/20" : "border-white/10 bg-white/5"}`}>
+                      {mode === "topup" ? <><Coins className="h-3.5 w-3.5 text-amber-300" />{a}</> : `${a.toLocaleString()} KES`}
                     </button>
                   ))}
                 </div>
-                <input value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="Custom amount (KES)"
+                <input value={custom} onChange={(e) => setCustom(e.target.value.replace(mode === "topup" ? /[^0-9]/g : /[^0-9.]/g, ""))}
+                  inputMode={mode === "topup" ? "numeric" : "decimal"}
+                  placeholder={mode === "topup" ? "Number of coins" : `Custom amount (at least ${TIP_MIN} KES)`}
                   className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-violet-400" />
               </div>
             )}
             {mode === "subscription" && <p className="text-3xl font-bold">{(price ?? 0).toLocaleString()} <span className="text-base font-normal text-white/60">KES / month</span></p>}
 
-            <div className="grid grid-cols-3 gap-2">
-              {methods.filter((m) => !m.hide).map((m) => (
-                <button key={m.id} onClick={() => setMethod(m.id)}
-                  className={`depth-press flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[11px] ${method === m.id ? "border-violet-400 bg-violet-500/20" : "border-white/10 bg-white/5"}`}>
-                  <m.icon className="h-5 w-5" />{m.label}
+            <div className="grid grid-cols-2 gap-2">
+              {([["mpesa", "M-Pesa", Smartphone], ["card", "Card", CreditCard]] as const).map(([id, label, Icon]) => (
+                <button key={id} onClick={() => setMethod(id)}
+                  className={`depth-press flex items-center justify-center gap-2 rounded-xl border px-2 py-3 text-xs ${method === id ? "border-violet-400 bg-violet-500/20" : "border-white/10 bg-white/5"}`}>
+                  <Icon className="h-4 w-4" />{label}
                 </button>
               ))}
             </div>
 
-            {mode !== "topup" && method !== "wallet" && (
-              <p className="text-xs text-white/60">Split: creator gets {net.toLocaleString()} KES (85%, Paystack's processing fee comes from this share); Primegram keeps {fee.toLocaleString()} KES (15%).</p>
+            {mode === "topup" && method === "card" && (
+              <label className="flex items-center gap-2 text-xs text-white/75">
+                <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} className="accent-violet-500" />
+                Save this card for Premium and future payments
+              </label>
             )}
-            {mode !== "topup" && method === "wallet" && <p className="text-xs text-white/60">Paid from your wallet. Creators receive 95%; Primegram keeps 5%.</p>}
+            {mode === "topup" && (
+              <p className="text-xs text-white/60">1 Prime Coin = {COIN_KES} KES. Coins are spent inside Primegram (boosts, reveals, Premium) and can't be withdrawn.</p>
+            )}
+            {mode === "tip" && (
+              <p className="text-xs text-white/60">{creatorName ?? "The creator"} gets {net.toLocaleString()} KES straight to their M-Pesa or bank; Primegram keeps {fee.toLocaleString()} KES (5 of every 50).</p>
+            )}
+            {mode === "subscription" && (
+              <p className="text-xs text-white/60">Paid to {creatorName ?? "the creator"}'s M-Pesa or bank: they get {net.toLocaleString()} KES (85%, Paystack's fee comes from this share); Primegram keeps {fee.toLocaleString()} KES.</p>
+            )}
 
             <button disabled={busy} onClick={() => void pay()}
               className="depth-press flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-60"
               style={{ background: "linear-gradient(135deg,#ef4444,#7c4dff 55%,#22c55e)" }}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {mode === "topup" ? "Top up" : mode === "tip" ? "Send tip" : "Subscribe"} · {Number.isFinite(value) ? value.toLocaleString() : 0} KES
+              {mode === "topup" ? `Buy ${value / COIN_KES || 0} coins` : mode === "tip" ? "Send tip" : "Subscribe"} · {Number.isFinite(value) ? value.toLocaleString() : 0} KES
             </button>
           </div>
         )}
