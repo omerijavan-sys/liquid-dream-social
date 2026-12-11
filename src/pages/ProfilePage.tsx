@@ -24,6 +24,8 @@ import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import StoryHighlights from "@/features/stories/StoryHighlights";
+import { PremiumRing, ProfileSongPill, accentOf, type ProfileSong } from "@/components/ProfilePerks";
+import { levelOfProfile } from "@/lib/premium";
 import { AuraDialog, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 
 interface Profile {
@@ -39,6 +41,9 @@ interface Profile {
   phone_verified?: boolean | null;
   is_official?: boolean | null;
   badge?: string | null;
+  profile_accent?: string | null;
+  profile_ring?: string | null;
+  profile_song?: ProfileSong | null;
 }
 
 const ProfilePage = () => {
@@ -65,6 +70,7 @@ const ProfilePage = () => {
   const [auraOpen, setAuraOpen] = useState(false);
   const aura = useAuraRank(user?.id);
   const glow = auraGlowStyle(aura?.aura ?? 0);
+  const myLevel = levelOfProfile(profile);
   const [reelTotal, setReelTotal] = useState(0);
   const [planOpen, setPlanOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -119,10 +125,10 @@ const ProfilePage = () => {
     const fetchData = async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified")
+        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified, profile_accent, profile_ring, profile_song")
         .eq("user_id", user.id)
         .single();
-      if (data) setProfile(data);
+      if (data) setProfile(data as unknown as Profile);
 
       const { count: followers } = await supabase
         .from("follows")
@@ -233,6 +239,7 @@ const ProfilePage = () => {
           <div className="relative">
             <input ref={avatarRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
             <button onClick={() => setAvatarOpen(true)} aria-label="View profile picture" className="depth-press relative">
+              <PremiumRing ring={profile?.profile_ring} level={myLevel}>
               <div style={glow} className={`prime-profile-avatar flex h-16 w-16 items-center justify-center overflow-hidden rounded-full ${Object.keys(glow).length ? "aura-glow" : ""}`}>
                 {profile?.avatar_url ? (
                   <img src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
@@ -242,6 +249,7 @@ const ProfilePage = () => {
                   </span>
                 )}
               </div>
+              </PremiumRing>
             </button>
             <button onClick={() => avatarRef.current?.click()} aria-label="Change profile picture" className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-primary flex items-center justify-center">
                 <Camera className="w-3 h-3 text-primary-foreground" />
@@ -253,8 +261,9 @@ const ProfilePage = () => {
             <button onClick={() => setListMode("following")} className="depth-press"><p className="text-base font-bold text-white">{myFollowing.size}</p><p className="text-[10px] text-white/65">Following</p></button>
           </div>
         </div>
-        <p className="text-sm font-bold text-white">{profile?.display_name || "User"}<VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>
+        <p className="text-sm font-bold text-white"><span style={{ color: accentOf(profile, myLevel) }}>{profile?.display_name || "User"}</span><VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>
         <p className="mt-1 text-xs text-white/60">{profile?.bio || "No bio yet"}</p>
+        <ProfileSongPill song={profile?.profile_song} level={myLevel} />
         {user && <ListeningNow userId={user.id} />}
         {user && <PublicVibe userId={user.id} />}
 
@@ -347,6 +356,7 @@ const ProfilePage = () => {
               ) : (
                 <img src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
               )}
+              {tab === "posts" && post.created_at && Date.parse(post.created_at) > Date.now() + 60_000 && <span className="absolute inset-x-0 top-0 bg-black/60 py-0.5 text-center text-[10px] font-semibold text-white">Scheduled · {new Date(post.created_at).toLocaleDateString()}</span>}
               {tab === "posts" && post.pinned_at ? <Pin className="absolute right-2 top-2 h-4 w-4 rotate-45 fill-white text-white drop-shadow" aria-label="Pinned" /> : post.media_type === "video" && <Film className="absolute right-2 top-2 h-4 w-4 text-white drop-shadow" />}
               <span className="absolute bottom-1 left-1.5 flex items-center gap-1 text-[10px] font-semibold text-white drop-shadow"><Eye className="h-3 w-3" />{(post.views_count ?? 0).toLocaleString()}</span>
             </motion.button>

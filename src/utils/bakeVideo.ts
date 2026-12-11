@@ -1,3 +1,4 @@
+import { hdUploadsOn } from "@/lib/mediaCompress";
 import { pickVideoMime } from "@/utils/media";
 /**
  * Burns a colour filter into a video by replaying it onto a canvas and recording the result (runs in real time).
@@ -79,4 +80,6 @@ export async function bakeImageFilter(src: File, css: string): Promise<File> {
 
 /** Shrinks heavy phone videos (big files or above 720p) to ~720p / 2.5 Mbps so they stream and decode smoothly. Light clips are returned untouched. */
 export const compressVideo = (src: File, onProgress?: (pct: number) => void) =>
-  bakeVideoFilter(src, "none", onProgress, { maxSide: 1280, bitrate: 2_500_000, onlyIfHeavy: true });
+  hdUploadsOn()
+    ? bakeVideoFilter(src, "none", onProgress, { maxSide: 1920, bitrate: 6_000_000, onlyIfHeavy: true })
+    : bakeVideoFilter(src, "none", onProgress, { maxSide: 1280, bitrate: 2_500_000, onlyIfHeavy: true });

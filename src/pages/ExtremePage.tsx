@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { TickIcon } from "@/components/VerifiedBadge";
 import CreatorTipButton from "@/components/CreatorTipButton";
 import MatchTab from "@/components/MatchTab";
+import PremiumStudio from "@/components/PremiumStudio";
 import { getGlobalTrendingMusic, searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
 
 const card = "rounded-2xl border border-amber-300/20 bg-[#0b0c0f]/75 p-4 shadow-[0_10px_30px_rgba(0,0,0,.24)] backdrop-blur-xl";
@@ -170,6 +171,8 @@ const VerifiedTab = ({ balance, refresh }: { balance: number | null; refresh: ()
           </div>
         )}
       </div>
+
+      <PremiumStudio />
 
       {TIERS.map(t => {
         const mine = active === t.id;

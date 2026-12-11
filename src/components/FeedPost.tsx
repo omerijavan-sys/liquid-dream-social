@@ -16,6 +16,7 @@ import { setOnList } from "@/lib/people";
 import { EditPostDialog, SaveToCollectionDialog } from "@/components/PostOwnerTools";
 import { useMute } from "@/contexts/MuteContext";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import CommentsSection from "@/components/CommentsSection";
@@ -459,7 +460,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 transition={{ duration: 0.4 }}
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <Heart className="w-20 h-20 fill-like text-like drop-shadow-2xl" />
+                <PremiumBigHeart />
               </motion.div>
             )}
           </AnimatePresence>
@@ -483,7 +484,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
           <div className="flex items-center gap-4 mb-3">
             <button onClick={() => setLike(!liked)} className="depth-press" aria-label={liked ? "Unlike" : "Like"}>
               <motion.div animate={liked ? { scale: [1, 1.3, 0.9, 1] } : {}} transition={{ duration: 0.4 }}>
-                <Heart className={`w-6 h-6 transition-colors ${liked ? "fill-like text-like" : "text-foreground"}`} />
+                <PremiumHeart liked={liked} />
               </motion.div>
             </button>
             <button onClick={() => { if (!commentsOn) { toast.info("Comments are turned off for this post"); return; } setShowComments((s) => !s); }} className={`depth-press ${commentsOn ? "" : "opacity-50"}`} aria-label="Comments"><MessageCircle className="w-6 h-6 text-foreground" /></button>
@@ -555,7 +556,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
           </div>
           <div className="p-4 space-y-2 max-h-[40vh] overflow-y-auto">
             <div className="flex items-center gap-4">
-              <button onClick={() => setLike(!liked)} aria-label="Like"><Heart className={`w-6 h-6 ${liked ? "fill-like text-like" : "text-foreground"}`} /></button>
+              <button onClick={() => setLike(!liked)} aria-label="Like"><PremiumHeart liked={liked} /></button>
               <button onClick={sharePost} aria-label="Share"><Send className="w-6 h-6 text-foreground" /></button>
               <div className="flex-1" />
               <button onClick={() => void toggleSave()} aria-label="Save"><Bookmark className={`w-6 h-6 ${saved ? "fill-foreground" : ""} text-foreground`} /></button>

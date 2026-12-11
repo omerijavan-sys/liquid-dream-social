@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { levelOfProfile } from "@/lib/premium";
 import { askAurora } from "@/services/auroraChatAi";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import VideoThumb from "@/components/VideoThumb";
@@ -17,6 +18,10 @@ import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 const HISTORY_KEY = "primegram-search-history";
 const readHistory = (): string[] => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } };
 
+/** Ultra members are featured at the top of people results (order is otherwise kept). */
+const featureUltra = <T extends Parameters<typeof levelOfProfile>[0]>(rows: T[]) =>
+  rows.map((r, i) => ({ r, i, top: levelOfProfile(r) >= 4 ? 0 : 1 })).sort((a, b) => a.top - b.top || a.i - b.i).map(x => x.r);
+
 const SearchPage = () => {
   const [aiTerms, setAiTerms] = useState<string[]>([]);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
@@ -32,7 +37,7 @@ const SearchPage = () => {
     });
     // Show suggested people right away, before any search.
     supabase.from("profiles").select("*").neq("user_id", user.id).order("created_at", { ascending: false }).limit(20)
-      .then(({ data }) => setResults(data || []));
+      .then(({ data }) => setResults(featureUltra(data || [])));
   }, [user]);
 
   const prefs = readContentPrefs();
@@ -86,7 +91,7 @@ const SearchPage = () => {
         : supabase.from("posts").select("*").neq("media_type", "story")
       ).ilike("caption", `%${q}%`).order("created_at", { ascending: false }).limit(60),
     ]);
-    setResults(data || []);
+    setResults(featureUltra(data || []));
     let found = posts || [];
     setAiTerms([]);
     // Ask in plain words ("funny videos from Nairobi"): Aurora turns the request into keywords (English + Swahili)

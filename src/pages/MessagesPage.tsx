@@ -24,6 +24,8 @@ import VoiceNoteText from "@/components/VoiceNoteText";
 import VideoThumb from "@/components/VideoThumb";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { getBlockedIds } from "@/utils/blocks";
+import { chatWallpaperCss, getChatWallpaper, onChatWallpaper } from "@/lib/chatWallpaper";
+import { usePremium } from "@/lib/premium";
 
 type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type SpeechRecognitionLike = {
@@ -72,6 +74,10 @@ interface Message {
 const MSG_COLS = "id, sender_id, receiver_id, content, created_at, read, media_url, media_type, shared_ref, reply_to, edited_at, deleted_at, reactions, hidden_by, ppv_item_id";
 
 const MessagesPage = () => {
+  const { premium: isPremium } = usePremium();
+  const [wallpaperId, setWallpaperId] = useState(getChatWallpaper);
+  useEffect(() => onChatWallpaper(() => setWallpaperId(getChatWallpaper())), []);
+  const wallpaper = isPremium ? chatWallpaperCss(wallpaperId) : "";
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -561,7 +567,7 @@ const MessagesPage = () => {
               </div>
             </div>
 
-            <div className="relative z-10 flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+            <div className="relative z-10 flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={wallpaper ? { background: wallpaper } : undefined}>
               {hasOlderMessages && (
                 <button onClick={() => void loadOlderMessages()} disabled={loadingOlderMessages} className="mx-auto flex items-center gap-2 rounded-full border border-amber-200/20 bg-white/[0.03] px-4 py-2 text-xs text-amber-100/80 disabled:opacity-50">
                   {loadingOlderMessages && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

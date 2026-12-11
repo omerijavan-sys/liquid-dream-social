@@ -1,5 +1,6 @@
 import { mediaStorage } from "@/lib/mediaStorage";
 import ComposerExtras, { EMPTY_EXTRAS, type ComposerExtrasValue } from "@/components/ComposerExtras";
+import { usePremium } from "@/lib/premium";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -75,6 +76,7 @@ const CreatePostPage = () => {
   const [textOnly, setTextOnly] = useState(false);
   const [caption, setCaption] = useState("");
   const [extras, setExtras] = useState<ComposerExtrasValue>(EMPTY_EXTRAS);
+  const { level: premiumLevel } = usePremium();
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const aiCaptionsOn = readContentPrefs().aiCaptions;
@@ -555,12 +557,19 @@ const CreatePostPage = () => {
       toast.error("Add a photo, video, or some text first");
       return;
     }
+    let scheduledFor: string | null = null;
+    if (extras.scheduleAt && premiumLevel >= 2) {
+      const at = new Date(extras.scheduleAt);
+      if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 2 * 60000) { toast.error("Pick a time at least a few minutes from now"); return; }
+      if (at.getTime() > Date.now() + 30 * 86400000) { toast.error("You can schedule up to 30 days ahead"); return; }
+      scheduledFor = at.toISOString();
+    }
     if (crushOn) rememberHandle(crushHandle);
     // Aurora's gentle safety check on the caption (never blocks, only asks)
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss, extras };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss, extras, scheduledFor };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -607,6 +616,7 @@ const CreatePostPage = () => {
         hide_likes: snap.extras.hideLikes,
         allow_comments: !snap.extras.commentsOff,
         ...(snap.file && snap.extras.altText.trim() ? { alt_text: snap.extras.altText.trim() } : {}),
+        ...(snap.scheduledFor ? { created_at: snap.scheduledFor } : {}),
       } as any).select("id").single();
       if (error) throw error;
       if (snap.extras.tags.length && created?.id) {
@@ -614,6 +624,7 @@ const CreatePostPage = () => {
         if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
       }
       window.dispatchEvent(new Event("prime:posted"));
+      if (snap.scheduledFor) toast.success(`Scheduled for ${new Date(snap.scheduledFor).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`);
     });
     setUploading(false);
     if (hadMedia) toast.info("Uploading in the background — you can keep browsing");
@@ -837,7 +848,7 @@ const CreatePostPage = () => {
               )}
             </div>
 
-            <ComposerExtras value={extras} onChange={setExtras} hasMedia={!!file} me={user?.id} />
+            <ComposerExtras value={extras} onChange={setExtras} hasMedia={!!file} me={user?.id} canSchedule={premiumLevel >= 2} onLockedSchedule={() => navigate("/extreme?tab=verified")} />
 
             {/* Background track + Primempire flag */}
             <div className="flex items-center gap-2 relative z-10">

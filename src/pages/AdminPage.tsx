@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { isActive, TIERS } from "@/lib/premium";
 import AdminReceipts from "@/components/admin/AdminReceipts";
+import AdminImpersonation from "@/components/admin/AdminImpersonation";
 import LiquidBackground from "@/components/LiquidBackground";
 import {
   Shield, Users, FileText, Video, MessageCircle, Flag, Trash2, ArrowLeft,
@@ -455,6 +456,7 @@ const AdminPage = () => {
               {full && <TabsTrigger value="revenue">Revenue</TabsTrigger>}
               {full && <TabsTrigger value="receipts">Receipts</TabsTrigger>}
               {full && <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>}
+              {full && <TabsTrigger value="impersonation">Impersonation</TabsTrigger>}
               {full && <TabsTrigger value="tickets">Support ({(tickets ?? []).filter((t: any) => t.status === "open").length})</TabsTrigger>}
               {full && <TabsTrigger value="audit">Audit log</TabsTrigger>}
               {full && <TabsTrigger value="team">Team</TabsTrigger>}
@@ -751,13 +753,15 @@ const AdminPage = () => {
               ))}
             </TabsContent>}
 
+            {full && <TabsContent value="impersonation" className="mt-4"><AdminImpersonation glass={glass} /></TabsContent>}
             {full && <TabsContent value="tickets" className="mt-4 space-y-3">
               <AuroraSupportCard nameFor={usernameFor} />
-              {(tickets ?? []).map((t: any) => (
+              {[...(tickets ?? [])].sort((a: any, b: any) => Number(b.status === "open") - Number(a.status === "open") || Number(!!b.priority) - Number(!!a.priority)).map((t: any) => (
                 <Card key={t.id} className={glass}>
                   <CardContent className="p-3 space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-medium">{t.subject}</span>
+                      {t.priority && <Badge className="bg-amber-500 text-black hover:bg-amber-500">Priority · Premium</Badge>}
                       <Badge variant="secondary" className="capitalize">{t.kind}</Badge>
                       <Badge variant={t.status === "open" ? "destructive" : "secondary"} className="capitalize">{t.status}</Badge>
                     </div>
