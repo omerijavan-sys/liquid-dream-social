@@ -2,7 +2,7 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye } from "lucide-react";
+import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star } from "lucide-react";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,6 +69,7 @@ interface StoryView {
   music_start?: number | null;
   music_len?: number | null;
   music_volume?: number | null;
+  close_friends?: boolean;
   progress?: number;
 }
 
@@ -79,6 +80,8 @@ const StoriesBar = () => {
   const [viewingStory, setViewingStory] = useState<StoryView | null>(null);
   const [uploading, setUploading] = useState(false);
   const [storyTrack, setStoryTrack] = useState<GlobalMusicTrack | null>(null);
+  // Story audience, like Instagram: everyone who can see your stories, or only your Close friends list.
+  const [audience, setAudience] = useState<"everyone" | "close_friends">("everyone");
   const [musicOpen, setMusicOpen] = useState(false);
   const [musicQuery, setMusicQuery] = useState("");
   const [musicResults, setMusicResults] = useState<GlobalMusicTrack[]>([]);
@@ -160,20 +163,28 @@ const StoriesBar = () => {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data } = await supabase
         .from("posts")
-        .select("id, media_url, user_id, created_at, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume")
+        .select("id, media_url, user_id, created_at, visibility, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume")
         .eq("media_type", "story")
         .gte("created_at", twentyFourHoursAgo)
         .order("created_at", { ascending: false })
-        .limit(30);
+        .limit(60);
+      // Muted people's stories stay out of the row (Settings › Muted accounts). They aren't told.
+      const me = (await supabase.auth.getSession()).data.session?.user.id;
+      const muted = new Set<string>();
+      if (me) {
+        const { data: mutes } = await supabase.from("user_mutes").select("muted_id, mute_stories").eq("owner_id", me);
+        for (const m of mutes ?? []) if (m.mute_stories !== false) muted.add(m.muted_id);
+      }
+      const rows = (data ?? []).filter(s => !muted.has(s.user_id));
 
-      if (data && data.length > 0) {
-        const userIds = [...new Set(data.map(s => s.user_id))];
+      if (rows.length > 0) {
+        const userIds = [...new Set(rows.map(s => s.user_id))];
         const { data: profiles } = await supabase
           .from("profiles")
           .select("user_id, display_name, avatar_url")
           .in("user_id", userIds);
         const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
-        setStories(data.map(s => ({
+        setStories(rows.map(s => ({
           id: s.id,
           user_id: s.user_id,
           image_url: s.media_url || "",
@@ -188,8 +199,9 @@ const StoriesBar = () => {
           music_start: (s as any).music_start,
           music_len: (s as any).music_len,
           music_volume: (s as any).music_volume,
+          close_friends: s.visibility === "close_friends",
         })));
-      }
+      } else setStories([]);
     };
     fetchStories();
     const again = () => { void fetchStories(); };
@@ -318,6 +330,7 @@ const StoriesBar = () => {
     const uid = user.id;
     const name = user.user_metadata?.full_name || "You";
     const track = storyTrack;
+    const closeFriends = audience === "close_friends";
     const isVideo = file.type.startsWith("video/");
     setUploading(true);
     runInBackground("Posting your story", async (progress) => {
@@ -332,6 +345,7 @@ const StoriesBar = () => {
         media_url: publicUrl,
         media_type: "story",
         caption: "Story",
+        visibility: closeFriends ? "close_friends" : "public",
         music_title: track?.title ?? null,
         music_artist: track?.artist ?? null,
         music_art_url: track?.artwork ?? null,
@@ -354,6 +368,7 @@ const StoriesBar = () => {
         music_art_url: track?.artwork,
         music_url: track?.streamUrl,
         music_youtube_id: track?.id,
+        close_friends: closeFriends,
       }, ...prev]);
     }, () => setUploading(false));
   };
@@ -406,7 +421,7 @@ const StoriesBar = () => {
           ))}
           {groups.map((g, i) => (
             <div key={g[0].user_id} className="relative shrink-0">
-              <StoryBubble name={g[0].display_name} imageUrl={g[0].cover_url} initial={g[0].display_name[0]} gradient="linear-gradient(135deg, hsl(350, 80%, 58%), hsl(280, 70%, 55%))" hasNew={g[0].user_id === user?.id || g.some(isUnseen)} index={i + 1} onClick={() => openStory(g.find(isUnseen) ?? g[0])} />
+              <StoryBubble name={g[0].display_name} imageUrl={g[0].cover_url} initial={g[0].display_name[0]} gradient={g.some(x => x.close_friends && isUnseen(x)) ? "linear-gradient(135deg, hsl(142, 70%, 45%), hsl(150, 80%, 38%))" : "linear-gradient(135deg, hsl(350, 80%, 58%), hsl(280, 70%, 55%))"} hasNew={g[0].user_id === user?.id || g.some(isUnseen)} index={i + 1} onClick={() => openStory(g.find(isUnseen) ?? g[0])} />
               {g.length > 1 && <span aria-label={`${g.length} stories`} className="pointer-events-none absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-background bg-primary px-1 text-[10px] font-bold text-primary-foreground">{g.length}</span>}
             </div>
           ))}
@@ -417,6 +432,10 @@ const StoriesBar = () => {
             {storyTrack ? `Story music: ${storyTrack.title}` : "Add music to your story"}
           </button>
           {storyTrack && <button type="button" onClick={() => setStoryTrack(null)} className="text-xs text-muted-foreground">Remove</button>}
+          <button type="button" aria-pressed={audience === "close_friends"} onClick={() => setAudience(a => (a === "close_friends" ? "everyone" : "close_friends"))}
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${audience === "close_friends" ? "bg-green-600 text-white" : "border border-border bg-secondary/60 text-foreground"}`}>
+            <Star className={`h-3.5 w-3.5 ${audience === "close_friends" ? "fill-white" : ""}`} />Close friends
+          </button>
         </div>
         {musicOpen && (
           <div className="mt-3 rounded-2xl border border-border bg-card p-3">
@@ -470,6 +489,7 @@ const StoriesBar = () => {
                     {viewingStory.display_name}
                   </button>
                   <span className="text-muted-foreground text-xs">{new Date(viewingStory.created_at).toLocaleTimeString()}</span>
+                  {viewingStory.close_friends && <span className="flex items-center gap-1 rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-semibold text-white"><Star className="h-3 w-3 fill-white" />Close friends</span>}
                 </div>
                 <Button variant="secondary" size="icon" aria-label="Close story" onClick={() => setViewingStory(null)} className="w-8 h-8 rounded-full"><X /></Button>
               </div>

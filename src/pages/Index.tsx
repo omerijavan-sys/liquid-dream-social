@@ -1,32 +1,59 @@
 import HomeReelCard from "@/components/HomeReelCard";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import { useState, useEffect, useRef, useCallback } from "react";
-import TopNavBar from "@/components/TopNavBar";
+import TopNavBar, { type FeedMode } from "@/components/TopNavBar";
 import GlassTabBar from "@/components/GlassTabBar";
-import AuroraHud from "@/components/AuroraHud";
-import DailyDrops from "@/features/drops/DailyDrops";
-import ChallengeBanner from "@/features/challenges/ChallengeBanner";
 import { FeedSkeleton } from "@/components/PostSkeleton";
-import WrappedBanner from "@/features/vibe/WrappedBanner";
 import { getBlockedIds } from "@/utils/blocks";
-import TrendingStrip from "@/components/TrendingStrip";
 import SuggestedPeopleStrip from "@/components/SuggestedPeopleStrip";
+import { listIds } from "@/lib/people";
+import { supabase as sb } from "@/integrations/supabase/client";
 import { useCoverBackfill } from "@/hooks/useCoverBackfill";
 import StoriesBar from "@/components/StoriesBar";
 import FloatingActions from "@/components/FloatingActions";
-import UploadStrip from "@/components/UploadStrip";
 import FeedPost from "@/components/FeedPost";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { timeAgo } from "@/utils/timeAgo";
-import { Film, Heart, Loader2, MessageCircle, Play, Plus, RefreshCw, WalletCards } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { CheckCircle2, Loader2 } from "lucide-react";
+import MediaViewer, { type ViewerPost } from "@/components/MediaViewer";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 const FEED_PAGE_SIZE = 20;
+const MODE_KEY = "primegram:feedMode";
+
+/** People you muted (posts) are left out of the feed; they aren't told. */
+const getMutedPostIds = async (me: string): Promise<Set<string>> => {
+  const { data, error } = await sb.from("user_mutes").select("muted_id, mute_posts").eq("owner_id", me);
+  if (error) return new Set();
+  return new Set((data ?? []).filter((m) => m.mute_posts !== false).map((m) => m.muted_id));
+};
+
+/** /?post=<id> (share links, notifications, your activity) opens that post on top of Home. */
+const PostDeepLink = () => {
+  const [params, setParams] = useSearchParams();
+  const id = params.get("post");
+  const [post, setPost] = useState<ViewerPost | null>(null);
+  useEffect(() => {
+    if (!id) { setPost(null); return; }
+    let cancelled = false;
+    void sb.from("posts").select("id, user_id, media_url, media_type, caption, likes_count, views_count").eq("id", id).maybeSingle().then(({ data }) => {
+      if (cancelled) return;
+      if (!data) { toast.error("This post isn't available"); setParams({}, { replace: true }); return; }
+      setPost(data);
+    });
+    return () => { cancelled = true; };
+  }, [id, setParams]);
+  return <MediaViewer post={post} onClose={() => { setPost(null); setParams({}, { replace: true }); }} />;
+};
 
 const Index = () => {
-  const navigate = useNavigate();
+  const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
+    const saved = localStorage.getItem(MODE_KEY);
+    return saved === "following" || saved === "favorites" ? saved : "for_you";
+  });
+  const setFeedMode = (m: FeedMode) => { localStorage.setItem(MODE_KEY, m); setFeedModeState(m); window.scrollTo({ top: 0 }); };
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
@@ -54,43 +81,43 @@ const Index = () => {
     }
     const page = reset ? 0 : pageRef.current;
     try {
-      const reelsPromise = page === 0
+      const reelsPromise = page === 0 && feedMode === "for_you"
         ? supabase.from("reels").select("*").is("source_post_id", null).order("created_at", { ascending: false }).limit(15)
         : Promise.resolve({ data: [] as any[] });
-      const [{ data, error }, { data: follows, error: followsError }, { data: reelRows }] = await Promise.all([
-        supabase
-          .from("posts")
-          .select("*")
-          .neq("media_type", "story")
-          .eq("is_adult", false)
-          .order("created_at", { ascending: false })
-          .range(page * FEED_PAGE_SIZE, page * FEED_PAGE_SIZE + FEED_PAGE_SIZE - 1),
+      const [{ data: follows, error: followsError }, { data: reelRows }, muted, favorites] = await Promise.all([
         currentUserId
           ? supabase.from("follows").select("following_id").eq("follower_id", currentUserId)
           : Promise.resolve({ data: [], error: null }),
         reelsPromise,
+        currentUserId ? getMutedPostIds(currentUserId) : Promise.resolve(new Set<string>()),
+        currentUserId && feedMode === "favorites" ? listIds(currentUserId, "user_favorites").catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
       ]);
-
-      if (error) throw error;
       if (followsError) throw followsError;
       const followedIds = [...new Set((follows ?? []).map(follow => follow.following_id))];
-      const followedPostResult = page === 0 && followedIds.length
+      // For you: everything, people you follow first. Following / Favorites: only those people, newest first.
+      const onlyIds = feedMode === "following" ? [...followedIds, ...(currentUserId ? [currentUserId] : [])] : feedMode === "favorites" ? [...favorites] : null;
+      let base = supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false);
+      if (onlyIds) base = base.in("user_id", onlyIds.length ? onlyIds : ["00000000-0000-0000-0000-000000000000"]);
+      const { data, error } = await base.order("created_at", { ascending: false }).range(page * FEED_PAGE_SIZE, page * FEED_PAGE_SIZE + FEED_PAGE_SIZE - 1);
+      if (error) throw error;
+      const followedPostResult = page === 0 && !onlyIds && followedIds.length
         ? await supabase.from("posts").select("*").in("user_id", followedIds).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE)
         : { data: [] as typeof data, error: null };
       if (followedPostResult.error) throw followedPostResult.error;
       const blockedIds = await getBlockedIds();
       const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? [])].map(post => [post.id, post])).values()];
-      const postRows = await dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id)), postMediaUrls);
+      // Archived posts stay on the owner's account only (the database already hides them from everyone else).
+      const postRows = await dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id) && !muted.has(post.user_id) && !(post as { archived_at?: string | null }).archived_at), postMediaUrls);
       const rows = [
         ...postRows,
         ...(await dropDeadMedia((reelRows ?? []) as any[], (r: any) => [r.video_url])).map(r => ({ ...r, _reel: true, media_url: r.video_url, media_type: "video" })),
-      ].filter(r => !blockedIds.has(r.user_id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-      hasMoreRef.current = postRows.length === FEED_PAGE_SIZE;
+      ].filter(r => !blockedIds.has(r.user_id) && !muted.has(r.user_id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      hasMoreRef.current = (data ?? []).length === FEED_PAGE_SIZE;
       setHasMore(hasMoreRef.current);
       pageRef.current = page + 1;
       if (rows.length) {
         const followed = new Set((follows || []).map(f => f.following_id));
-        const sorted = [...rows].sort((a, b) => {
+        const sorted = onlyIds ? rows : [...rows].sort((a, b) => {
           const followedDifference = Number(!followed.has(a.user_id)) - Number(!followed.has(b.user_id));
           return followedDifference || Date.parse(b.created_at) - Date.parse(a.created_at);
         });
@@ -121,7 +148,7 @@ const Index = () => {
         void fetchPosts(true);
       }
     }
-  }, [currentUserId]);
+  }, [currentUserId, feedMode]);
 
   useEffect(() => {
     void fetchPosts(true);
@@ -167,45 +194,18 @@ const Index = () => {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
-      <TopNavBar />
+      <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
 
       <main className="relative z-10 pt-14 pb-24">
-        <div className="mt-2 mb-4">
+        <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
-        <AuroraHud />
-        <DailyDrops />
-        <ChallengeBanner />
-        <WrappedBanner />
-        <SuggestedPeopleStrip />
-        <TrendingStrip />
-        <div className="mb-5 px-4">
-          <div className="liquid-glass-elevated rounded-[2rem] p-4">
-            <div className="relative z-10 mb-3 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-primary/70">Primegram now</p>
-                <p className="mt-1 text-sm font-semibold text-foreground">Your world, in one liquid space</p>
-              </div>
-              <button type="button" onClick={() => void fetchPosts(true)} aria-label="Refresh feed" title="Refresh feed" className="depth-press rounded-full p-2 text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <RefreshCw className={`h-5 w-5 ${loading ? "animate-spin" : ""}`} />
-              </button>
-            </div>
-            <div className="-mx-1 mb-2"><UploadStrip /></div>
-            <div className="relative z-10 grid grid-cols-4 gap-2">
-              {[
-                { label: "Create", icon: Plus, path: "/create", color: "text-amber-300 bg-amber-300/15" },
-                { label: "Messages", icon: MessageCircle, path: "/messages", color: "text-cyan-300 bg-cyan-300/15" },
-                { label: "Wallet", icon: WalletCards, path: "/wallet", color: "text-emerald-300 bg-emerald-300/15" },
-                { label: "Reels", icon: Film, path: "/reels", color: "text-fuchsia-300 bg-fuchsia-300/15" },
-              ].map(({ label, icon: Icon, path, color }) => (
-                <button key={label} onClick={() => (path === "/create" ? window.dispatchEvent(new CustomEvent("prime:create-menu")) : navigate(path))} className="depth-press flex flex-col items-center gap-1.5 rounded-2xl lg p-2.5 text-[10px] text-muted-foreground">
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${color}`}><Icon className="h-4 w-4" /></span>
-                  {label}
-                </button>
-              ))}
-            </div>
+        {feedMode !== "for_you" && (
+          <div className="flex items-center justify-between px-4 pb-2 pt-1">
+            <p className="text-sm font-semibold text-foreground">{feedMode === "following" ? "Following" : "Favorites"}</p>
+            <button type="button" onClick={() => setFeedMode("for_you")} className="text-xs font-semibold text-primary">Back to For you</button>
           </div>
-        </div>
+        )}
         <div className="px-4">
           {posts.length === 0 && loading ? (
             <FeedSkeleton />
@@ -214,19 +214,21 @@ const Index = () => {
               <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
                 <span className="text-2xl relative z-10">📷</span>
               </div>
-              <p className="text-foreground font-semibold mb-1">Your feed is ready</p>
-              <p className="text-sm text-muted-foreground">No posts yet. Create your first post to get started.</p>
+              <p className="text-foreground font-semibold mb-1">{feedMode === "favorites" ? "No favorites yet" : feedMode === "following" ? "Nothing from people you follow yet" : "Your feed is ready"}</p>
+              <p className="text-sm text-muted-foreground">{feedMode === "favorites" ? "Add people to Favorites from a post's ⋯ menu or Settings › Favorites. Their posts show up here." : feedMode === "following" ? "Follow people to see their posts here, newest first." : "No posts yet. Create your first post to get started."}</p>
             </div>
           ) : (
             posts.map((post, i) => post._reel ? (
               <HomeReelCard key={`reel-${post.id}`} reel={post} timeAgo={timeAgo(post.created_at)} />
             ) : (
+              <div key={post.id}>
+              {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
               <FeedPost
                 key={post.id}
                 image={post.media_url || ""}
                 poster={post.thumbnail_url}
                 mediaType={post.media_type || "image"}
-                username={post.profile?.display_name || "User"}
+                username={post.profile?.username || post.profile?.display_name || "User"}
                 avatar={post.profile?.avatar_url || (post.profile?.display_name || "U")[0].toUpperCase()}
                 caption={post.caption || ""}
                 likes={post.likes_count || 0}
@@ -243,6 +245,7 @@ const Index = () => {
                 allowComments={(post as any).allow_comments !== false}
                 hideLikes={!!(post as any).hide_likes}
                 location={(post as any).location ?? null}
+                altText={(post as any).alt_text ?? null}
                 music={post.music_title ? {
                   title: post.music_title,
                   artist: post.music_artist,
@@ -254,16 +257,20 @@ const Index = () => {
                   volume: (post as any).music_volume,
                 } : null}
               />
+              </div>
             ))
           )}
           {posts.length > 0 && (
             <div ref={endRef} className="flex min-h-12 items-center justify-center py-4">
-              {loading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
+              {loading ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : !hasMore && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-5 w-5 text-primary" />You're all caught up</p>
+              )}
             </div>
           )}
         </div>
       </main>
 
+      <PostDeepLink />
       <FloatingActions />
       <GlassTabBar />
     </div>

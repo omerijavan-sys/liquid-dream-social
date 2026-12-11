@@ -98,25 +98,24 @@ function useItems(s: ReturnType<typeof useProfileStats>): Item[] {
   }, [s]);
 }
 
-/** Money the creator earned in the last 30 days (tips, subscriptions and referral rewards). Owner only. */
+/** Money the creator earned in the last 30 days (tips and subscriptions). Owner only. */
 function useEarnings(userId: string, enabled: boolean) {
-  const [e, setE] = useState<{ tips: number; other: number; referral: number; loading: boolean }>({ tips: 0, other: 0, referral: 0, loading: true });
+  const [e, setE] = useState<{ tips: number; other: number; loading: boolean }>({ tips: 0, other: 0, loading: true });
   useEffect(() => {
     if (!enabled) return;
     let dead = false;
     void (async () => {
       try {
         const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-        const [{ data: tx }, { data: wt }, { data: ref }] = await Promise.all([
+        const [{ data: tx }, { data: wt }] = await Promise.all([
           supabase.from("transactions").select("creator_net_kes, payment_type").eq("creator_id", userId).eq("status", "success").gte("created_at", since),
           supabase.from("wallet_transactions").select("amount").eq("user_id", userId).eq("type", "receive").gte("created_at", since),
-          (supabase.rpc as any)("my_referral_earnings"), // eslint-disable-line @typescript-eslint/no-explicit-any
         ]);
         const net = (tx ?? []).filter(t => t.payment_type !== "topup");
         const tipNet = net.filter(t => t.payment_type === "tip").reduce((n, t) => n + Number(t.creator_net_kes), 0);
         const otherNet = net.filter(t => t.payment_type !== "tip").reduce((n, t) => n + Number(t.creator_net_kes), 0);
         const walletTips = (wt ?? []).reduce((n, t) => n + Number(t.amount), 0);
-        if (!dead) setE({ tips: tipNet + walletTips, other: otherNet, referral: Number((ref as { last30?: number } | null)?.last30 ?? 0), loading: false });
+        if (!dead) setE({ tips: tipNet + walletTips, other: otherNet, loading: false });
       } catch { if (!dead) setE(x => ({ ...x, loading: false })); }
     })();
     return () => { dead = true; };
@@ -251,8 +250,8 @@ export const AnalyticsDialog = ({ userId, isOwner, open, onOpenChange }: { userI
             {isOwner && !earn.loading && (
               <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3">
                 <p className="text-xs font-semibold text-emerald-300">Earnings, last 30 days</p>
-                <p className="mt-0.5 text-lg font-bold text-foreground">KES {(earn.tips + earn.other + earn.referral).toLocaleString()}</p>
-                <p className="text-[11px] text-muted-foreground">Tips KES {earn.tips.toLocaleString()} · Subscriptions KES {earn.other.toLocaleString()} · Referrals KES {earn.referral.toLocaleString()}</p>
+                <p className="mt-0.5 text-lg font-bold text-foreground">KES {(earn.tips + earn.other).toLocaleString()}</p>
+                <p className="text-[11px] text-muted-foreground">Tips KES {earn.tips.toLocaleString()} · Subscriptions KES {earn.other.toLocaleString()}</p>
               </div>
             )}
             {best && <p className="rounded-xl bg-primary/10 p-3 text-xs text-foreground">Best time to post: <strong>{best.label}</strong>. Your posts around then get the most likes.</p>}

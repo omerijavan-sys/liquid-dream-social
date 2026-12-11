@@ -31,7 +31,7 @@ const FollowRequests = () => {
 
   const respond = async (requesterId: string, accept: boolean) => {
     setBusy(requesterId);
-    const { error } = await supabase.rpc("respond_follow_request", { _requester: requesterId, _accept: accept });
+    const { error } = await supabase.rpc("respond_follow_request", { p_requester: requesterId, p_accept: accept });
     setBusy(null);
     if (error) { toast.error("Couldn't update the request. Try again."); return; }
     setRequests((r) => r.filter((x) => x.requester_id !== requesterId));

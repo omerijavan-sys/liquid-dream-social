@@ -12,6 +12,7 @@ import PostMusicPlayer, { type PostMusic } from "@/components/PostMusicPlayer";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 export interface ViewerPost {
+  user_id?: string;
   id: string;
   media_url: string | null;
   media_type: string | null;
@@ -106,7 +107,7 @@ const MediaViewer = ({ post, onClose }: { post: ViewerPost | null; onClose: () =
               {showComments && (
                 <div className="absolute inset-x-0 bottom-0 z-30 max-h-[70%] overflow-y-auto rounded-t-3xl border-t border-white/15 bg-background p-4 text-foreground">
                   <div className="mb-2 flex items-center justify-between"><span className="font-semibold">Comments</span><button onClick={() => setShowComments(false)} aria-label="Close comments"><X className="h-5 w-5" /></button></div>
-                  <CommentsSection postId={post.id} onCountChange={setComments} />
+                  <CommentsSection postId={post.id} postOwnerId={post.user_id} onCountChange={setComments} />
                 </div>
               )}
             </>

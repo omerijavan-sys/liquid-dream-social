@@ -7,6 +7,7 @@ import { useMute } from "@/contexts/MuteContext";
 import { supabase } from "@/integrations/supabase/client";
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import CommentsSection from "@/components/CommentsSection";
+import RichText from "@/components/RichText";
 import ShareSheet from "@/components/ShareSheet";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import type { ViewerPost } from "@/components/MediaViewer";
@@ -141,7 +142,7 @@ export default function ProfilePostsViewer({
                 </div>
                 <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pr-20">
                   {post.music?.title && <div className="text-white"><PostMusicPlayer music={post.music} /></div>}
-                  {post.caption && <p className="line-clamp-3 text-sm">{post.caption}</p>}
+                  {post.caption && <p className="line-clamp-3 text-sm"><RichText text={post.caption} className="[&_button]:text-white [&_button]:underline" /></p>}
                   <p className="text-[11px] text-white/65">{(index === activeIndex ? views : (post.views_count ?? 0)).toLocaleString()} views</p>
                 </div>
               </section>
@@ -150,7 +151,7 @@ export default function ProfilePostsViewer({
           {commentsOpen && activePost && (
             <div className="absolute inset-x-0 bottom-0 z-30 max-h-[70%] overflow-y-auto rounded-t-3xl border-t border-white/15 bg-background p-4 text-foreground">
               <div className="mb-2 flex items-center justify-between"><span className="font-semibold">Comments</span><button onClick={() => setCommentsOpen(false)} aria-label="Close comments"><X className="size-5" /></button></div>
-              <CommentsSection postId={activePost.id} onCountChange={setComments} />
+              <CommentsSection postId={activePost.id} postOwnerId={activePost.user_id} onCountChange={setComments} />
             </div>
           )}
         </DialogContent>

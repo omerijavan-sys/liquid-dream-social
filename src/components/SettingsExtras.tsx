@@ -16,7 +16,7 @@ const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message
 type PrivacyState = { is_private: boolean; show_activity: boolean; allow_tags: boolean; allow_dms: boolean };
 const PRIVACY_DEFAULT: PrivacyState = { is_private: false, show_activity: true, allow_tags: true, allow_dms: true };
 
-export const PrivacyPanel = () => {
+export const PrivacyPanel = ({ only }: { only?: Array<keyof PrivacyState> } = {}) => {
   const { user } = useAuth();
   const [state, setState] = useState<PrivacyState>(PRIVACY_DEFAULT);
   const [loading, setLoading] = useState(true);
@@ -24,8 +24,12 @@ export const PrivacyPanel = () => {
   useEffect(() => {
     if (!user) return;
     void (async () => {
-      const { data } = await supabase.from("user_settings" as never).select("is_private, show_activity, allow_tags, allow_dms").eq("user_id", user.id).maybeSingle();
-      if (data) setState({ ...PRIVACY_DEFAULT, ...(data as Partial<PrivacyState>) });
+      const [{ data }, { data: profile }] = await Promise.all([
+        supabase.from("user_settings").select("is_private, show_activity, allow_tags, allow_dms").eq("user_id", user.id).maybeSingle(),
+        supabase.from("profiles").select("is_private").eq("user_id", user.id).maybeSingle(),
+      ]);
+      // Who can see your posts is decided by the profile's setting, so that's the one shown.
+      setState({ ...PRIVACY_DEFAULT, ...(data ?? {}), ...(profile ? { is_private: !!profile.is_private } : {}) });
       setLoading(false);
     })();
   }, [user]);
@@ -34,7 +38,12 @@ export const PrivacyPanel = () => {
     if (!user) return;
     const next = { ...state, [key]: !state[key] };
     setState(next);
-    const { error } = await supabase.from("user_settings" as never).upsert({ user_id: user.id, ...next, updated_at: new Date().toISOString() } as never);
+    if (key === "is_private") {
+      const { error: profileError } = await supabase.from("profiles").update({ is_private: next.is_private }).eq("user_id", user.id);
+      if (profileError) { setState(state); toast.error(errMsg(profileError, "Couldn't change account privacy")); return; }
+      toast.success(next.is_private ? "Your account is private" : "Your account is public");
+    }
+    const { error } = await supabase.from("user_settings").upsert({ user_id: user.id, [key]: next[key], updated_at: new Date().toISOString() } as { user_id: string } & Partial<PrivacyState>, { onConflict: "user_id" });
     if (error) { setState(state); toast.error(errMsg(error, "Couldn't save setting")); }
   };
 
@@ -51,7 +60,7 @@ export const PrivacyPanel = () => {
   ];
   return (
     <div className="space-y-3">
-      {items.map(([key, label]) => (
+      {items.filter(([key]) => !only || only.includes(key)).map(([key, label]) => (
         <div key={key} className={`${card} flex items-center justify-between gap-3`}>
           <span className="min-w-0">
             <span className="block text-sm text-foreground">{label}</span>

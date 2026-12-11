@@ -12,15 +12,26 @@ vi.mock("@/hooks/useRole", () => ({ useRoles: () => ({ isAdmin: false }) }));
 import SettingsPage from "@/pages/SettingsPage";
 
 describe("settings main screen", () => {
-  it("shows grouped rows, filters with search, and keeps sign out", async () => {
+  it("shows Instagram-style groups, filters with search, and keeps log out", async () => {
     render(<MemoryRouter><SettingsPage /></MemoryRouter>);
-    expect(screen.getByText("Account")).toBeInTheDocument();
-    expect(screen.getByText("Privacy")).toBeInTheDocument();
-    expect(screen.getByText("Sign out")).toBeInTheDocument();
+    expect(screen.getByText("Your account")).toBeInTheDocument();
+    expect(screen.getByText("Who can see your content")).toBeInTheDocument();
+    expect(screen.getByText("Account privacy")).toBeInTheDocument();
+    expect(screen.getByText("Hidden words")).toBeInTheDocument();
+    expect(screen.getByText("Close friends")).toBeInTheDocument();
+    expect(screen.getByText(/^Log out/)).toBeInTheDocument();
+    expect(screen.getByText("Add account")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "wallet" } });
     expect(screen.getByText("Wallet")).toBeInTheDocument();
-    expect(screen.queryByText("Privacy")).toBeNull();
+    expect(screen.queryByText("Account privacy")).toBeNull();
     fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "zzzz" } });
     expect(screen.getByText(/No settings match/)).toBeInTheDocument();
+  });
+
+  it("opens a screen straight from a link, like the profile menu's Time management", () => {
+    render(<MemoryRouter initialEntries={["/settings?panel=time"]}><SettingsPage /></MemoryRouter>);
+    expect(screen.getByText("Time management")).toBeInTheDocument();
+    expect(screen.getByText("Daily limit")).toBeInTheDocument();
+    expect(screen.getByLabelText("Quiet mode")).toBeInTheDocument();
   });
 });

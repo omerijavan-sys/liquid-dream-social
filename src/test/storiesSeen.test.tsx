@@ -17,7 +17,7 @@ const tables: Record<string, unknown[]> = {
     { user_id: "bob", display_name: "Bob", avatar_url: null, username: "bob" },
   ],
   // I've already watched Bob's story; Bob has watched mine.
-  story_views: [{ story_id: "b1", viewer_id: "bob", viewed_at: at(100) }],
+  story_views: [{ post_id: "b1", viewer_id: "bob", viewed_at: at(100) }],
 };
 const upserts: unknown[] = [];
 const chain = (data: unknown): any => {
@@ -50,7 +50,7 @@ describe("story views", () => {
     });
     fireEvent.click(screen.getByText("Ann"));
     await screen.findByRole("dialog", { name: "Story viewer" });
-    await waitFor(() => expect(upserts).toContainEqual({ t: "story_views", row: { story_id: "a1", viewer_id: "me" } }));
+    await waitFor(() => expect(upserts).toContainEqual({ t: "story_views", row: { post_id: "a1", viewer_id: "me" } }));
   });
 
   it("shows who has seen your own story instead of reactions", async () => {

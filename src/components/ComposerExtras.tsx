@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { AtSign, ChevronDown, MapPin, Settings2, Type, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { personName, searchPeople, type Person } from "@/lib/people";
+
+export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean };
+export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false };
+
+/** Instagram's options under the caption: tag people, add location, alt text and advanced settings. */
+const ComposerExtras = ({ value, onChange, hasMedia, me }: { value: ComposerExtrasValue; onChange: (v: ComposerExtrasValue) => void; hasMedia: boolean; me?: string }) => {
+  const [open, setOpen] = useState<null | "tags" | "location" | "alt" | "advanced">(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Person[]>([]);
+  const set = (patch: Partial<ComposerExtrasValue>) => onChange({ ...value, ...patch });
+
+  useEffect(() => {
+    if (open !== "tags" || !query.trim()) { setResults([]); return; }
+    const t = window.setTimeout(() => void searchPeople(query, 10).then((r) => setResults(r.filter((p) => p.user_id !== me && !value.tags.some((x) => x.user_id === p.user_id)))), 250);
+    return () => window.clearTimeout(t);
+  }, [query, open, me, value.tags]);
+
+  const row = (key: typeof open, Icon: typeof AtSign, label: string, summary: string) => (
+    <button type="button" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left">
+      <Icon className="h-5 w-5 text-foreground" />
+      <span className="flex-1 text-sm text-foreground">{label}</span>
+      {summary && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{summary}</span>}
+      <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open === key ? "rotate-180" : ""}`} />
+    </button>
+  );
+
+  return (
+    <div className="liquid-glass relative z-10 divide-y divide-white/10 overflow-hidden rounded-2xl">
+      {row("tags", AtSign, "Tag people", value.tags.map((t) => personName(t)).join(", "))}
+      {open === "tags" && (
+        <div className="space-y-2 px-4 pb-3">
+          <div className="flex flex-wrap gap-1.5">
+            {value.tags.map((t) => (
+              <span key={t.user_id} className="flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs text-primary">
+                {personName(t)}
+                <button type="button" aria-label={`Untag ${personName(t)}`} onClick={() => set({ tags: value.tags.filter((x) => x.user_id !== t.user_id) })}><X className="h-3 w-3" /></button>
+              </span>
+            ))}
+          </div>
+          {value.tags.length < 20 && (
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a person" aria-label="Search people to tag"
+              className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+          )}
+          {results.map((p) => (
+            <button key={p.user_id} type="button" onClick={() => { set({ tags: [...value.tags, p] }); setQuery(""); }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-secondary">
+              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-xs">{personName(p)[0]}</span>}
+              <span className="min-w-0 flex-1 truncate">{p.username || p.display_name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {row("location", MapPin, "Add location", value.location)}
+      {open === "location" && (
+        <div className="px-4 pb-3">
+          <input value={value.location} onChange={(e) => set({ location: e.target.value.slice(0, 80) })} placeholder="e.g. Nairobi, Kenya" aria-label="Location"
+            className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+        </div>
+      )}
+      {hasMedia && row("alt", Type, "Alt text", value.altText ? "Added" : "")}
+      {hasMedia && open === "alt" && (
+        <div className="px-4 pb-3">
+          <textarea value={value.altText} onChange={(e) => set({ altText: e.target.value.slice(0, 1000) })} rows={2}
+            placeholder="Describe your photo for people who are blind or have low vision" aria-label="Alt text"
+            className="w-full resize-none rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+        </div>
+      )}
+      {row("advanced", Settings2, "Advanced settings", [value.hideLikes && "Likes hidden", value.commentsOff && "Comments off"].filter(Boolean).join(" · "))}
+      {open === "advanced" && (
+        <div className="space-y-3 px-4 pb-3">
+          <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+            <span>Hide like count<span className="block text-xs text-muted-foreground">Only you will see the number of likes.</span></span>
+            <Switch checked={value.hideLikes} onCheckedChange={(v) => set({ hideLikes: v })} aria-label="Hide like count" />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+            <span>Turn off commenting<span className="block text-xs text-muted-foreground">You can change this later from the post's ⋯ menu.</span></span>
+            <Switch checked={value.commentsOff} onCheckedChange={(v) => set({ commentsOff: v })} aria-label="Turn off commenting" />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ComposerExtras;

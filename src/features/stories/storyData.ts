@@ -10,19 +10,19 @@ const STORY_COLUMNS = "id, media_url, thumbnail_url, created_at";
 
 /** Mark a story as seen by the signed-in user (never for your own story; repeat views are ignored). */
 export const recordStoryView = async (storyId: string, viewerId: string) => {
-  await supabase.from("story_views").upsert({ story_id: storyId, viewer_id: viewerId }, { onConflict: "story_id,viewer_id", ignoreDuplicates: true });
+  await supabase.from("story_views").upsert({ post_id: storyId, viewer_id: viewerId }, { onConflict: "post_id,viewer_id", ignoreDuplicates: true });
 };
 
 /** Which of these stories the signed-in user has already seen. */
 export const getSeenStoryIds = async (viewerId: string, storyIds: string[]): Promise<Set<string>> => {
   if (!storyIds.length) return new Set();
-  const { data } = await supabase.from("story_views").select("story_id").eq("viewer_id", viewerId).in("story_id", storyIds);
-  return new Set((data ?? []).map((r) => r.story_id));
+  const { data } = await supabase.from("story_views").select("post_id").eq("viewer_id", viewerId).in("post_id", storyIds);
+  return new Set((data ?? []).map((r) => r.post_id));
 };
 
 /** Everyone who viewed one of your stories, most recent first. Only the story's owner gets rows back. */
 export const getStoryViewers = async (storyId: string): Promise<StoryViewer[]> => {
-  const { data } = await supabase.from("story_views").select("viewer_id, viewed_at").eq("story_id", storyId).order("viewed_at", { ascending: false }).limit(500);
+  const { data } = await supabase.from("story_views").select("viewer_id, viewed_at").eq("post_id", storyId).order("viewed_at", { ascending: false }).limit(500);
   const rows = data ?? [];
   if (!rows.length) return [];
   const { data: profiles } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url").in("user_id", rows.map((r) => r.viewer_id));
@@ -36,8 +36,8 @@ export const getStoryViewers = async (storyId: string): Promise<StoryViewer[]> =
 export const getStoryViewCounts = async (storyIds: string[]): Promise<Map<string, number>> => {
   const counts = new Map<string, number>();
   if (!storyIds.length) return counts;
-  const { data } = await supabase.from("story_views").select("story_id").in("story_id", storyIds).limit(5000);
-  for (const r of data ?? []) counts.set(r.story_id, (counts.get(r.story_id) ?? 0) + 1);
+  const { data } = await supabase.from("story_views").select("post_id").in("post_id", storyIds).limit(5000);
+  for (const r of data ?? []) counts.set(r.post_id, (counts.get(r.post_id) ?? 0) + 1);
   return counts;
 };
 
@@ -50,8 +50,8 @@ export const getStoryArchive = async (ownerId: string): Promise<StoryItem[]> => 
 export const getHighlights = async (ownerId: string): Promise<Highlight[]> => {
   const { data: highlights } = await supabase.from("story_highlights").select("id, title, cover_url").eq("user_id", ownerId).order("created_at", { ascending: true });
   if (!highlights?.length) return [];
-  const { data: items } = await supabase.from("story_highlight_items").select("highlight_id, story_id").in("highlight_id", highlights.map((h) => h.id));
-  const storyIds = [...new Set((items ?? []).map((i) => i.story_id))];
+  const { data: items } = await supabase.from("story_highlight_items").select("highlight_id, post_id").in("highlight_id", highlights.map((h) => h.id));
+  const storyIds = [...new Set((items ?? []).map((i) => i.post_id))];
   const { data: stories } = storyIds.length
     ? await supabase.from("posts").select(STORY_COLUMNS).in("id", storyIds)
     : { data: [] as StoryItem[] };
@@ -61,7 +61,7 @@ export const getHighlights = async (ownerId: string): Promise<Highlight[]> => {
       ...h,
       stories: (items ?? [])
         .filter((i) => i.highlight_id === h.id)
-        .map((i) => byId.get(i.story_id))
+        .map((i) => byId.get(i.post_id))
         .filter((s): s is StoryItem => !!s)
         .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)),
     }))
@@ -73,7 +73,7 @@ export const createHighlight = async (ownerId: string, title: string, stories: S
   const cover = stories.map((s) => s.thumbnail_url || (isVideoMedia(s.media_url) ? null : s.media_url)).find(Boolean) ?? null;
   const { data, error } = await supabase.from("story_highlights").insert({ user_id: ownerId, title: title.trim(), cover_url: cover }).select("id").single();
   if (error) throw error;
-  const { error: itemsError } = await supabase.from("story_highlight_items").insert(stories.map((s) => ({ highlight_id: data.id, story_id: s.id })));
+  const { error: itemsError } = await supabase.from("story_highlight_items").insert(stories.map((s) => ({ highlight_id: data.id, post_id: s.id })));
   if (itemsError) {
     await supabase.from("story_highlights").delete().eq("id", data.id);
     throw itemsError;

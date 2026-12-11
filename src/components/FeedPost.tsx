@@ -8,7 +8,12 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Loader2, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2 } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus } from "lucide-react";
+import RichText from "@/components/RichText";
+import { readPreference } from "@/utils/preferences";
+import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
+import { setOnList } from "@/lib/people";
+import { EditPostDialog, SaveToCollectionDialog } from "@/components/PostOwnerTools";
 import { useMute } from "@/contexts/MuteContext";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,9 +58,10 @@ interface FeedPostProps {
   music?: PostMusic | null;
   views?: number;
   mediaItems?: CarouselItem[] | null;
+  altText?: string | null;
+  pinned?: boolean;
 }
 
-const SAVED_KEY = "primegram:savedPosts";
 const HIDDEN_KEY = "primegram:hiddenPosts";
 const readSet = (k: string) => { try { return new Set<string>(JSON.parse(localStorage.getItem(k) || "[]")); } catch { return new Set<string>(); } };
 const writeSet = (k: string, s: Set<string>) => localStorage.setItem(k, JSON.stringify([...s]));
@@ -67,14 +73,30 @@ const Avatar = ({ avatar, username, size = "w-9 h-9 text-sm" }: { avatar: string
     <div className={`${size} rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-semibold`}>{avatar}</div>
   );
 
-const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null }: FeedPostProps) => {
+const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false }: FeedPostProps) => {
   const { user: authUser } = useAuth();
   const coverImg = poster || undefined;
   const navigate = useNavigate();
   const { muted, toggleMuted } = useMute();
   const [me, setMe] = useState<string | null>(null);
   const [liked, setLiked] = useState(false);
-  const [saved, setSaved] = useState(() => !!postId && readSet(SAVED_KEY).has(postId));
+  const [saved, setSaved] = useState(() => !!postId && isSaved(postId));
+  const [captionText, setCaptionText] = useState(caption);
+  const [alt, setAlt] = useState(altText);
+  const [isPinned, setIsPinned] = useState(pinned);
+  const [likesHidden, setLikesHidden] = useState(hideLikes);
+  // Settings › Like counts: the viewer can hide counts on everyone else's posts.
+  const [hideOthersCounts] = useState(() => readPreference("hide-like-counts", false));
+  const [commentsOn, setCommentsOn] = useState(allowComments);
+  const [editOpen, setEditOpen] = useState(false);
+  const [collectionOpen, setCollectionOpen] = useState(false);
+  useEffect(() => {
+    if (!postId) return;
+    void loadSaved(authUser?.id);
+    const sync = () => setSaved(isSaved(postId));
+    sync();
+    return subscribeSaved(sync);
+  }, [postId, authUser?.id]);
   const [hidden, setHidden] = useState(() => !!postId && readSet(HIDDEN_KEY).has(postId));
   const [likeCount, setLikeCount] = useState(likes);
   const [showHeart, setShowHeart] = useState(false);
@@ -105,8 +127,8 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
 
   const isVideo = mediaType === "video";
   // An Aurora Crush link shows as a button, so the words are shown without the address.
-  const crushLinked = findCrushLink(caption);
-  const words = crushLinked ? crushLinked.rest : caption;
+  const crushLinked = findCrushLink(captionText);
+  const words = crushLinked ? crushLinked.rest : captionText;
   const postLink = postId ? `${window.location.origin}/?post=${postId}` : window.location.origin;
 
   // Load my like + follow state and the real comment count.
@@ -161,13 +183,43 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
     }
   };
 
-  const toggleSave = () => {
+  const toggleSave = async () => {
     if (!postId) return;
-    const s = readSet(SAVED_KEY);
-    if (saved) s.delete(postId); else s.add(postId);
-    writeSet(SAVED_KEY, s);
-    setSaved(!saved);
-    toast.success(saved ? "Removed from saved" : "Saved");
+    if (!me) { toast.error("Sign in to save posts"); return; }
+    const next = !saved;
+    try {
+      await storeSaved(me, postId, next);
+      toast.success(next ? "Saved" : "Removed from saved", next ? { action: { label: "Add to collection", onClick: () => setCollectionOpen(true) } } : undefined);
+    } catch {
+      toast.error("Couldn't update saved posts");
+    }
+  };
+
+  // Owner tools: the same switches Instagram puts in the post menu.
+  const updatePost = async (patch: Record<string, unknown>, done: string) => {
+    if (!postId || !me) return false;
+    const { error } = await supabase.from("posts").update(patch as never).eq("id", postId).eq("user_id", me);
+    if (error) { toast.error(error.message.includes("up to 3") ? "You can pin up to 3 posts" : "Couldn't update the post"); return false; }
+    toast.success(done);
+    window.dispatchEvent(new Event("prime:posted"));
+    return true;
+  };
+  const archiveOwn = async () => { if (await updatePost({ archived_at: new Date().toISOString(), pinned_at: null }, "Archived. Only you can see it now (Settings › Archive).")) setHidden(true); };
+  const togglePin = async () => { if (await updatePost({ pinned_at: isPinned ? null : new Date().toISOString() }, isPinned ? "Unpinned" : "Pinned to your profile")) setIsPinned(!isPinned); };
+  const toggleLikeCount = async () => { if (await updatePost({ hide_likes: !likesHidden }, likesHidden ? "Like count shown" : "Like count hidden")) setLikesHidden(!likesHidden); };
+  const toggleCommenting = async () => { if (await updatePost({ allow_comments: !commentsOn }, commentsOn ? "Commenting turned off" : "Commenting turned on")) setCommentsOn(!commentsOn); };
+
+  const addFavorite = async () => {
+    if (!me || !authorId) return;
+    try { await setOnList(me, "user_favorites", authorId, true); toast.success(`Added ${username} to Favorites`); } catch (e) { toast.error((e as Error).message || "Couldn't add to Favorites"); }
+  };
+  const muteAuthor = async () => {
+    if (!me || !authorId) return;
+    try {
+      await setOnList(me, "user_mutes", authorId, true);
+      setHidden(true);
+      toast.success(`Muted ${username}. You can unmute in Settings › Muted accounts.`);
+    } catch { toast.error("Couldn't mute"); }
   };
 
   const [shareOpen, setShareOpen] = useState(false);
@@ -275,8 +327,9 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 <VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} />
               </p>
             </button>
-            {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
+            {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
           </div>
+          {isPinned && <Pin className="h-4 w-4 rotate-45 text-muted-foreground" aria-label="Pinned" />}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button aria-label="Post options" className="depth-press w-8 h-8 flex items-center justify-center rounded-full liquid-glass-subtle">
@@ -284,11 +337,25 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={toggleSave}><Bookmark className="w-4 h-4 mr-2" />{saved ? "Unsave post" : "Save post"}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void toggleSave()}><Bookmark className="w-4 h-4 mr-2" />{saved ? "Unsave post" : "Save post"}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setCollectionOpen(true)}><FolderPlus className="w-4 h-4 mr-2" />Save to collection</DropdownMenuItem>
+              {authorId && authorId === me && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setEditOpen(true)}><Pencil className="w-4 h-4 mr-2" />Edit</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void togglePin()}>{isPinned ? <PinOff className="w-4 h-4 mr-2" /> : <Pin className="w-4 h-4 mr-2" />}{isPinned ? "Unpin from profile" : "Pin to your profile"}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void archiveOwn()}><Archive className="w-4 h-4 mr-2" />Archive</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void toggleLikeCount()}><HeartOff className="w-4 h-4 mr-2" />{likesHidden ? "Unhide like count" : "Hide like count"}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void toggleCommenting()}><MessageSquareOff className="w-4 h-4 mr-2" />{commentsOn ? "Turn off commenting" : "Turn on commenting"}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuItem onClick={copyLink}><Link2 className="w-4 h-4 mr-2" />Copy link</DropdownMenuItem>
               <DropdownMenuItem onClick={sharePost}><Send className="w-4 h-4 mr-2" />Share to…</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setFullPost(true)}><Maximize2 className="w-4 h-4 mr-2" />View full screen</DropdownMenuItem>
               {authorId && <DropdownMenuItem onClick={openProfile}><User className="w-4 h-4 mr-2" />About this account</DropdownMenuItem>}
+              {authorId && me && authorId !== me && <DropdownMenuItem onClick={() => void addFavorite()}><Star className="w-4 h-4 mr-2" />Add to Favorites</DropdownMenuItem>}
+              {authorId && me && authorId !== me && <DropdownMenuItem onClick={() => void muteAuthor()}><BellOff className="w-4 h-4 mr-2" />Mute {username}</DropdownMenuItem>}
               {following && authorId !== me && <DropdownMenuItem onClick={unfollow}><UserMinus className="w-4 h-4 mr-2" />Unfollow</DropdownMenuItem>}
               <DropdownMenuItem onClick={hidePost}><EyeOff className="w-4 h-4 mr-2" />Not interested</DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -298,6 +365,11 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             </DropdownMenuContent>
           </DropdownMenu>
           <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} targetType="post" targetId={postId} />
+          {postId && authorId === me && (
+            <EditPostDialog open={editOpen} onOpenChange={setEditOpen} postId={postId} caption={captionText} altText={alt} showAlt={mediaType !== "text" && !!image}
+              onSaved={(c, a) => { setCaptionText(c); setAlt(a); }} />
+          )}
+          {postId && me && <SaveToCollectionDialog open={collectionOpen} onOpenChange={setCollectionOpen} me={me} postId={postId} />}
         </div>
 
         <div className="relative bg-background/40 flex items-center justify-center" onClick={handleTap}>
@@ -374,7 +446,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             </div>
           ) : (
             // Natural aspect ratio: square, portrait, landscape and panoramas all show whole.
-            <img src={image} alt={`Post by ${username}`} className="w-full h-auto max-h-[75vh] object-contain" loading="lazy" decoding="async" onError={() => setImgFailed(true)} />
+            <img src={image} alt={alt || `Post by ${username}`} className="w-full h-auto max-h-[75vh] object-contain" loading="lazy" decoding="async" onError={() => setImgFailed(true)} />
           )}
           <AnimatePresence>
             {showHeart && (
@@ -412,29 +484,28 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 <Heart className={`w-6 h-6 transition-colors ${liked ? "fill-like text-like" : "text-foreground"}`} />
               </motion.div>
             </button>
-            <button onClick={() => { if (!allowComments) { toast.info("Comments are turned off for this post"); return; } setShowComments((s) => !s); }} className={`depth-press ${allowComments ? "" : "opacity-50"}`} aria-label="Comments"><MessageCircle className="w-6 h-6 text-foreground" /></button>
+            <button onClick={() => { if (!commentsOn) { toast.info("Comments are turned off for this post"); return; } setShowComments((s) => !s); }} className={`depth-press ${commentsOn ? "" : "opacity-50"}`} aria-label="Comments"><MessageCircle className="w-6 h-6 text-foreground" /></button>
             <button onClick={sharePost} className="depth-press" aria-label="Share"><Send className="w-6 h-6 text-foreground" /></button>
             {authorId && <CreatorTipButton creatorId={authorId} creatorName={username} />}
             {me && authorId && authorId !== me && <PostCrushButton me={me} authorId={authorId} username={username} />}
             <div className="flex-1" />
-            <button onClick={toggleSave} className="depth-press" aria-label={saved ? "Unsave" : "Save"}>
+            <button onClick={() => void toggleSave()} className="depth-press" aria-label={saved ? "Unsave" : "Save"}>
               <Bookmark className={`w-6 h-6 transition-colors ${saved ? "fill-foreground text-foreground" : "text-foreground"}`} />
             </button>
           </div>
-          {(!hideLikes || authorId === me) && <p className="text-sm font-semibold text-foreground mb-1">{likeCount.toLocaleString()} {likeCount === 1 ? "like" : "likes"}</p>}
-          {location && <p className="mb-0.5 text-[11px] text-muted-foreground">📍 {location}</p>}
+          {(authorId === me || (!likesHidden && !hideOthersCounts)) && <p className="text-sm font-semibold text-foreground mb-1">{likeCount.toLocaleString()} {likeCount === 1 ? "like" : "likes"}</p>}
           {words && (
             <p className="text-sm text-foreground/90">
               <span className="font-semibold">{username}</span>{" "}
-              <span className="text-foreground/70">{words}</span>
+              <RichText text={words} className="text-foreground/80 whitespace-pre-wrap" />
             </p>
           )}
           {words && <AiTranslate text={words} className="mb-1 block" />}
           {crushLinked && <div className="my-2"><CrushLinkButton url={crushLinked.url} username={username} /></div>}
-          {allowComments && !showComments && commentCount > 0 && (
+          {commentsOn && !showComments && commentCount > 0 && (
             <button onClick={() => setShowComments(true)} className="text-sm text-muted-foreground mt-1">View all {commentCount} comments</button>
           )}
-          {allowComments && showComments && postId && <CommentsSection postId={postId} onCountChange={setCommentCount} />}
+          {commentsOn && showComments && postId && <CommentsSection postId={postId} postOwnerId={authorId} onCountChange={setCommentCount} />}
           <p className="mt-2 flex items-center gap-2 text-[11px] uppercase tracking-wide text-muted-foreground">
             <span>{timeAgo}</span>
             <span aria-label={`${viewCount.toLocaleString()} views`} className="flex items-center gap-1">
@@ -478,20 +549,20 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               ? <p className="max-w-2xl whitespace-pre-wrap p-8 text-center text-lg text-foreground">{words || "Send me an anonymous note 💘"}</p>
               : isVideo
                 ? <video src={image} controls autoPlay playsInline muted={muted} className="max-w-full max-h-full object-contain" />
-                : <img src={image} alt={`Post by ${username}`} className="max-w-full max-h-full object-contain" />}
+                : <img src={image} alt={alt || `Post by ${username}`} className="max-w-full max-h-full object-contain" />}
           </div>
           <div className="p-4 space-y-2 max-h-[40vh] overflow-y-auto">
             <div className="flex items-center gap-4">
               <button onClick={() => setLike(!liked)} aria-label="Like"><Heart className={`w-6 h-6 ${liked ? "fill-like text-like" : "text-foreground"}`} /></button>
               <button onClick={sharePost} aria-label="Share"><Send className="w-6 h-6 text-foreground" /></button>
               <div className="flex-1" />
-              <button onClick={toggleSave} aria-label="Save"><Bookmark className={`w-6 h-6 ${saved ? "fill-foreground" : ""} text-foreground`} /></button>
+              <button onClick={() => void toggleSave()} aria-label="Save"><Bookmark className={`w-6 h-6 ${saved ? "fill-foreground" : ""} text-foreground`} /></button>
             </div>
-            <p className="text-sm font-semibold text-foreground">{likeCount.toLocaleString()} likes</p>
+            <p className="text-sm font-semibold text-foreground">{(likesHidden || hideOthersCounts) && authorId !== me ? "Liked by others" : `${likeCount.toLocaleString()} likes`}</p>
             <p className="flex items-center gap-1 text-xs text-muted-foreground"><Eye className="h-3.5 w-3.5" />{viewCount.toLocaleString()} views</p>
-            {words && <p className="text-sm text-foreground/80"><span className="font-semibold">{username}</span> {words}</p>}
+            {words && <p className="text-sm text-foreground/80"><span className="font-semibold">{username}</span> <RichText text={words} className="whitespace-pre-wrap" /></p>}
             {crushLinked && <CrushLinkButton url={crushLinked.url} username={username} />}
-            {postId && <CommentsSection postId={postId} onCountChange={setCommentCount} />}
+            {postId && commentsOn && <CommentsSection postId={postId} postOwnerId={authorId} onCountChange={setCommentCount} />}
           </div>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import InboxNotes from "@/features/messages/InboxNotes";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Phone, Video, Send, Sparkles, Search, Mic, MicOff, PenLine, Loader2, Paperclip, Square, Play as PlayIcon } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -322,6 +323,7 @@ const MessagesPage = () => {
         void supabase.from("messages").update({ read: true })
           .eq("sender_id", activeChat.user_id).eq("receiver_id", user.id).eq("read", false)
           .then(({ error: readError }) => {
+            window.dispatchEvent(new Event("prime:unread-changed"));
             if (readError) toast.error("Couldn't update message read status.");
           });
       }
@@ -713,6 +715,13 @@ const MessagesPage = () => {
         <button type="button" role="tab" aria-selected="true" onClick={() => setChatMode("direct")} className="flex-1 rounded-full bg-amber-200/15 px-4 py-2 text-sm font-medium text-amber-100">Direct</button>
         <button type="button" role="tab" aria-selected="false" onClick={() => setChatMode("groups")} className="flex-1 rounded-full px-4 py-2 text-sm text-white/55 transition hover:text-white">Groups</button>
       </div>
+
+      {user && (
+        <InboxNotes me={user.id} onOpenChat={(id, prefill) => {
+          void supabase.from("profiles").select("user_id, display_name, username, avatar_url").eq("user_id", id).maybeSingle()
+            .then(({ data }) => { if (data) { setActiveChat(data as ChatUser); setMsg(prefill); } });
+        }} />
+      )}
 
       <div className="relative z-10 px-4 py-3">
         <div className="flex items-center gap-2 rounded-full border border-amber-200/25 bg-white/[0.035] px-3 shadow-[0_0_22px_rgba(212,175,55,.1)] backdrop-blur-xl transition-all focus-within:border-amber-200/55 focus-within:shadow-[0_0_28px_rgba(212,175,55,.18)]">

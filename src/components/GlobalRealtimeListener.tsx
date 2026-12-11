@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { inQuietHours } from "@/features/settings/timeManagement";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import IncomingCallModal from "@/components/IncomingCallModal";
@@ -122,6 +123,8 @@ const GlobalRealtimeListener = () => {
             .eq("user_id", row.sender_id)
             .maybeSingle();
           const name = data?.display_name || data?.username || "New message";
+          window.dispatchEvent(new Event("prime:unread-changed"));
+          if (inQuietHours()) return; // Quiet mode: the message still arrives, without a pop-up
           if (prefs.push && document.hidden) {
             void showBrowserNotification(name, "New message on Primegram", `/messages?to=${encodeURIComponent(row.sender_id)}`, `message-${row.id}`, row.sender_id);
           }
@@ -148,7 +151,7 @@ const GlobalRealtimeListener = () => {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts" }, async ({ new: row }) => {
         if (!followedIds.has(row.user_id)) return;
         const prefs = readPreference("notifications", { push: false, updates: true });
-        if (!prefs.updates) return;
+        if (!prefs.updates || inQuietHours()) return;
         const { data } = await supabase.from("profiles").select("display_name, username").eq("user_id", row.user_id).maybeSingle();
         const name = data?.display_name || data?.username || "Someone you follow";
         if (prefs.push && document.hidden) {
