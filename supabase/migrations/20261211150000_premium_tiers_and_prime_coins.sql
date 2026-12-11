@@ -137,6 +137,7 @@ begin
   return _until;
 end $$;
 revoke all on function public._grant_premium(uuid, text, int) from public, anon, authenticated;
+grant execute on function public._grant_premium(uuid, text, int) to service_role;
 
 -- One month of a plan paid with Prime Coins (no automatic renewal). Older apps send blue/gold/black/all_access.
 create or replace function public.prime_subscribe(_tier text)
