@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
-import { isActive, TIERS } from "@/lib/premium";
+import { isActive, TIER_BADGE, TIERS } from "@/lib/premium";
 import AdminReceipts from "@/components/admin/AdminReceipts";
 import AdminImpersonation from "@/components/admin/AdminImpersonation";
 import LiquidBackground from "@/components/LiquidBackground";
@@ -494,7 +494,7 @@ const AdminPage = () => {
                       value={p.is_official ? "official" : p.badge ?? (p.is_verified ? "verified" : "")}
                       onChange={(e) => {
                         const v = e.target.value;
-                        const patch: Record<string, unknown> = { is_official: v === "official", is_verified: v === "verified", badge: ["blue", "gold", "black", "all_access"].includes(v) ? v : null };
+                        const patch: Record<string, unknown> = { is_official: v === "official", is_verified: v === "verified", badge: ["blue", "grey", "gold", "black", "all_access"].includes(v) ? v : null };
                         void setBadges(p.user_id, patch as never);
                       }}
                       className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs"
@@ -503,6 +503,7 @@ const AdminPage = () => {
                       <option value="verified">Blue tick (verified)</option>
                       <option value="official">Official (gold shield)</option>
                       <option value="blue">Blue tick (old Prime Blue)</option>
+                      <option value="grey">Prime Grey</option>
                       <option value="gold">Prime Gold</option>
                       <option value="black">Founder Black</option>
                       <option value="all_access">All Access</option>
@@ -514,12 +515,15 @@ const AdminPage = () => {
                         onChange={(e) => {
                           const v = e.target.value;
                           if (!v && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
+                          // A granted tier comes with its badge (blue, grey, gold or black), which stays until an admin removes it.
+                          // Removing Premium also removes the badge that came with it; Official and All Access stay.
+                          const keepBadge = p.badge === "all_access" ? p.badge : null;
                           void setBadges(p.user_id, v
-                            ? { premium_tier: v, premium_until: new Date(Date.now() + 30 * 86400000).toISOString() }
-                            : { premium_until: null });
+                            ? { premium_tier: v, premium_until: new Date(Date.now() + 30 * 86400000).toISOString(), badge: keepBadge ?? TIER_BADGE[v] ?? null }
+                            : { premium_until: null, ...(p.badge && p.badge !== "all_access" ? { badge: null } : {}) });
                         }}>
                         <option value="">No Premium</option>
-                        {TIERS.map(t => <option key={t.id} value={t.id}>{t.name} · {t.tickName} (30 days)</option>)}
+                        {TIERS.map(t => <option key={t.id} value={t.id}>{t.name} · {t.tickName} badge + 30 days</option>)}
                       </select>
                     )}
                     {full && (() => {

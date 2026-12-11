@@ -70,7 +70,9 @@ export const planName = (id: PlanId) => (id === "icons" ? ICONS_PLAN.name : `Pre
 export const isActive = (until?: string | null) => !!until && new Date(until).getTime() > Date.now();
 const LEVEL: Record<string, number> = { standard: 1, pro: 2, max: 3, ultra: 4 };
 /** Admin-given badges from before tiers existed count as the matching tier. */
-const BADGE_LEVEL: Record<string, number> = { blue: 1, gold: 3, black: 4, all_access: 4 };
+const BADGE_LEVEL: Record<string, number> = { blue: 1, grey: 2, gold: 3, black: 4, all_access: 4 };
+/** The badge an admin-granted tier comes with. */
+export const TIER_BADGE: Record<string, string> = { standard: "blue", pro: "grey", max: "gold", ultra: "black" };
 
 type MyPerks = { premium_tier: string | null; premium_until: string | null; icons_until: string | null; badge: string | null; is_official: boolean | null };
 
