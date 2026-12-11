@@ -5,20 +5,38 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
 type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean };
 
-export const FollowButton = ({ targetId, following, onChange }: { targetId: string; following: boolean; onChange: (v: boolean) => void }) => {
+/** Follow / Following / Requested (private accounts approve requests before you follow them). */
+export const FollowButton = ({ targetId, following, requested = false, onChange, onRequestedChange }: {
+  targetId: string; following: boolean; requested?: boolean;
+  onChange: (v: boolean) => void; onRequestedChange?: (v: boolean) => void;
+}) => {
   const { user } = useAuth();
+  const [pending, setPending] = useState(requested);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setPending(requested); }, [requested]);
   const toggle = async () => {
-    if (!user) return;
-    if (following) await supabase.from("follows").delete().eq("follower_id", user.id).eq("following_id", targetId);
-    else await supabase.from("follows").insert({ follower_id: user.id, following_id: targetId });
-    onChange(!following);
+    if (!user || busy) return;
+    setBusy(true);
+    try {
+      if (following || pending) {
+        await unfollowUser(targetId);
+        if (following) onChange(false);
+        setPending(false); onRequestedChange?.(false);
+      } else if ((await followUser(targetId)) === "requested") {
+        setPending(true); onRequestedChange?.(true);
+        toast.success("Follow request sent");
+      } else onChange(true);
+    } catch (e) { toast.error(followErrorMessage(e)); }
+    setBusy(false);
   };
   return (
-    <Button size="sm" variant={following ? "secondary" : "default"} onClick={toggle} className="h-7 px-3 text-xs">
-      {following ? "Following" : "Follow"}
+    <Button size="sm" variant={following || pending ? "secondary" : "default"} onClick={toggle} disabled={busy} className="h-7 px-3 text-xs">
+      {following ? "Following" : pending ? "Requested" : "Follow"}
     </Button>
   );
 };

@@ -12,6 +12,7 @@ import { rpc, table } from "../shared/ui";
 import { SongCard } from "@/components/AuroraCreations";
 import { askAurora } from "@/services/auroraChatAi";
 import { parseSongSpec, SONG_PROMPT, type SongSpec } from "@/features/aurora/songComposer";
+import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
 interface Person { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean; followers: number }
 const FOLLOW_GOAL = 5;
@@ -45,8 +46,8 @@ const Flow = ({ onDone }: { onDone: () => void }) => {
     if (!user || !people?.length) return;
     const todo = people.filter((p) => !followed.has(p.user_id));
     setFollowed(new Set(people.map((p) => p.user_id)));
-    const { error } = await table("follows").insert(todo.map((p) => ({ follower_id: user.id, following_id: p.user_id })));
-    if (error) toast.error("Some follows didn't go through");
+    const results = await Promise.allSettled(todo.map((p) => followUser(p.user_id)));
+    if (results.some((r) => r.status === "rejected")) toast.error("Some follows didn't go through");
     trackEvent("onboarding_follow_all");
   };
 
@@ -57,9 +58,7 @@ const Flow = ({ onDone }: { onDone: () => void }) => {
     if (!user) return;
     const has = followed.has(p.user_id);
     setFollowed((s) => { const n = new Set(s); if (has) n.delete(p.user_id); else n.add(p.user_id); return n; });
-    const { error } = has
-      ? await table("follows").delete().eq("follower_id", user.id).eq("following_id", p.user_id)
-      : await table("follows").insert({ follower_id: user.id, following_id: p.user_id });
+    const error = await (has ? unfollowUser(p.user_id) : followUser(p.user_id)).then(() => null, (e: unknown) => e);
     if (error) { toast.error("Couldn't update follow"); setFollowed((s) => { const n = new Set(s); if (has) n.add(p.user_id); else n.delete(p.user_id); return n; }); }
   };
   const next = (name: string) => { trackEvent(`onboarding_${name}`); setStep((s) => s + 1); };

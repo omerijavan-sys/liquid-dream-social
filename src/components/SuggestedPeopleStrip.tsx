@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { rpc, table } from "@/features/shared/ui";
+import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
 type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean; followers: number };
 const FEW_FOLLOWS = 5;
@@ -34,8 +35,9 @@ const SuggestedPeopleStrip = () => {
   const follow = async (p: Person) => {
     if (!user || followed.has(p.user_id)) return;
     setFollowed((s) => new Set(s).add(p.user_id));
-    const { error } = await table("follows").insert({ follower_id: user.id, following_id: p.user_id });
-    if (error) { setFollowed((s) => { const n = new Set(s); n.delete(p.user_id); return n; }); toast.error("Couldn't follow. Try again."); }
+    try {
+      if ((await followUser(p.user_id)) === "requested") toast.success("Follow request sent");
+    } catch { setFollowed((s) => { const n = new Set(s); n.delete(p.user_id); return n; }); toast.error("Couldn't follow. Try again."); }
   };
   const dismiss = () => { try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* storage unavailable */ } setPeople([]); };
 

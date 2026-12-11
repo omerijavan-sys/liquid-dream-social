@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { Send, Trash2, Loader2 } from "lucide-react";
+import { Send, Trash2, Loader2, Heart, Pin, X } from "lucide-react";
 import { toast } from "sonner";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNowStrict } from "date-fns";
 import { getBlockedIds } from "@/utils/blocks";
 import AiTranslate from "@/components/AiTranslate";
+import RichText from "@/components/RichText";
 import { askAurora, previewForAI, safetyNote } from "@/services/auroraChatAi";
 
 interface Comment {
@@ -13,17 +14,32 @@ interface Comment {
   user_id: string;
   content: string;
   created_at: string;
+  parent_id: string | null;
+  pinned_at: string | null;
   username?: string | null;
+  avatar_url?: string | null;
 }
 
-const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountChange?: (n: number) => void }) => {
+/**
+ * Comments, Instagram-style: one level of replies, likes, up to 3 pinned by the post's owner,
+ * and the owner can remove any comment on their post. Restricted people and hidden words are
+ * filtered by the database, so their comments never reach anyone else.
+ */
+const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: string; postOwnerId?: string; onCountChange?: (n: number) => void }) => {
   const { user } = useAuth();
+  const me = user?.id;
   const [comments, setComments] = useState<Comment[]>([]);
+  const [likes, setLikes] = useState<Map<string, Set<string>>>(new Map());
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [openThreads, setOpenThreads] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [ideas, setIdeas] = useState<string[]>([]);
   const [thinking, setThinking] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isOwner = !!me && me === postOwnerId;
+
   // Aurora suggests friendly comments based on the post (its caption, or the photo itself) and what others said
   const suggest = async () => {
     setThinking(true);
@@ -39,48 +55,130 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
     setThinking(false);
   };
 
-  const load = async () => {
-    const { data, error } = await supabase
-      .from("post_comments")
-      .select("id, user_id, content, created_at")
-      .eq("post_id", postId)
-      .order("created_at", { ascending: true });
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("post_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true }).limit(500);
     if (error) { setLoading(false); return; }
     const blocked = await getBlockedIds();
-    const rows = (data ?? []).filter((c) => !blocked.has(c.user_id));
+    const rows = ((data ?? []) as Comment[]).filter((c) => !blocked.has(c.user_id)).map((c) => ({ ...c, parent_id: c.parent_id ?? null, pinned_at: c.pinned_at ?? null }));
     const ids = [...new Set(rows.map((c) => c.user_id))];
-    const { data: profs } = ids.length
-      ? await supabase.from("profiles").select("user_id, username, display_name").in("user_id", ids)
-      : { data: [] as any[] };
-    const map = new Map((profs ?? []).map((p: any) => [p.user_id, p.username || p.display_name]));
-    const list = rows.map((c) => ({ ...c, username: map.get(c.user_id) }));
+    const [profRes, likeRes] = await Promise.all([
+      ids.length ? supabase.from("profiles").select("user_id, username, display_name, avatar_url").in("user_id", ids) : Promise.resolve({ data: [] }),
+      rows.length ? supabase.from("post_comment_likes").select("comment_id, user_id").in("comment_id", rows.map((c) => c.id)) : Promise.resolve({ data: [] }),
+    ]);
+    const prof = new Map(((profRes.data ?? []) as { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null }[]).map((p) => [p.user_id, p]));
+    const likeMap = new Map<string, Set<string>>();
+    for (const l of (likeRes.data ?? []) as { comment_id: string; user_id: string }[]) {
+      if (!likeMap.has(l.comment_id)) likeMap.set(l.comment_id, new Set());
+      likeMap.get(l.comment_id)!.add(l.user_id);
+    }
+    const list = rows.map((c) => ({ ...c, username: prof.get(c.user_id)?.username || prof.get(c.user_id)?.display_name, avatar_url: prof.get(c.user_id)?.avatar_url ?? null }));
     setComments(list);
+    setLikes(likeMap);
     onCountChange?.(list.length);
     setLoading(false);
-  };
+  }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(); }, [postId]);
+  useEffect(() => { void load(); }, [load]);
+
+  const { top, replies } = useMemo(() => {
+    const byParent = new Map<string, Comment[]>();
+    const topLevel: Comment[] = [];
+    for (const c of comments) {
+      if (c.parent_id && comments.some((p) => p.id === c.parent_id)) {
+        if (!byParent.has(c.parent_id)) byParent.set(c.parent_id, []);
+        byParent.get(c.parent_id)!.push(c);
+      } else topLevel.push(c);
+    }
+    topLevel.sort((a, b) => {
+      if (!!a.pinned_at !== !!b.pinned_at) return a.pinned_at ? -1 : 1;
+      if (a.pinned_at && b.pinned_at) return +new Date(a.pinned_at) - +new Date(b.pinned_at);
+      return +new Date(a.created_at) - +new Date(b.created_at);
+    });
+    return { top: topLevel, replies: byParent };
+  }, [comments]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const content = text.trim();
-    if (!user) return toast.error("Sign in to comment");
+    if (!me) return toast.error("Sign in to comment");
     if (!content) return;
     if (content.length > 1000) return toast.error("Comment is too long");
     setSending(true);
     const note = await safetyNote(content);
     if (note && !window.confirm(`Aurora thinks this comment may hurt someone: ${note}.\n\nPost it anyway?`)) { setSending(false); return; }
-    const { error } = await supabase.from("post_comments").insert({ post_id: postId, user_id: user.id, content });
+    // Replies stay one level deep: replying to a reply answers its parent.
+    const parent = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
+    const row: Record<string, unknown> = { post_id: postId, user_id: me, content };
+    if (parent) row.parent_id = parent;
+    const { error } = await supabase.from("post_comments").insert(row as never);
     setSending(false);
     if (error) return toast.error("Couldn't post comment");
+    if (parent) setOpenThreads((s) => new Set(s).add(parent));
     setText("");
-    load();
+    setReplyTo(null);
+    void load();
   };
 
   const remove = async (id: string) => {
     const { error } = await supabase.from("post_comments").delete().eq("id", id);
     if (error) return toast.error("Couldn't delete comment");
-    load();
+    void load();
+  };
+
+  const toggleLike = async (c: Comment) => {
+    if (!me) return toast.error("Sign in to like comments");
+    const has = likes.get(c.id)?.has(me) ?? false;
+    setLikes((m) => { const n = new Map(m); const s = new Set(n.get(c.id) ?? []); if (has) s.delete(me); else s.add(me); n.set(c.id, s); return n; });
+    const { error } = has
+      ? await supabase.from("post_comment_likes").delete().eq("comment_id", c.id).eq("user_id", me)
+      : await supabase.from("post_comment_likes").insert({ comment_id: c.id, user_id: me });
+    if (error && !error.message.includes("duplicate")) { toast.error("Couldn't update like"); void load(); }
+  };
+
+  const togglePin = async (c: Comment) => {
+    const { error } = await supabase.rpc("set_comment_pin", { p_comment: c.id, p_pinned: !c.pinned_at });
+    if (error) return toast.error(error.message.includes("up to 3") ? "You can pin up to 3 comments" : "Couldn't pin the comment");
+    toast.success(c.pinned_at ? "Comment unpinned" : "Comment pinned");
+    void load();
+  };
+
+  const startReply = (c: Comment) => {
+    setReplyTo(c);
+    setText(`@${c.username || "user"} `);
+    inputRef.current?.focus();
+  };
+
+  const row = (c: Comment, isReply = false) => {
+    const likeSet = likes.get(c.id);
+    const liked = !!me && !!likeSet?.has(me);
+    const count = likeSet?.size ?? 0;
+    return (
+      <div key={c.id} className={`flex items-start gap-2 text-sm ${isReply ? "ml-9" : ""}`}>
+        {c.avatar_url
+          ? <img src={c.avatar_url} alt="" className="mt-0.5 h-7 w-7 shrink-0 rounded-full object-cover" />
+          : <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">{(c.username || "u")[0]?.toUpperCase()}</div>}
+        <div className="min-w-0 flex-1 text-foreground/90">
+          {c.pinned_at && <p className="mb-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><Pin className="h-3 w-3" />Pinned by author</p>}
+          <p className="break-words">
+            <span className="font-semibold">{c.username || "user"}</span>{c.user_id === postOwnerId && <span className="ml-1 text-[11px] text-muted-foreground">· Author</span>}{" "}
+            <RichText text={c.content} />
+            <AiTranslate text={c.content} className="ml-1" />
+          </p>
+          <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
+            <span>{formatDistanceToNowStrict(new Date(c.created_at))}</span>
+            {count > 0 && <span>{count} {count === 1 ? "like" : "likes"}</span>}
+            <button type="button" onClick={() => startReply(c)} className="font-semibold">Reply</button>
+            {isOwner && !isReply && <button type="button" onClick={() => void togglePin(c)} className="font-semibold">{c.pinned_at ? "Unpin" : "Pin"}</button>}
+            {(me === c.user_id || isOwner) && (
+              <button type="button" onClick={() => void remove(c.id)} aria-label="Delete comment"><Trash2 className="h-3.5 w-3.5" /></button>
+            )}
+          </div>
+        </div>
+        <button type="button" onClick={() => void toggleLike(c)} aria-label={liked ? "Unlike comment" : "Like comment"} className="depth-press mt-1">
+          <Heart className={`h-3.5 w-3.5 ${liked ? "fill-like text-like" : "text-muted-foreground"}`} />
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -90,23 +188,23 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
       ) : comments.length === 0 ? (
         <p className="text-xs text-muted-foreground">No comments yet. Be the first.</p>
       ) : (
-        <div className="space-y-2 max-h-60 overflow-y-auto">
-          {comments.map((c) => (
-            <div key={c.id} className="flex items-start gap-2 text-sm">
-              <p className="flex-1 text-foreground/90">
-                <span className="font-semibold">{c.username || "user"}</span> {c.content}
-                <AiTranslate text={c.content} className="ml-1" />
-                <span className="block text-xs text-muted-foreground">
-                  {formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}
-                </span>
-              </p>
-              {user?.id === c.user_id && (
-                <button onClick={() => remove(c.id)} aria-label="Delete comment" className="depth-press">
-                  <Trash2 className="w-4 h-4 text-muted-foreground" />
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+          {top.map((c) => {
+            const thread = replies.get(c.id) ?? [];
+            const open = openThreads.has(c.id);
+            return (
+              <div key={c.id} className="space-y-2">
+                {row(c)}
+                {thread.length > 0 && (
+                  <button type="button" onClick={() => setOpenThreads((s) => { const n = new Set(s); if (open) n.delete(c.id); else n.add(c.id); return n; })}
+                    className="ml-9 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                    <span className="h-px w-6 bg-muted-foreground/50" />{open ? "Hide replies" : `View ${thread.length} ${thread.length === 1 ? "reply" : "replies"}`}
+                  </button>
+                )}
+                {open && thread.map((r) => row(r, true))}
+              </div>
+            );
+          })}
         </div>
       )}
       {ideas.length > 0 && (
@@ -114,12 +212,20 @@ const CommentsSection = ({ postId, onCountChange }: { postId: string; onCountCha
           {ideas.map((i) => <button key={i} type="button" onClick={() => { setText(i); setIdeas([]); }} className="shrink-0 rounded-full bg-primary/15 px-3 py-1.5 text-xs text-primary">{i}</button>)}
         </div>
       )}
+      {replyTo && (
+        <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-3 py-1.5 text-xs text-muted-foreground">
+          Replying to {replyTo.username || "user"}
+          <button type="button" onClick={() => { setReplyTo(null); setText(""); }} aria-label="Cancel reply"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      )}
       <form onSubmit={submit} className="flex items-center gap-2">
         <button type="button" disabled={thinking} onClick={() => void suggest()} aria-label="Suggest a comment with Aurora" className="depth-press text-base disabled:opacity-50">{thinking ? <Loader2 className="h-4 w-4 animate-spin" /> : "✨"}</button>
         <input
+          ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add a comment…"
+          placeholder={replyTo ? "Add a reply…" : "Add a comment…"}
+          aria-label={replyTo ? "Reply" : "Comment"}
           className="flex-1 rounded-full bg-muted px-4 py-2 text-sm text-foreground outline-none"
         />
         <button disabled={sending} aria-label="Post comment" className="depth-press text-primary">

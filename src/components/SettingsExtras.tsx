@@ -16,7 +16,7 @@ const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message
 type PrivacyState = { is_private: boolean; show_activity: boolean; allow_tags: boolean; allow_dms: boolean };
 const PRIVACY_DEFAULT: PrivacyState = { is_private: false, show_activity: true, allow_tags: true, allow_dms: true };
 
-export const PrivacyPanel = () => {
+export const PrivacyPanel = ({ only }: { only?: Array<keyof PrivacyState> } = {}) => {
   const { user } = useAuth();
   const [state, setState] = useState<PrivacyState>(PRIVACY_DEFAULT);
   const [loading, setLoading] = useState(true);
@@ -24,8 +24,12 @@ export const PrivacyPanel = () => {
   useEffect(() => {
     if (!user) return;
     void (async () => {
-      const { data } = await supabase.from("user_settings" as never).select("is_private, show_activity, allow_tags, allow_dms").eq("user_id", user.id).maybeSingle();
-      if (data) setState({ ...PRIVACY_DEFAULT, ...(data as Partial<PrivacyState>) });
+      const [{ data }, { data: profile }] = await Promise.all([
+        supabase.from("user_settings").select("is_private, show_activity, allow_tags, allow_dms").eq("user_id", user.id).maybeSingle(),
+        supabase.from("profiles").select("is_private").eq("user_id", user.id).maybeSingle(),
+      ]);
+      // Who can see your posts is decided by the profile's setting, so that's the one shown.
+      setState({ ...PRIVACY_DEFAULT, ...(data ?? {}), ...(profile ? { is_private: !!profile.is_private } : {}) });
       setLoading(false);
     })();
   }, [user]);
@@ -34,10 +38,20 @@ export const PrivacyPanel = () => {
     if (!user) return;
     const next = { ...state, [key]: !state[key] };
     setState(next);
-    const { error } = await supabase.from("user_settings" as never).upsert({ user_id: user.id, ...next, updated_at: new Date().toISOString() } as never);
+    if (key === "is_private") {
+      const { error: profileError } = await supabase.from("profiles").update({ is_private: next.is_private }).eq("user_id", user.id);
+      if (profileError) { setState(state); toast.error(errMsg(profileError, "Couldn't change account privacy")); return; }
+      toast.success(next.is_private ? "Your account is private" : "Your account is public");
+    }
+    const { error } = await supabase.from("user_settings").upsert({ user_id: user.id, [key]: next[key], updated_at: new Date().toISOString() } as { user_id: string } & Partial<PrivacyState>, { onConflict: "user_id" });
     if (error) { setState(state); toast.error(errMsg(error, "Couldn't save setting")); }
   };
 
+  const hints: Partial<Record<keyof PrivacyState, string>> = {
+    is_private: state.is_private
+      ? "Only followers you approve see your posts, reels, stories and highlights. Requests appear in Notifications."
+      : "Anyone can see your posts and follow you. Turning this off approves everyone still waiting.",
+  };
   const items: Array<[keyof PrivacyState, string]> = [
     ["is_private", "Private Account"],
     ["show_activity", "Show Activity Status"],
@@ -46,9 +60,12 @@ export const PrivacyPanel = () => {
   ];
   return (
     <div className="space-y-3">
-      {items.map(([key, label]) => (
-        <div key={key} className={`${card} flex items-center justify-between`}>
-          <span className="text-sm text-foreground">{label}</span>
+      {items.filter(([key]) => !only || only.includes(key)).map(([key, label]) => (
+        <div key={key} className={`${card} flex items-center justify-between gap-3`}>
+          <span className="min-w-0">
+            <span className="block text-sm text-foreground">{label}</span>
+            {hints[key] && <span className="mt-0.5 block text-xs text-muted-foreground">{hints[key]}</span>}
+          </span>
           <Switch disabled={loading} checked={state[key]} onCheckedChange={() => void toggle(key)} aria-label={label} />
         </div>
       ))}
@@ -82,7 +99,7 @@ export const BlockedPanel = () => {
   if (loading) return <p className="text-sm text-muted-foreground">Loading...</p>;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Blocked people can't message you. Block someone from their profile.</p>
+      <p className="text-xs text-muted-foreground">Blocked people can't see your profile, posts, reels or stories, can't follow you, and can't message you. Blocking also removes follows both ways. Block someone from their profile.</p>
       {rows.length === 0 && <p className={`${card} text-sm text-muted-foreground`}>You haven't blocked anyone.</p>}
       {rows.map(r => (
         <div key={r.blocked_id} className={`${card} flex items-center justify-between gap-3`}>

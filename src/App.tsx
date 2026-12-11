@@ -74,6 +74,8 @@ const DUpdateChecker = deferred(() => import("@/components/UpdateChecker"));
 const DMiniPlayer = deferred(() => import("@/components/MiniPlayer"));
 const DInAppBrowser = deferred(() => import("@/components/InAppBrowser"));
 const DNowPlayingPublisher = deferred(() => import("@/components/NowPlayingPublisher"));
+const DTimeManagementWatcher = deferred(() => import("@/features/settings/timeManagement").then((m) => ({ default: m.TimeManagementWatcher })));
+const HashtagPage = lazy(() => import("./pages/HashtagPage"));
 
 const PublicLandingPage = lazy(() => import("./pages/PublicLandingPage"));
 
@@ -155,6 +157,7 @@ const MainApp = () => (
           <DDownloadAppPrompt />
           <AuroraVoiceHost />
           <DNowPlayingPublisher />
+          <DTimeManagementWatcher />
           <Suspense fallback={<SplashLoader />}>
           <Routes>
             <Route path="/invite/:code" element={<InvitePage />} />
@@ -163,6 +166,7 @@ const MainApp = () => (
             <Route path="/" element={<HomeRoute />} />
             <Route path="/forge" element={<ProtectedRoute><ForgePage /></ProtectedRoute>} />
             <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
+            <Route path="/tag/:tag" element={<ProtectedRoute><HashtagPage /></ProtectedRoute>} />
             <Route path="/create" element={<ProtectedRoute><CreatePostPage /></ProtectedRoute>} />
             <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />

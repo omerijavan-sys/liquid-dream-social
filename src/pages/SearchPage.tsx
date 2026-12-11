@@ -12,6 +12,7 @@ import GlassTabBar from "@/components/GlassTabBar";
 import TopNavBar from "@/components/TopNavBar";
 import { readContentPrefs } from "@/components/SettingsExtras";
 import { getBlockedIds } from "@/utils/blocks";
+import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
 const HISTORY_KEY = "primegram-search-history";
 const readHistory = (): string[] => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } };
@@ -109,13 +110,16 @@ const SearchPage = () => {
 
   const toggleFollow = async (targetId: string) => {
     if (!user) return;
-    if (following.has(targetId)) {
-      await supabase.from("follows").delete().eq("follower_id", user.id).eq("following_id", targetId);
-      setFollowing(prev => { const n = new Set(prev); n.delete(targetId); return n; });
-    } else {
-      await supabase.from("follows").insert({ follower_id: user.id, following_id: targetId });
-      setFollowing(prev => new Set(prev).add(targetId));
-    }
+    try {
+      if (following.has(targetId)) {
+        await unfollowUser(targetId);
+        setFollowing(prev => { const n = new Set(prev); n.delete(targetId); return n; });
+      } else if ((await followUser(targetId)) === "requested") {
+        toast.success("Follow request sent");
+      } else {
+        setFollowing(prev => new Set(prev).add(targetId));
+      }
+    } catch (e) { toast.error(followErrorMessage(e)); }
   };
 
   return (
@@ -128,9 +132,14 @@ const SearchPage = () => {
             value={query}
             onChange={e => { setQuery(e.target.value); setFocused(true); }}
             onFocus={() => setFocused(true)}
-            onKeyDown={e => e.key === "Enter" && void search()}
+            onKeyDown={e => {
+              if (e.key !== "Enter") return;
+              // "#tag" opens the hashtag page, like Instagram's tag search.
+              const tag = query.trim().match(/^#([\p{L}\p{N}_]{1,40})$/u)?.[1];
+              if (tag) navigate(`/tag/${encodeURIComponent(tag.toLowerCase())}`); else void search();
+            }}
             autoComplete="off" enterKeyHint="search"
-            placeholder="Search people, or ask: funny videos from Nairobi"
+            placeholder="Search people, #tags, or ask: funny videos from Nairobi"
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
           />
           {focused && query.trim() && (

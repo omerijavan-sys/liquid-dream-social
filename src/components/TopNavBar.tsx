@@ -1,80 +1,114 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
-import { MessageCircle, Settings, Wallet, Rocket } from "lucide-react";
+import { ChevronDown, Heart, MessageCircle, Star, Users, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 const pLogo = "/icons/x-logo-128.webp";
 
-const TopNavBar = () => {
+export type FeedMode = "for_you" | "following" | "favorites";
+const MODE_LABEL: Record<FeedMode, string> = { for_you: "For you", following: "Following", favorites: "Favorites" };
+
+/** Unread notifications and messages, refreshed when the app comes back to the front and once a minute. */
+const useUnread = (me: string | undefined) => {
+  const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
+  useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    const load = async () => {
+      const [n, m] = await Promise.all([
+        supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", me).eq("read", false),
+        supabase.from("messages").select("id", { count: "exact", head: true }).eq("receiver_id", me).eq("read", false).is("deleted_at", null),
+      ]);
+      if (!cancelled) setCounts({ notifications: n.count ?? 0, messages: m.count ?? 0 });
+    };
+    void load();
+    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("prime:unread-changed", load);
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("prime:unread-changed", load);
+      window.clearInterval(timer);
+    };
+  }, [me]);
+  return counts;
+};
+
+/**
+ * Instagram-style header: the wordmark (tap it on Home to switch between For you, Following and Favorites)
+ * on the left; notifications and messages on the right.
+ */
+const TopNavBar = ({ feedMode, onFeedModeChange }: { feedMode?: FeedMode; onFeedModeChange?: (m: FeedMode) => void }) => {
   const [collapsed, setCollapsed] = useState(false);
   const { scrollY } = useScroll();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const unread = useUnread(user?.id);
 
   useMotionValueEvent(scrollY, "change", (latest) => {
     const prev = scrollY.getPrevious() ?? 0;
     setCollapsed(latest > 60 && latest > prev);
   });
 
-  const iconBtn = "depth-press w-8 h-8 flex items-center justify-center rounded-full liquid-glass-subtle";
+  const iconBtn = "depth-press relative w-9 h-9 flex items-center justify-center rounded-full";
+  const wordmark = (
+    <span className="flex items-center gap-1 text-[1.35rem] font-semibold tracking-tight text-foreground">
+      Primegram
+      {onFeedModeChange && <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+    </span>
+  );
 
   return (
     <motion.header
       className="fixed top-0 left-0 right-0 z-50 safe-area-top"
-      animate={collapsed ? { y: -10, opacity: 0.9 } : { y: 0, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 400, damping: 30 }}
+      animate={collapsed ? { y: -64 } : { y: 0 }}
+      transition={{ type: "spring", stiffness: 400, damping: 34 }}
     >
-      <motion.div
-        className="liquid-glass-elevated mx-auto flex items-center justify-between"
-        animate={collapsed ? {
-          marginLeft: "1.5rem", marginRight: "1.5rem", marginTop: "0.5rem",
-          borderRadius: "2rem", paddingLeft: "1rem", paddingRight: "1rem",
-          paddingTop: "0.5rem", paddingBottom: "0.5rem",
-        } : {
-          marginLeft: "0rem", marginRight: "0rem", marginTop: "0rem",
-          borderRadius: "0rem", paddingLeft: "1rem", paddingRight: "1rem",
-          paddingTop: "0.625rem", paddingBottom: "0.625rem",
-        }}
-        layout
-        transition={{ type: "spring", stiffness: 400, damping: 32 }}
-      >
-        <motion.div
-          className="flex items-center gap-2"
-          animate={collapsed ? { justifyContent: "center", flex: 1 } : { justifyContent: "flex-start", flex: 0 }}
-        >
+      <div className="flex items-center justify-between border-b border-border/40 bg-background/85 px-3 py-2 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('prime:openOrb'))}
-            className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center depth-press"
+            onClick={() => window.dispatchEvent(new CustomEvent("prime:openOrb"))}
+            className="h-8 w-8 overflow-hidden rounded-lg depth-press"
             aria-label="Open Aurora"
           >
-            <img src={pLogo} alt="Primegram" className="w-full h-full object-contain" />
+            <img src={pLogo} alt="" className="h-full w-full object-contain" />
           </button>
-          <motion.h1
-            className="text-headline text-foreground"
-            animate={collapsed ? { fontSize: "0rem", width: 0, opacity: 0 } : { fontSize: "1.15rem", width: "auto", opacity: 1 }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-          >
-            Primegram
-          </motion.h1>
-        </motion.div>
+          {onFeedModeChange ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label={`Feed: ${MODE_LABEL[feedMode ?? "for_you"]}. Change feed`} className="depth-press">{wordmark}</button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuItem onClick={() => onFeedModeChange("for_you")}><Sparkles className="mr-2 h-4 w-4" />For you{feedMode === "for_you" && " ✓"}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onFeedModeChange("following")}><Users className="mr-2 h-4 w-4" />Following{feedMode === "following" && " ✓"}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onFeedModeChange("favorites")}><Star className="mr-2 h-4 w-4" />Favorites{feedMode === "favorites" && " ✓"}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button type="button" onClick={() => navigate("/")} className="depth-press">{wordmark}</button>
+          )}
+        </div>
 
-        <motion.div
-          className="flex items-center gap-2"
-          animate={collapsed ? { opacity: 0, width: 0, overflow: "hidden" } : { opacity: 1, width: "auto" }}
-        >
-          <button className={iconBtn} onClick={() => navigate("/messages")}>
-            <MessageCircle className="w-4 h-4 text-foreground" strokeWidth={1.5} />
+        <div className="flex items-center gap-1">
+          <button className={iconBtn} onClick={() => navigate("/notifications")} aria-label={unread.notifications ? `Notifications, ${unread.notifications} new` : "Notifications"}>
+            <Heart className="h-6 w-6 text-foreground" strokeWidth={1.75} />
+            {unread.notifications > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-like" />}
           </button>
-          <button className={iconBtn} onClick={() => navigate("/extreme")} aria-label="Prime Extreme">
-            <Rocket className="w-4 h-4 text-primary" strokeWidth={1.5} />
+          <button className={iconBtn} onClick={() => navigate("/messages")} aria-label={unread.messages ? `Messages, ${unread.messages} unread` : "Messages"}>
+            <MessageCircle className="h-6 w-6 text-foreground" strokeWidth={1.75} />
+            {unread.messages > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-like px-1 text-[10px] font-bold text-white">
+                {unread.messages > 9 ? "9+" : unread.messages}
+              </span>
+            )}
           </button>
-          <button className={iconBtn} onClick={() => navigate("/wallet")}>
-            <Wallet className="w-4 h-4 text-foreground" strokeWidth={1.5} />
-          </button>
-          <button className={iconBtn} onClick={() => navigate("/settings")}>
-            <Settings className="w-4 h-4 text-foreground" strokeWidth={1.5} />
-          </button>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     </motion.header>
   );
 };

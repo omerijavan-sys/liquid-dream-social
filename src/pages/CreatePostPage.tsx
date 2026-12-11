@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import ComposerExtras, { EMPTY_EXTRAS, type ComposerExtrasValue } from "@/components/ComposerExtras";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -73,6 +74,7 @@ const CreatePostPage = () => {
   const [mode, setMode] = useState<Mode>(() => new URLSearchParams(window.location.search).get("camera") === "1" ? "camera" : "upload");
   const [textOnly, setTextOnly] = useState(false);
   const [caption, setCaption] = useState("");
+  const [extras, setExtras] = useState<ComposerExtrasValue>(EMPTY_EXTRAS);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const aiCaptionsOn = readContentPrefs().aiCaptions;
@@ -558,7 +560,7 @@ const CreatePostPage = () => {
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss, extras };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -588,7 +590,7 @@ const CreatePostPage = () => {
         if (uploadErr) throw uploadErr;
         publicUrl = mediaStorage.getPublicUrl(path).data.publicUrl;
       }
-      const { error } = await supabase.from("posts").insert({
+      const { data: created, error } = await supabase.from("posts").insert({
         user_id: snap.uid,
         caption: snap.caption || null,
         media_url: publicUrl,
@@ -601,8 +603,16 @@ const CreatePostPage = () => {
         ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}),
         is_adult: snap.isAdult,
         thumbnail_url: thumbnailUrl,
-      } as any);
+        location: snap.extras.location.trim() || null,
+        hide_likes: snap.extras.hideLikes,
+        allow_comments: !snap.extras.commentsOff,
+        ...(snap.file && snap.extras.altText.trim() ? { alt_text: snap.extras.altText.trim() } : {}),
+      } as any).select("id").single();
       if (error) throw error;
+      if (snap.extras.tags.length && created?.id) {
+        const { error: tagError } = await supabase.from("post_tags").insert(snap.extras.tags.map((t) => ({ post_id: created.id, user_id: t.user_id })));
+        if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
+      }
       window.dispatchEvent(new Event("prime:posted"));
     });
     setUploading(false);
@@ -826,6 +836,8 @@ const CreatePostPage = () => {
                 </div>
               )}
             </div>
+
+            <ComposerExtras value={extras} onChange={setExtras} hasMedia={!!file} me={user?.id} />
 
             {/* Background track + Primempire flag */}
             <div className="flex items-center gap-2 relative z-10">

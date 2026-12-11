@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, UserRound, Sparkles, Search, Ban } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowLeft, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ArchivePanel, DownloadDataPanel, HiddenWordsPanel, LikeCountsPanel, PeopleListPanel, TagsPanel, TimeManagementPanel, YourActivityPanel } from "@/features/settings/InstagramPanels";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -28,7 +29,18 @@ import PayoutSetup from "@/components/PayoutSetup";
 import { enablePush, disablePush, pushStatus, sendNativeTest } from "@/utils/pushSubscribe";
 import { PrivacyPanel, BlockedPanel, SecurityExtras, HelpPanel, WalletShortcut, ContentPanel, PrimeMembershipCard } from "@/components/SettingsExtras";
 
-type Panel = null | "profile" | "notifications" | "privacy" | "security" | "appearance" | "darkmode" | "help" | "accounts" | "creator" | "subscriptions" | "blocked" | "content" | "appicon";
+type Panel = null | "profile" | "notifications" | "privacy" | "security" | "appearance" | "darkmode" | "help" | "accounts" | "creator" | "subscriptions" | "blocked" | "content" | "appicon"
+  | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data";
+
+const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
+  profile: "Edit profile", notifications: "Notifications", privacy: "Account privacy", security: "Password and security", appearance: "Appearance",
+  darkmode: "Dark mode", help: "Help", accounts: "Accounts", creator: "Creator dashboard", subscriptions: "Subscriptions", blocked: "Blocked",
+  content: "Content preferences", appicon: "App icon", activity: "Your activity", archive: "Archive", time: "Time management",
+  close_friends: "Close friends", restricted: "Restricted accounts", muted: "Muted accounts", favorites: "Favorites", hidden_words: "Hidden words",
+  tags: "Tags and mentions", messages: "Messages and activity status", like_counts: "Like counts", download: "Download your information",
+  accessibility: "Accessibility", data: "Data usage and media quality",
+};
+const PANELS = Object.keys(PANEL_TITLE) as Exclude<Panel, null>[];
 
 type CreatorSubscription = {
   id: string;
@@ -69,10 +81,15 @@ const Row = ({ icon: Icon, tint, label, desc, onClick, right }: RowProps) => {
 
 const SettingsPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { signOut, user, savedAccounts, switchAccount, removeSavedAccount, saveCurrentAccount } = useAuth();
   const currentUserId = user?.id;
   const { isAdmin, isModerator } = useRoles();
-  const [activePanel, setActivePanel] = useState<Panel>(null);
+  // ?panel=archive (from the profile menu) opens a screen directly.
+  const [activePanel, setActivePanel] = useState<Panel>(() => {
+    const p = new URLSearchParams(location.search).get("panel") as Panel;
+    return p && PANELS.includes(p as Exclude<Panel, null>) ? p : null;
+  });
   const [pushState, setPushState] = useState("checking…");
   useEffect(() => { if (activePanel !== "notifications") return; const r = () => void pushStatus().then(setPushState); r(); window.addEventListener("prime:push-enable", r); window.addEventListener("focus", r); return () => { window.removeEventListener("prime:push-enable", r); window.removeEventListener("focus", r); }; }, [activePanel]);
   const [q, setQ] = useState("");
@@ -276,20 +293,6 @@ const SettingsPage = () => {
     }
   };
 
-  const sections = [
-    { icon: User, label: "Edit Profile", desc: "Update your info", panel: "profile" as Panel, onOpen: loadProfile },
-    { icon: Bell, label: "Notifications", desc: "Messages & browser alerts", panel: "notifications" as Panel },
-    { icon: Lock, label: "Privacy", desc: "Account privacy settings", panel: "privacy" as Panel },
-    { icon: Shield, label: "Blocked Accounts", desc: "People you blocked", panel: "blocked" as Panel },
-    { icon: Shield, label: "Security", desc: "Password & 2FA", panel: "security" as Panel },
-    { icon: Palette, label: "Appearance", desc: "Theme & display", panel: "appearance" as Panel },
-    { icon: Palette, label: "Icons", desc: "Home-screen icons", panel: "appicon" as Panel },
-    { icon: Moon, label: "Dark Mode", desc: darkMode ? "On" : "Off", panel: "darkmode" as Panel },
-    { icon: HelpCircle, label: "Help & Support", desc: "FAQs and contact", panel: "help" as Panel },
-    { icon: User, label: "Switch Accounts", desc: "Manage up to two saved accounts", panel: "accounts" as Panel },
-    { icon: Users, label: "Creator Dashboard", desc: "Register and manage subscribers", panel: "creator" as Panel, onOpen: loadCreatorData },
-    { icon: WalletCards, label: "Subscriptions", desc: "Manage your creator subscriptions", panel: "subscriptions" as Panel, onOpen: loadMySubscriptions },
-  ];
 
   const renderPanel = () => {
     switch (activePanel) {
@@ -368,7 +371,31 @@ const SettingsPage = () => {
       case "appicon":
         return <div className="space-y-3">{Capacitor.isNativePlatform() ? <AppIconPicker /> : <p className="liquid-glass relative z-10 rounded-2xl p-4 text-sm text-muted-foreground">Custom app icons are available in the Android app.</p>}</div>;
       case "privacy":
-        return <PrivacyPanel />;
+        return <PrivacyPanel only={["is_private"]} />;
+      case "messages":
+        return <PrivacyPanel only={["allow_dms", "show_activity"]} />;
+      case "activity": return <YourActivityPanel />;
+      case "archive": return <ArchivePanel />;
+      case "time": return <TimeManagementPanel />;
+      case "close_friends": return <PeopleListPanel list="close_friends" />;
+      case "restricted": return <PeopleListPanel list="user_restricts" />;
+      case "muted": return <PeopleListPanel list="user_mutes" />;
+      case "favorites": return <PeopleListPanel list="user_favorites" />;
+      case "hidden_words": return <HiddenWordsPanel />;
+      case "tags": return <TagsPanel />;
+      case "like_counts": return <LikeCountsPanel />;
+      case "download": return <DownloadDataPanel />;
+      case "data": return <div className="space-y-3"><DataSaverToggle /></div>;
+      case "accessibility":
+        return (
+          <div className="space-y-3">
+            <div className="liquid-glass rounded-2xl p-4 flex items-center justify-between gap-3 relative z-10">
+              <span><span className="block text-sm text-foreground">Reduce animations</span><span className="block text-xs text-muted-foreground">Fewer moving effects across the app.</span></span>
+              <Toggle on={reduceAnimations} onToggle={() => { setReduceAnimations(!reduceAnimations); savePreference("reduce-motion", !reduceAnimations); }} />
+            </div>
+            <p className="liquid-glass rounded-2xl p-4 text-xs text-muted-foreground relative z-10">Alt text: add a description to your photos from the post's ⋯ menu › Edit, so screen readers can describe them. Auto captions for reels are in Content preferences.</p>
+          </div>
+        );
       case "blocked":
         return <BlockedPanel />;
       case "security":
@@ -557,7 +584,7 @@ const SettingsPage = () => {
             <ArrowLeft className="w-5 h-5 text-foreground" />
           </button>
           <span className="text-headline text-foreground text-base">
-            {activePanel ? sections.find(s => s.panel === activePanel)?.label || "Settings" : "Settings"}
+            {activePanel ? PANEL_TITLE[activePanel] : "Settings and activity"}
           </span>
         </div>
       </div>
@@ -602,27 +629,54 @@ const SettingsPage = () => {
               const go = (panel: Panel, open?: () => void) => () => { setActivePanel(panel); open?.(); };
               type Item = RowProps & { key: string };
               const groups: { title: string; items: Item[] }[] = [
-                { title: "Account", items: [
-                  { key: "profile", icon: User, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username and bio", onClick: go("profile", () => void loadProfile()) },
-                  { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Switch accounts", desc: "Linked accounts on this device", onClick: go("accounts") },
-                  { key: "privacy", icon: Lock, tint: "bg-emerald-500/20 text-emerald-300", label: "Privacy", desc: "Who can see and contact you", onClick: go("privacy") },
-                  { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Security", desc: "Password and two-step login", onClick: go("security") },
-                  { key: "blocked", icon: Ban, tint: "bg-rose-500/20 text-rose-300", label: "Blocked accounts", desc: "People you've blocked", onClick: go("blocked") },
+                { title: "Your account", items: [
+                  { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username and bio", onClick: go("profile", () => void loadProfile()) },
+                  { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
+                  { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },
                 ] },
-                { title: "Experience", items: [
-                  { key: "notifications", icon: Bell, tint: "bg-red-500/20 text-red-300", label: "Notifications", desc: "Messages, calls and alerts", onClick: go("notifications") },
+                { title: "How you use Primegram", items: [
+                  { key: "saved", icon: Bookmark, tint: "bg-white/10 text-foreground", label: "Saved", desc: "Posts and collections only you can see", onClick: () => navigate("/profile?tab=saved") },
+                  { key: "archive", icon: Archive, tint: "bg-white/10 text-foreground", label: "Archive", desc: "Archived posts and your stories", onClick: go("archive") },
+                  { key: "activity", icon: Activity, tint: "bg-white/10 text-foreground", label: "Your activity", desc: "Time spent, likes and comments", onClick: go("activity") },
+                  { key: "notifications", icon: Bell, tint: "bg-red-500/20 text-red-300", label: "Notifications", desc: "Push, messages and calls", onClick: go("notifications") },
+                  { key: "time", icon: Clock, tint: "bg-white/10 text-foreground", label: "Time management", desc: "Daily limit, quiet mode and breaks", onClick: go("time") },
+                ] },
+                { title: "Who can see your content", items: [
+                  { key: "privacy", icon: Lock, tint: "bg-emerald-500/20 text-emerald-300", label: "Account privacy", desc: "Public or private", onClick: go("privacy") },
+                  { key: "close_friends", icon: Star, tint: "bg-green-500/20 text-green-300", label: "Close friends", desc: "Who sees your Close friends stories", onClick: go("close_friends") },
+                  { key: "blocked", icon: Ban, tint: "bg-rose-500/20 text-rose-300", label: "Blocked", desc: "People you've blocked", onClick: go("blocked") },
+                ] },
+                { title: "How others can interact with you", items: [
+                  { key: "messages", icon: MessageCircle, tint: "bg-white/10 text-foreground", label: "Messages and activity status", desc: "Who can message you, and online status", onClick: go("messages") },
+                  { key: "tags", icon: AtSign, tint: "bg-white/10 text-foreground", label: "Tags and mentions", desc: "Who can tag you", onClick: go("tags") },
+                  { key: "restricted", icon: MessageSquareWarning, tint: "bg-white/10 text-foreground", label: "Restricted", desc: "Their comments only show to them", onClick: go("restricted") },
+                  { key: "hidden_words", icon: EyeOff, tint: "bg-white/10 text-foreground", label: "Hidden words", desc: "Hide comments with words you choose", onClick: go("hidden_words") },
+                ] },
+                { title: "What you see", items: [
+                  { key: "favorites", icon: Star, tint: "bg-yellow-500/20 text-yellow-300", label: "Favorites", desc: "People in your Favorites feed", onClick: go("favorites") },
+                  { key: "muted", icon: BellOff, tint: "bg-white/10 text-foreground", label: "Muted accounts", desc: "Hidden from your feed and stories", onClick: go("muted") },
+                  { key: "like_counts", icon: HeartOff, tint: "bg-white/10 text-foreground", label: "Like counts", desc: "Hide likes on other people's posts", onClick: go("like_counts") },
+                  { key: "content", icon: Sparkles, tint: "bg-cyan-500/20 text-cyan-300", label: "Content preferences", desc: "Captions, search and reels", onClick: go("content") },
+                ] },
+                { title: "Your app and media", items: [
                   { key: "appearance", icon: Palette, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Appearance", desc: "Themes and colors", onClick: go("appearance") },
-                  ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "Icons", desc: "Choose your home-screen icon", onClick: go("appicon") }] : []),
                   { key: "dark", icon: Moon, tint: "bg-violet-500/20 text-violet-300", label: "Dark mode", desc: darkMode ? "On" : "Off", right: <Switch checked={darkMode} onCheckedChange={setDarkMode} aria-label="Dark Mode" /> },
-                  { key: "content", icon: Sparkles, tint: "bg-cyan-500/20 text-cyan-300", label: "Captions, search & reels", desc: "How content behaves for you", onClick: go("content") },
+                  ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "App icon", desc: "Choose your home-screen icon", onClick: go("appicon") }] : []),
+                  { key: "download", icon: Download, tint: "bg-white/10 text-foreground", label: "Download your information", desc: "A copy of everything you've shared", onClick: go("download") },
+                  { key: "accessibility", icon: Accessibility, tint: "bg-white/10 text-foreground", label: "Accessibility", desc: "Animations and alt text", onClick: go("accessibility") },
+                  { key: "data", icon: Signal, tint: "bg-white/10 text-foreground", label: "Data usage and media quality", desc: "Data saver", onClick: go("data") },
                 ] },
-                { title: "Creator & money", items: [
+                { title: "Creator and money", items: [
                   { key: "wallet", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Wallet", desc: "Balance, top up and withdraw", onClick: () => navigate("/wallet") },
+                  { key: "extreme", icon: Rocket, tint: "bg-primary/20 text-primary", label: "Prime Extreme", desc: "Boosts and premium tools", onClick: () => navigate("/extreme") },
                   { key: "creator", icon: Users, tint: "bg-pink-500/20 text-pink-300", label: "Creator dashboard", desc: creatorActive ? "Manage plan and subscribers" : "Register as a creator", onClick: go("creator", () => void loadCreatorData()) },
                   { key: "subs", icon: Heart, tint: "bg-orange-500/20 text-orange-300", label: "Subscriptions", desc: "Creators you support", onClick: go("subscriptions", () => void loadMySubscriptions()) },
                 ] },
-                { title: "Support", items: [
-                  { key: "help", icon: HelpCircle, tint: "bg-teal-500/20 text-teal-300", label: "Help & support", desc: "FAQs and contact", onClick: go("help") },
+                { title: "More info and support", items: [
+                  { key: "help", icon: HelpCircle, tint: "bg-teal-500/20 text-teal-300", label: "Help", desc: "FAQs and contact", onClick: go("help") },
+                  { key: "about", icon: Info, tint: "bg-white/10 text-foreground", label: "About", desc: "Primegram, terms and privacy policy", onClick: () => navigate("/about") },
+                  { key: "terms", icon: FileText, tint: "bg-white/10 text-foreground", label: "Terms of use", onClick: () => navigate("/terms") },
+                  { key: "privacy_policy", icon: FileText, tint: "bg-white/10 text-foreground", label: "Privacy policy", onClick: () => navigate("/privacy") },
                   ...(isAdmin || isModerator ? [{ key: "admin", icon: Shield, tint: "bg-red-500/25 text-red-300", label: "Admin console", desc: "Moderation, users and reports", onClick: () => navigate("/admin") }] : []),
                 ] },
               ];
@@ -699,9 +753,16 @@ const SettingsPage = () => {
               </div>
             )}
 
+            <p className="relative z-10 -mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Login</p>
+            <button onClick={async () => {
+              try { await saveCurrentAccount(); navigate("/auth?addAccount=1&next=%2Fsettings"); }
+              catch (error) { toast.error(error instanceof Error ? error.message : "Couldn't prepare another account"); }
+            }} className="depth-press relative z-10 flex w-full items-center justify-center gap-2 rounded-3xl border border-white/10 bg-white/[0.04] py-3.5 text-[15px] font-semibold text-primary backdrop-blur-xl">
+              <UserPlus className="h-4 w-4" /> Add account
+            </button>
             <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} onClick={handleSignOut}
               className="depth-press relative z-10 flex w-full items-center justify-center gap-2 rounded-3xl border border-red-400/25 bg-red-500/10 py-3.5 text-[15px] font-semibold text-red-300 backdrop-blur-xl">
-              <LogOut className="h-4 w-4" /> Sign out
+              <LogOut className="h-4 w-4" /> Log out{settingsProfile?.username ? ` ${settingsProfile.username}` : ""}
             </motion.button>
             <p className="relative z-10 pb-4 text-center text-[11px] text-white/30">Primegram Extreme · primegramx.co.ke</p>
           </motion.div>

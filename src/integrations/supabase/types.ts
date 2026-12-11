@@ -259,6 +259,24 @@ export type Database = {
         }
         Relationships: []
       }
+      close_friends: {
+        Row: {
+          created_at: string
+          friend_id: string
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          friend_id: string
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          friend_id?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
       creator_payout_accounts: {
         Row: {
           account_number: string
@@ -423,6 +441,27 @@ export type Database = {
           song_title?: string | null
           song_url?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      follow_requests: {
+        Row: {
+          created_at: string
+          id: string
+          requester_id: string
+          target_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          requester_id: string
+          target_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          requester_id?: string
+          target_id?: string
         }
         Relationships: []
       }
@@ -930,6 +969,45 @@ export type Database = {
         }
         Relationships: []
       }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string | null
+          created_at: string
+          id: string
+          post_id: string | null
+          read: boolean
+          reel_id: string | null
+          ref_id: string | null
+          type: string
+          user_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          read?: boolean
+          reel_id?: string | null
+          ref_id?: string | null
+          type: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          read?: boolean
+          reel_id?: string | null
+          ref_id?: string | null
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       pair_streaks: {
         Row: {
           current_streak: number
@@ -998,11 +1076,31 @@ export type Database = {
           },
         ]
       }
+      post_comment_likes: {
+        Row: {
+          comment_id: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          comment_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       post_comments: {
         Row: {
           content: string
           created_at: string
           id: string
+          parent_id: string | null
+          pinned_at: string | null
           post_id: string
           updated_at: string
           user_id: string
@@ -1011,6 +1109,8 @@ export type Database = {
           content: string
           created_at?: string
           id?: string
+          parent_id?: string | null
+          pinned_at?: string | null
           post_id: string
           updated_at?: string
           user_id: string
@@ -1019,19 +1119,13 @@ export type Database = {
           content?: string
           created_at?: string
           id?: string
+          parent_id?: string | null
+          pinned_at?: string | null
           post_id?: string
           updated_at?: string
           user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "post_comments_post_id_fkey"
-            columns: ["post_id"]
-            isOneToOne: false
-            referencedRelation: "posts"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       post_likes: {
         Row: {
@@ -1062,6 +1156,48 @@ export type Database = {
           },
         ]
       }
+      post_saves: {
+        Row: {
+          collection_id: string | null
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        Insert: {
+          collection_id?: string | null
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          collection_id?: string | null
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      post_tags: {
+        Row: {
+          created_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       post_viewers: {
         Row: {
           created_at: string
@@ -1090,6 +1226,9 @@ export type Database = {
       }
       posts: {
         Row: {
+          alt_text: string | null
+          archived_at: string | null
+          pinned_at: string | null
           allow_comments: boolean
           allow_download: boolean
           caption: string | null
@@ -1117,6 +1256,9 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          alt_text?: string | null
+          archived_at?: string | null
+          pinned_at?: string | null
           allow_comments?: boolean
           allow_download?: boolean
           caption?: string | null
@@ -1144,6 +1286,9 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          alt_text?: string | null
+          archived_at?: string | null
+          pinned_at?: string | null
           allow_comments?: boolean
           allow_download?: boolean
           caption?: string | null
@@ -1322,6 +1467,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          is_private: boolean
           email_verified: boolean
           phone_verified: boolean
           phone_verified_at: string | null
@@ -1345,6 +1491,7 @@ export type Database = {
           username: string | null
         }
         Insert: {
+          is_private?: boolean
           email_verified?: boolean
           phone_verified?: boolean
           phone_verified_at?: string | null
@@ -1368,6 +1515,7 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          is_private?: boolean
           email_verified?: boolean
           phone_verified?: boolean
           phone_verified_at?: string | null
@@ -1787,6 +1935,27 @@ export type Database = {
         }
         Relationships: []
       }
+      saved_collections: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       security_audit_log: {
         Row: {
           category: string
@@ -1814,6 +1983,48 @@ export type Database = {
           id?: string
           target?: string | null
           user_id?: string | null
+        }
+        Relationships: []
+      }
+      story_highlight_items: {
+        Row: {
+          created_at: string
+          highlight_id: string
+          post_id: string
+        }
+        Insert: {
+          created_at?: string
+          highlight_id: string
+          post_id: string
+        }
+        Update: {
+          created_at?: string
+          highlight_id?: string
+          post_id?: string
+        }
+        Relationships: []
+      }
+      story_highlights: {
+        Row: {
+          cover_url: string | null
+          created_at: string
+          id: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          cover_url?: string | null
+          created_at?: string
+          id?: string
+          title: string
+          user_id?: string
+        }
+        Update: {
+          cover_url?: string | null
+          created_at?: string
+          id?: string
+          title?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -1848,6 +2059,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      story_views: {
+        Row: {
+          post_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        Insert: {
+          post_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          post_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: []
       }
       subscriptions: {
         Row: {
@@ -2005,6 +2234,66 @@ export type Database = {
         }
         Relationships: []
       }
+      user_favorites: {
+        Row: {
+          created_at: string
+          favorite_id: string
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          favorite_id: string
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          favorite_id?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
+      user_mutes: {
+        Row: {
+          created_at: string
+          mute_posts: boolean
+          mute_stories: boolean
+          muted_id: string
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          mute_posts?: boolean
+          mute_stories?: boolean
+          muted_id: string
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          mute_posts?: boolean
+          mute_stories?: boolean
+          muted_id?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
+      user_notes: {
+        Row: {
+          content: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          user_id?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_perks: {
         Row: {
           perk: string
@@ -2020,6 +2309,24 @@ export type Database = {
           perk?: string
           unlocked_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      user_restricts: {
+        Row: {
+          created_at: string
+          owner_id: string
+          restricted_id: string
+        }
+        Insert: {
+          created_at?: string
+          owner_id: string
+          restricted_id: string
+        }
+        Update: {
+          created_at?: string
+          owner_id?: string
+          restricted_id?: string
         }
         Relationships: []
       }
@@ -2048,6 +2355,7 @@ export type Database = {
         Row: {
           allow_dms: boolean
           allow_tags: boolean
+          hidden_words: string[]
           is_private: boolean
           prefs: Json
           show_activity: boolean
@@ -2057,6 +2365,7 @@ export type Database = {
         Insert: {
           allow_dms?: boolean
           allow_tags?: boolean
+          hidden_words?: string[]
           is_private?: boolean
           prefs?: Json
           show_activity?: boolean
@@ -2066,6 +2375,7 @@ export type Database = {
         Update: {
           allow_dms?: boolean
           allow_tags?: boolean
+          hidden_words?: string[]
           is_private?: boolean
           prefs?: Json
           show_activity?: boolean
@@ -2426,6 +2736,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      follow_or_request: { Args: { p_target: string }; Returns: string }
       grant_referral_perks: {
         Args: { n: number; uid: string }
         Returns: undefined
@@ -2567,6 +2878,9 @@ export type Database = {
           display_name: string
         }[]
       }
+      remove_follower: { Args: { p_follower: string }; Returns: undefined }
+      set_comment_pin: { Args: { p_comment: string; p_pinned: boolean }; Returns: undefined }
+      is_private_account: { Args: { p_user: string }; Returns: boolean }
       register_post_view: { Args: { _post_id: string }; Returns: number }
       register_push_token: {
         Args: { _platform?: string; _token: string }
@@ -2574,6 +2888,10 @@ export type Database = {
       }
       register_reel_view: { Args: { _reel_id: string }; Returns: number }
       request_referral_withdrawal: { Args: { _phone: string }; Returns: Json }
+      respond_follow_request: {
+        Args: { p_accept: boolean; p_requester: string }
+        Returns: undefined
+      }
       streak_tier: { Args: { n: number }; Returns: string }
       suggested_people: {
         Args: { _limit?: number }

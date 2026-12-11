@@ -10,7 +10,9 @@ import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { motion } from "framer-motion";
-import { ArrowLeft, Settings, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye } from "lucide-react";
+import { ArrowLeft, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2 } from "lucide-react";
+import ProfileMenuSheet from "@/components/ProfileMenuSheet";
+import { listCollections, listSavedPostIds, type SavedCollection } from "@/lib/saves";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import ListeningNow from "@/components/ListeningNow";
@@ -21,6 +23,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
+import StoryHighlights from "@/features/stories/StoryHighlights";
 import { AuraDialog, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 
 interface Profile {
@@ -44,9 +47,13 @@ const ProfilePage = () => {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
-  const [tab, setTab] = useState<"posts" | "reels" | "saved" | "liked">(() =>
-    new URLSearchParams(location.search).get("tab") === "reels" ? "reels" : "posts",
-  );
+  const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked">(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    return t === "reels" || t === "saved" || t === "tagged" ? t : "posts";
+  });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [collections, setCollections] = useState<SavedCollection[]>([]);
+  const [collectionId, setCollectionId] = useState<string | null>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
   const [myFollowing, setMyFollowing] = useState<Set<string>>(new Set());
   const [suggested, setSuggested] = useState<any[]>([]);
@@ -79,13 +86,18 @@ const ProfilePage = () => {
       }
       let ids: string[] = [];
       if (tab === "saved") {
-        try { ids = JSON.parse(localStorage.getItem("primegram:savedPosts") || "[]"); } catch { ids = []; }
+        const [saved, cols] = await Promise.all([listSavedPostIds(user.id, collectionId), listCollections(user.id)]);
+        ids = saved;
+        setCollections(cols);
+      } else if (tab === "tagged") {
+        const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200);
+        ids = (data || []).map(d => d.post_id);
       } else {
         const { data } = await supabase.from("post_likes").select("post_id").eq("user_id", user.id).order("created_at", { ascending: false });
         ids = (data || []).map(d => d.post_id);
       }
       let savedReels: any[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
-      if (tab === "saved") {
+      if (tab === "saved" && !collectionId) {
         const { data: rs } = await (supabase.from as unknown as (t: string) => any)("reel_saves").select("reel_id").eq("user_id", user.id).order("created_at", { ascending: false });
         const rids: string[] = (rs || []).map((r: { reel_id: string }) => r.reel_id);
         if (rids.length) { const { data: rr } = await supabase.from("reels").select("id, video_url, caption, thumbnail_url, views_count").in("id", rids); savedReels = ((rr || []) as any[]).map(reel => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -93,10 +105,11 @@ const ProfilePage = () => {
       }
       if (ids.length === 0) { setTabPosts(savedReels); return; }
       const { data: p } = await supabase.from("posts").select("*").in("id", ids.slice(0, 200));
-      setTabPosts([...(p || []), ...savedReels]);
+      const order = new Map(ids.map((id, i) => [id, i]));
+      setTabPosts([...(p || []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)), ...savedReels]);
     };
     load();
-  }, [user, tab]);
+  }, [user, tab, collectionId]);
   const shown = tab === "posts" ? posts : tabPosts;
 
   useEffect(() => {
@@ -129,7 +142,10 @@ const ProfilePage = () => {
         .eq("user_id", user.id)
         .neq("media_type", "story")
         .order("created_at", { ascending: false });
-      setPosts(await dropDeadMedia(userPosts || [], postMediaUrls));
+      // Archived posts live in Settings › Archive; pinned posts (up to 3) come first, like on Instagram.
+      const visible = (userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at)
+        .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
+      setPosts(await dropDeadMedia(visible, postMediaUrls));
       const { count } = await supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("source_post_id", null);
       setReelTotal(count ?? 0);
     };
@@ -204,7 +220,7 @@ const ProfilePage = () => {
           <button onClick={() => setAuraOpen(true)} aria-label="Aura dashboard" className={`depth-press text-amber-200 ${Object.keys(glow).length ? "aura-glow-icon" : ""}`}><Sparkles className="h-5 w-5" /></button>
           <button onClick={() => setPlanOpen(true)} aria-label="Fan subscription price" className="depth-press text-amber-200"><BadgeDollarSign className="h-5 w-5" /></button>
           <button onClick={() => setAnalyticsOpen(true)} aria-label="Analytics dashboard" className="depth-press text-amber-200"><BarChart3 className="h-5 w-5" /></button>
-          <button onClick={() => navigate("/settings")} aria-label="Settings" className="depth-press text-amber-200"><Settings className="h-5 w-5" /></button>
+          <button onClick={() => setMenuOpen(true)} aria-label="Menu" className="depth-press text-amber-200"><Menu className="h-5 w-5" /></button>
         </div>
       </div>
 
@@ -249,6 +265,7 @@ const ProfilePage = () => {
           </button>
         </div>
         <VibeSection />
+        {user && <StoryHighlights userId={user.id} isOwner className="mt-4 text-white" />}
 
         {suggested.length > 0 && (
           <div className="mt-4">
@@ -270,6 +287,7 @@ const ProfilePage = () => {
         )}
         </div>
       </div>
+      <ProfileMenuSheet open={menuOpen} onOpenChange={setMenuOpen} onShowSaved={() => { setTab("saved"); setMenuOpen(false); }} />
       <CreatorPlanDialog open={planOpen} onOpenChange={setPlanOpen} />
       <AuraDialog userId={user.id} open={auraOpen} onOpenChange={setAuraOpen} />
       <AnalyticsDialog userId={user.id} isOwner open={analyticsOpen} onOpenChange={setAnalyticsOpen} />
@@ -279,6 +297,7 @@ const ProfilePage = () => {
         {[
           { id: "posts" as const, icon: Grid3X3 },
           { id: "reels" as const, icon: Film },
+          { id: "tagged" as const, icon: UserSquare2 },
           { id: "saved" as const, icon: Bookmark },
           { id: "liked" as const, icon: Heart },
         ].map((t) => (
@@ -296,13 +315,21 @@ const ProfilePage = () => {
         ))}
       </div>
 
+      {tab === "saved" && collections.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto px-3 py-2 scrollbar-none">
+          {[{ id: null as string | null, name: "All posts" }, ...collections].map((c) => (
+            <button key={c.id ?? "all"} type="button" onClick={() => setCollectionId(c.id)}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${collectionId === c.id ? "bg-amber-200 text-black" : "bg-white/10 text-white/80"}`}>{c.name}</button>
+          ))}
+        </div>
+      )}
       {shown.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center px-6">
           <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
             <Camera className="w-8 h-8 text-muted-foreground relative z-10" />
           </div>
-          <p className="text-foreground font-semibold mb-1">{tab === "posts" ? "No posts yet" : tab === "reels" ? "No reels yet" : tab === "saved" ? "No saved posts" : "No liked posts"}</p>
-          <p className="text-sm text-muted-foreground mb-4">{tab === "posts" ? "Share your first photo or video" : tab === "reels" ? "Reels you post will appear here" : tab === "saved" ? "Tap the bookmark on any post to save it" : "Posts you like will show here"}</p>
+          <p className="text-foreground font-semibold mb-1">{tab === "posts" ? "No posts yet" : tab === "reels" ? "No reels yet" : tab === "tagged" ? "No photos of you" : tab === "saved" ? "No saved posts" : "No liked posts"}</p>
+          <p className="text-sm text-muted-foreground mb-4">{tab === "posts" ? "Share your first photo or video" : tab === "reels" ? "Reels you post will appear here" : tab === "tagged" ? "When people tag you in posts, they'll appear here" : tab === "saved" ? "Tap the bookmark on any post to save it. Only you can see what you've saved." : "Posts you like will show here"}</p>
           {tab === "posts" && (
           <button onClick={() => navigate("/create")} className="depth-press px-6 py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold">
             Create Post
@@ -318,7 +345,7 @@ const ProfilePage = () => {
               ) : (
                 <img src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
               )}
-              {post.media_type === "video" && <Film className="absolute right-2 top-2 h-4 w-4 text-white drop-shadow" />}
+              {tab === "posts" && post.pinned_at ? <Pin className="absolute right-2 top-2 h-4 w-4 rotate-45 fill-white text-white drop-shadow" aria-label="Pinned" /> : post.media_type === "video" && <Film className="absolute right-2 top-2 h-4 w-4 text-white drop-shadow" />}
               <span className="absolute bottom-1 left-1.5 flex items-center gap-1 text-[10px] font-semibold text-white drop-shadow"><Eye className="h-3 w-3" />{(post.views_count ?? 0).toLocaleString()}</span>
             </motion.button>
           ))}
@@ -337,6 +364,7 @@ const ProfilePage = () => {
         open={selectedPostId !== null}
         posts={posts.map((post) => ({
           id: post.id,
+          user_id: post.user_id,
           media_url: post.media_url ?? post.video_url ?? null,
           media_type: post.media_type ?? (post.video_url ? "video" : "image"),
           caption: post.caption ?? null,
@@ -352,7 +380,7 @@ const ProfilePage = () => {
         onDelete={(id) => void deleteMine("posts", id)}
       />
       <MediaViewer onClose={() => setSelectedMedia(null)} post={selectedMedia ? {
-        id: selectedMedia.id, media_url: selectedMedia.media_url ?? selectedMedia.video_url ?? null, media_type: selectedMedia.media_type ?? (selectedMedia.video_url ? "video" : "image"),
+        id: selectedMedia.id, user_id: selectedMedia.user_id, media_url: selectedMedia.media_url ?? selectedMedia.video_url ?? null, media_type: selectedMedia.media_type ?? (selectedMedia.video_url ? "video" : "image"),
         caption: selectedMedia.caption, author: profile?.display_name || profile?.username, likes_count: selectedMedia.likes_count ?? 0, views_count: selectedMedia.views_count ?? 0,
         music: selectedMedia.music_title ? { title: selectedMedia.music_title, artist: selectedMedia.music_artist, art_url: selectedMedia.music_art_url, stream_url: selectedMedia.music_url, youtube_id: selectedMedia.music_youtube_id, start: selectedMedia.music_start, len: selectedMedia.music_len } : null,
       } : null} />

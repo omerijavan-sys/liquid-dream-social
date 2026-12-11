@@ -6,6 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import LiquidBackground from "@/components/LiquidBackground";
+import DailyDrops from "@/features/drops/DailyDrops";
+import ChallengeBanner from "@/features/challenges/ChallengeBanner";
+import WrappedBanner from "@/features/vibe/WrappedBanner";
+import TrendingStrip from "@/components/TrendingStrip";
+import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
 interface Profile {
   id: string;
@@ -50,7 +55,7 @@ const DiscoverPage = () => {
     if (!user) return;
     const isFollowing = following.has(targetId);
     if (isFollowing) {
-      await supabase.from("follows").delete().eq("follower_id", user.id).eq("following_id", targetId);
+      try { await unfollowUser(targetId); } catch (e) { toast.error(followErrorMessage(e)); return; }
       setFollowing((prev) => {
         const next = new Set(prev);
         next.delete(targetId);
@@ -58,11 +63,9 @@ const DiscoverPage = () => {
       });
       toast.success("Unfollowed");
     } else {
-      const { error } = await supabase.from("follows").insert({ follower_id: user.id, following_id: targetId });
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
+      let result: Awaited<ReturnType<typeof followUser>>;
+      try { result = await followUser(targetId); } catch (e) { toast.error(followErrorMessage(e)); return; }
+      if (result === "requested") { toast.success("Follow request sent"); return; }
       setFollowing((prev) => new Set(prev).add(targetId));
       toast.success("Following");
     }
@@ -88,7 +91,7 @@ const DiscoverPage = () => {
             <ArrowLeft className="w-5 h-5 text-foreground" />
           </button>
           <Users className="w-5 h-5 text-primary" />
-          <span className="text-headline text-foreground text-base">Discover People</span>
+          <span className="text-headline text-foreground text-base">Discover</span>
           <button onClick={() => navigate("/top")} className="ml-auto flex items-center gap-1 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300"><Trophy className="h-3.5 w-3.5" /> Top creators</button>
         </div>
 
@@ -104,6 +107,16 @@ const DiscoverPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Drops, challenges and trends moved here from Home, which now only shows stories and posts. */}
+      {!query.trim() && (
+        <div className="relative z-10 pt-4">
+          <DailyDrops />
+          <ChallengeBanner />
+          <WrappedBanner />
+          <TrendingStrip />
+        </div>
+      )}
 
       <div className="px-4 py-4 space-y-2 relative z-10">
         {loading ? (
