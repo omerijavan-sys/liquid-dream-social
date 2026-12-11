@@ -103,7 +103,10 @@ jobs:
       # for com.primegram.app in Google Cloud, so print it on every build.
       - name: Show signing fingerprints
         run: |
-          out=$(keytool -printcert -jarfile android/app/build/outputs/apk/release/primegram.apk | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//')
+          apk=android/app/build/outputs/apk/release/primegram.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          out=$("$signer" verify --print-certs "$apk" 2>/dev/null | grep -E "SHA-1 digest|SHA-256 digest" | sed 's/^Signer #1 certificate //')
+          [ -n "$out" ] || out=$(keytool -printcert -jarfile "$apk" | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//')
           echo "$out"
           { echo "### APK signing key"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "$out" | while IFS= read -r l; do echo "::notice title=APK signing key::$l"; done
