@@ -34,4 +34,14 @@ describe("settings main screen", () => {
     expect(screen.getByText("Daily limit")).toBeInTheDocument();
     expect(screen.getByLabelText("Quiet mode")).toBeInTheDocument();
   });
+
+  it("keeps every Aurora setting behind one Aurora row and has no developer tools", async () => {
+    render(<MemoryRouter><SettingsPage /></MemoryRouter>);
+    expect(screen.queryByText(/Developer/i)).toBeNull();
+    expect(screen.queryByText("Aurora Forge · Laboratory")).toBeNull();
+    expect(screen.queryByText("Global Music Preferences")).toBeNull();
+    fireEvent.click(screen.getByText("Voice, personality, hands-free, PC, calls and Crush"));
+    expect(await screen.findByText("Aurora Forge · Laboratory", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText("Aurora Crush & Match")).toBeInTheDocument();
+  });
 });
