@@ -2,7 +2,7 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { requestPin } from "@/components/WalletPin";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Shuffle, BadgeCheck, Coins, Heart, Store, Target, Music2, Lock, Bot, Globe, Loader2, Search, X, Play, Pause, Upload, Trash2 } from "lucide-react";
+import { ArrowLeft, Shuffle, BadgeCheck, Check, Coins, Heart, Store, Target, Music2, Lock, Bot, Globe, Loader2, Search, X, Play, Pause, Upload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { rpc } from "@/features/shared/ui";
@@ -10,7 +10,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TIERS, TIP_AMOUNTS } from "@/lib/extreme";
+import { TIP_AMOUNTS } from "@/lib/extreme";
+import { PLANS, ADMIN_BADGES, isActive, usePremium, type PlanId } from "@/lib/premium";
+import VerifiedBadge, { TickIcon } from "@/components/VerifiedBadge";
 import CreatorTipButton from "@/components/CreatorTipButton";
 import MatchTab from "@/components/MatchTab";
 import { getGlobalTrendingMusic, searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
@@ -52,65 +54,90 @@ const PeoplePicker = ({ onPick, label }: { onPick: (p: Profile) => void; label: 
   );
 };
 
+/** Premium, Instagram × Facebook style: one blue-tick plan, app icons on their own, admin-only badges listed below. */
 const VerifiedTab = ({ balance, refresh }: { balance: number | null; refresh: () => void }) => {
-  const { user } = useAuth();
   const navigate = useNavigate();
-  const [tier, setTier] = useState<string | null>(null);
-  const [subscribing, setSubscribing] = useState<string | null>(null);
-  const load = () => user && supabase.rpc("prime_tier", { _user_id: user.id }).then(({ data }) => setTier((data as string) ?? null));
-  useEffect(() => { load(); }, [user]);
-  const sub = async (tierId: string) => {
-    const selectedTier = TIERS.find((item) => item.id === tierId);
-    if (!selectedTier || balance === null || balance < selectedTier.price) {
-      toast.error(balance === null ? "Wallet balance is still loading" : "Add funds to your wallet before subscribing");
+  const perks = usePremium();
+  const [busy, setBusy] = useState<PlanId | null>(null);
+  const buy = async (id: PlanId) => {
+    const plan = PLANS[id];
+    if (balance === null || balance < plan.price) {
+      toast.error(balance === null ? "Wallet balance is still loading" : `You need ${plan.price} KES in your wallet. Top up first.`);
       return;
     }
-    setSubscribing(tierId);
+    setBusy(id);
     try {
       if (!(await requestPin())) return;
-      const { error } = await supabase.rpc("prime_subscribe", { _tier: tierId });
+      const { data, error } = await supabase.rpc("prime_subscribe", { _tier: id });
       if (error) throw error;
-      toast.success("Subscription paid from your wallet and active for 30 days");
-      void load();
+      toast.success(`${plan.name} active until ${new Date(String(data)).toLocaleDateString()}`);
+      void perks.refresh();
       refresh();
     } catch (error) {
       err(error);
     } finally {
-      setSubscribing(null);
+      setBusy(null);
     }
   };
+  const until = (d: string | null) => (d && isActive(d) ? `Active until ${new Date(d).toLocaleDateString()}` : null);
+  const premiumNote = until(perks.premiumUntil);
+  const iconsNote = until(perks.iconsUntil);
   return (
     <div className="space-y-3">
-      {tier && <p className="text-sm">Current tier: <b className={`capitalize ${TIERS.find(t => t.id === tier)?.color ?? "text-[#F5B800]"}`}>{tier.replace("_", " ")}</b></p>}
-      <div className={`${card} flex items-center justify-between gap-3 border-amber-200/30`}>
-        <p className="text-sm text-white/75">Wallet balance: <b className="text-amber-100">{balance === null ? "Loading…" : `${balance.toLocaleString()} KES`}</b></p>
-        <Button size="sm" variant="secondary" onClick={() => navigate("/wallet")}>Top up wallet</Button>
-      </div>
-      {TIERS.map((t) => (
-        <div key={t.id} className={`relative min-h-[132px] overflow-hidden ${card} ${t.id === "gold" ? "border-amber-300/55 shadow-[0_0_28px_rgba(234,179,8,.13)]" : ""} ${t.id === "all_access" ? "border-amber-300/60 bg-gradient-to-br from-amber-200/[0.08] via-[#0b0c0f]/80 to-fuchsia-500/[0.08]" : ""}`}>
-          <div className="relative z-10 flex min-h-[96px] items-start justify-between gap-3">
-            <div>
-              <p className="flex items-center gap-1.5 font-bold text-white"><BadgeCheck className={`h-4 w-4 ${t.color}`} />{t.name}</p>
-              <p className="mt-1 text-sm text-white/65">{t.perks}</p>
-              {t.id === "all_access" && <p className="mt-1 text-xs text-amber-200/80">One prepaid month · no automatic renewal</p>}
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-2">
-              <span className="rounded-full border border-amber-200/50 bg-black/55 px-3 py-1.5 text-xs font-semibold text-amber-100 shadow-[0_0_14px_rgba(234,179,8,.13)]">
-                {t.price.toLocaleString()} KES/mo
-              </span>
-              <Button
-                variant="outline"
-                className="rounded-full border-amber-200/35 bg-black/35 px-3 text-xs text-amber-100 hover:bg-amber-200/10 hover:text-white disabled:opacity-40"
-                disabled={subscribing !== null || balance === null || balance < t.price}
-                onClick={() => void sub(t.id)}
-                title={balance === null ? "Wallet balance is loading" : balance < t.price ? "Insufficient wallet balance" : `Subscribe to ${t.name}`}
-              >
-                {subscribing === t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Subscribe"}
-              </Button>
-            </div>
+      <div className="overflow-hidden rounded-3xl border border-[#0866FF]/40 bg-gradient-to-b from-[#0866FF]/20 via-[#0b0c0f]/85 to-[#0b0c0f]/90 p-5 shadow-[0_10px_40px_rgba(8,102,255,.18)]">
+        <div className="flex items-center gap-3">
+          <TickIcon className="h-10 w-10" />
+          <div>
+            <p className="text-lg font-bold text-white">{PLANS.premium.name}</p>
+            <p className="text-xs text-white/65">Get verified with a blue tick</p>
           </div>
         </div>
-      ))}
+        <ul className="mt-4 space-y-2">
+          {PLANS.premium.perks.map(p => (
+            <li key={p} className="flex items-start gap-2 text-sm text-white/85"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#4A9BFF]" />{p}</li>
+          ))}
+        </ul>
+        <div className="mt-5 flex items-end justify-between gap-3">
+          <div>
+            <p className="text-2xl font-black text-white">{PLANS.premium.price} KES<span className="text-sm font-semibold text-white/60">/month</span></p>
+            <p className="text-[11px] text-white/55">{premiumNote ?? "Paid from your wallet · no automatic renewal"}</p>
+          </div>
+          <Button onClick={() => void buy("premium")} disabled={busy !== null} className="rounded-full bg-[#0866FF] px-5 font-semibold text-white hover:bg-[#0756d6]">
+            {busy === "premium" ? <Loader2 className="h-4 w-4 animate-spin" /> : premiumNote ? "Add a month" : "Subscribe"}
+          </Button>
+        </div>
+      </div>
+
+      <div className={`${card} flex items-center justify-between gap-3`}>
+        <div className="flex items-center gap-3">
+          <img src="/icons/xblue.png" alt="" className="h-11 w-11 rounded-xl" />
+          <div>
+            <p className="font-bold text-white">{PLANS.icons.name} only</p>
+            <p className="text-xs text-white/60">{iconsNote ?? (perks.premium ? "Included with your Premium" : "Every custom home-screen icon, without the tick")}</p>
+          </div>
+        </div>
+        <Button variant="outline" onClick={() => void buy("icons")} disabled={busy !== null || perks.premium} className="shrink-0 rounded-full border-amber-200/35 bg-black/35 text-xs text-amber-100 hover:bg-amber-200/10 hover:text-white">
+          {busy === "icons" ? <Loader2 className="h-4 w-4 animate-spin" /> : `${PLANS.icons.price} KES/mo`}
+        </Button>
+      </div>
+
+      <div className={`${card} flex items-center justify-between gap-3`}>
+        <p className="text-sm text-white/75">Wallet: <b className="text-amber-100">{balance === null ? "Loading…" : `${balance.toLocaleString()} KES`}</b></p>
+        <Button size="sm" variant="secondary" onClick={() => navigate("/wallet")}>Top up</Button>
+      </div>
+
+      <div className={card}>
+        <p className="mb-2 text-sm font-bold text-white">Given by Primegram</p>
+        <p className="mb-3 text-xs text-white/60">These badges can't be bought. Primegram's team gives them to the accounts they fit.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {ADMIN_BADGES.map(b => (
+            <div key={b.id} className="flex items-center gap-2 rounded-xl bg-white/5 p-2">
+              <VerifiedBadge badge={b.id === "official" ? null : b.id} isOfficial={b.id === "official"} />
+              <div className="min-w-0"><p className="truncate text-xs font-semibold text-white">{b.name}</p><p className="truncate text-[10px] text-white/50">{b.note}</p></div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };
@@ -168,7 +195,7 @@ const GarageTab = () => {
     const { error } = await supabase.from("market_listings").insert({ title: f.title.trim(), price: Number(f.price), category: f.category, description: f.description.trim() || null } as any);
     if (error) return err(error); setF({ title: "", price: "", category: "kicks", description: "" }); toast.success("Listed in the Garage"); load();
   };
-  const dm = (sellerId: string) => { if (!tier) return toast.error("Get Prime Blue to DM sellers"); navigate(`/messages?to=${sellerId}`); };
+  const dm = (sellerId: string) => { if (!tier) return toast.error("Get Primegram Premium to message sellers"); navigate(`/messages?to=${sellerId}`); };
   return (
     <div className="space-y-4">
       <div className={`${card} space-y-2`}>
@@ -188,7 +215,7 @@ const GarageTab = () => {
           <div className="min-w-0"><p className="font-semibold truncate">{i.title}</p><p className="text-xs text-muted-foreground capitalize">{i.category} · {Number(i.price).toLocaleString()} KES</p></div>
           {i.seller_id === user?.id
             ? <Button size="sm" variant="secondary" onClick={async () => { await supabase.from("market_listings").delete().eq("id", i.id); load(); }}>Remove</Button>
-            : <Button size="sm" onClick={() => dm(i.seller_id)}>{tier ? "DM seller" : <><Lock className="w-3 h-3 mr-1" />Blue only</>}</Button>}
+            : <Button size="sm" onClick={() => dm(i.seller_id)}>{tier ? "DM seller" : <><Lock className="w-3 h-3 mr-1" />Premium only</>}</Button>}
         </div>
       ))}
     </div>
@@ -382,7 +409,7 @@ const SoundsTab = () => {
 };
 
 const tabs = [
-  { v: "random", l: "Random", i: Shuffle }, { v: "verified", l: "Verified", i: BadgeCheck }, { v: "tips", l: "Tips", i: Coins },
+  { v: "random", l: "Random", i: Shuffle }, { v: "verified", l: "Premium", i: BadgeCheck }, { v: "tips", l: "Tips", i: Coins },
   { v: "crush", l: "Crush", i: Heart }, { v: "bots", l: "AI Bots", i: Bot },
   { v: "garage", l: "Garage", i: Store }, { v: "bounty", l: "Bounty", i: Target }, { v: "sounds", l: "Sounds", i: Music2 },
 ];

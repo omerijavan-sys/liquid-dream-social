@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import { isActive } from "@/lib/premium";
 import LiquidBackground from "@/components/LiquidBackground";
 import {
   Shield, Users, FileText, Video, MessageCircle, Flag, Trash2, ArrowLeft,
@@ -320,7 +321,7 @@ const AdminPage = () => {
 
   const setBadges = async (
     userId: string,
-    patch: { is_verified?: boolean; is_official?: boolean; badge?: string | null },
+    patch: { is_verified?: boolean; is_official?: boolean; badge?: string | null; premium_until?: string | null; icons_until?: string | null },
   ) => {
     const { error } = await supabase.from("profiles").update(patch).eq("user_id", userId);
     if (error) return toast.error(error.message);
@@ -478,7 +479,7 @@ const AdminPage = () => {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium truncate flex items-center gap-1">
                         @{p.username || "unknown"}
-                        <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} />
+                        <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} />
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {p.display_name || "—"}
@@ -495,13 +496,25 @@ const AdminPage = () => {
                       className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs"
                     >
                       <option value="">No badge</option>
-                      <option value="verified">Verified (blue tick)</option>
+                      <option value="verified">Blue tick (verified)</option>
                       <option value="official">Official (gold shield)</option>
-                      <option value="blue">Prime Blue</option>
+                      <option value="blue">Blue tick (old Prime Blue)</option>
                       <option value="gold">Prime Gold</option>
                       <option value="black">Founder Black</option>
                       <option value="all_access">All Access</option>
                     </select>)}
+                    {full && (() => {
+                      const prem = isActive(p.premium_until);
+                      return (
+                        <Button size="sm" variant={prem ? "secondary" : "outline"} title={prem ? `Premium until ${new Date(p.premium_until).toLocaleDateString()}. Tap to remove` : "Give Primegram Premium (blue tick and app icons) for 30 days, free"}
+                          onClick={() => {
+                            if (prem && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
+                            void setBadges(p.user_id, { premium_until: prem ? null : new Date(Date.now() + 30 * 86400000).toISOString() });
+                          }}>
+                          {prem ? "✓ Premium" : "Give Premium"}
+                        </Button>
+                      );
+                    })()}
                     {full && (() => {
                       const until = (p as { founding_creator_until?: string | null }).founding_creator_until;
                       const on = !!until && new Date(until) > new Date();

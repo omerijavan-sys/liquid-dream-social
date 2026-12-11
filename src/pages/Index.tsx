@@ -124,7 +124,7 @@ const Index = () => {
         const userIds = [...new Set(sorted.map(p => p.user_id))];
         const { data: profiles } = await supabase
           .from("profiles")
-          .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge")
+          .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_until")
           .in("user_id", userIds);
 
         const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
@@ -238,6 +238,7 @@ const Index = () => {
                 postId={post.id}
                 authorId={post.user_id}
                 badge={(post.profile as any)?.badge}
+                premiumUntil={(post.profile as any)?.premium_until}
                 isVerified={post.profile?.is_verified}
                 isOfficial={post.profile?.is_official}
                 views={post.views_count || 0}

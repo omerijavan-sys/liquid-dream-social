@@ -186,7 +186,7 @@ const PublicProfilePage = () => {
       const [profileRes, postsRes, followersRes, followingRes, followState, privateRes, followsYouRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,email_verified,phone_verified")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_until,email_verified,phone_verified")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -234,7 +234,7 @@ const PublicProfilePage = () => {
           </button>
           <h1 className="flex items-center gap-1 text-headline text-foreground">
             {profile?.username ? `@${profile.username}` : "Profile"}
-            <VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} />
+            <VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={(profile as { premium_until?: string | null } | null)?.premium_until} />
           </h1>
           {userId && (
             <div className="ml-auto flex items-center gap-3">
@@ -281,7 +281,7 @@ const PublicProfilePage = () => {
               <div className="relative z-10 mt-4">
                 <h2 className="flex items-center gap-1 font-semibold text-foreground">
                   {profile.display_name || profile.username || "User"}
-                  <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} />
+                  <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} premiumUntil={(profile as any).premium_until} />
                   <VerificationBadges email={profile.email_verified} phone={profile.phone_verified} className="ml-1" />
                   <StreakBadge userId={userId} />
                 </h2>

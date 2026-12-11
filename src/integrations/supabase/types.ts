@@ -1470,7 +1470,9 @@ export type Database = {
           is_private: boolean
           email_verified: boolean
           phone_verified: boolean
+          icons_until: string | null
           phone_verified_at: string | null
+          premium_until: string | null
           adult_verified_at: string | null
           avatar_url: string | null
           badge: string | null
@@ -1494,7 +1496,9 @@ export type Database = {
           is_private?: boolean
           email_verified?: boolean
           phone_verified?: boolean
+          icons_until?: string | null
           phone_verified_at?: string | null
+          premium_until?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null
@@ -1518,7 +1522,9 @@ export type Database = {
           is_private?: boolean
           email_verified?: boolean
           phone_verified?: boolean
+          icons_until?: string | null
           phone_verified_at?: string | null
+          premium_until?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
           badge?: string | null

@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { FollowButton } from "@/components/FollowListDialog";
 import RichText from "@/components/RichText";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { timeAgo } from "@/utils/timeAgo";
 import { listIds } from "@/lib/people";
 import { getRequestedIds } from "@/lib/follow";
@@ -217,7 +218,7 @@ const ReelsPage = () => {
       const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id) && !mutedRef.current.has(r.user_id));
       const userIds = [...new Set(batch.map(reel => reel.user_id))];
       const { data: profiles, error: profileError } = userIds.length
-        ? await supabase.from("profiles").select("user_id, username, display_name, avatar_url").in("user_id", userIds)
+        ? await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_until").in("user_id", userIds)
         : { data: [], error: null };
       if (profileError) throw profileError;
       const profileMap = new Map((profiles ?? []).map(profile => [profile.user_id, profile] as const));
@@ -234,7 +235,7 @@ const ReelsPage = () => {
         if (!target) {
           const { data: one } = await supabase.from("reels").select("*").eq("id", wanted).maybeSingle();
           if (one && !blockedIds.has(one.user_id)) {
-            const { data: pr } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url").eq("user_id", one.user_id).maybeSingle();
+            const { data: pr } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_until").eq("user_id", one.user_id).maybeSingle();
             target = { ...(one as Tables<"reels">), profile: pr ?? null } as typeof mapped[number];
           }
         }
@@ -700,6 +701,7 @@ const ReelsPage = () => {
                   <button onClick={event => { event.stopPropagation(); if (reel.profile?.user_id) navigate(`/profile/${reel.profile.user_id}`); }} className="min-w-0 truncate text-sm font-semibold text-white">
                     {reel.profile?.username || reel.profile?.display_name || "user"}
                   </button>
+                  <VerifiedBadge isVerified={reel.profile?.is_verified} isOfficial={reel.profile?.is_official} badge={reel.profile?.badge} premiumUntil={reel.profile?.premium_until} />
                   {user && reel.user_id !== user.id && !followingIds.has(reel.user_id) && (
                     <div onClick={e => e.stopPropagation()} className="shrink-0 [&_button]:h-7 [&_button]:rounded-lg [&_button]:border [&_button]:border-white/40 [&_button]:bg-transparent [&_button]:text-white">
                       <FollowButton
