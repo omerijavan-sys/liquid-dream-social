@@ -8,6 +8,7 @@ import { getBlockedIds } from "@/utils/blocks";
 import AiTranslate from "@/components/AiTranslate";
 import RichText from "@/components/RichText";
 import { askAurora, previewForAI, safetyNote } from "@/services/auroraChatAi";
+import GifPicker, { type Gif } from "@/features/gifs/GifPicker";
 
 interface Comment {
   id: string;
@@ -16,6 +17,7 @@ interface Comment {
   created_at: string;
   parent_id: string | null;
   pinned_at: string | null;
+  gif_url?: string | null;
   username?: string | null;
   avatar_url?: string | null;
 }
@@ -119,6 +121,19 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
     void load();
   };
 
+  const [gifOpen, setGifOpen] = useState(false);
+  const sendGif = async (g: Gif) => {
+    if (!me) { toast.error("Sign in to comment"); return; }
+    const parent = replyTo ? (replyTo.parent_id ?? replyTo.id) : null;
+    const row: Record<string, unknown> = { post_id: postId, user_id: me, content: "GIF", gif_url: g.url };
+    if (parent) row.parent_id = parent;
+    const { error } = await supabase.from("post_comments").insert(row as never);
+    if (error) { toast.error("Couldn't post the GIF"); return; }
+    if (parent) setOpenThreads((s) => new Set(s).add(parent));
+    setReplyTo(null);
+    void load();
+  };
+
   const remove = async (id: string) => {
     const { error } = await supabase.from("post_comments").delete().eq("id", id);
     if (error) return toast.error("Couldn't delete comment");
@@ -161,9 +176,9 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
           {c.pinned_at && <p className="mb-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><Pin className="h-3 w-3" />Pinned by author</p>}
           <p className="break-words">
             <span className="font-semibold">{c.username || "user"}</span>{c.user_id === postOwnerId && <span className="ml-1 text-[11px] text-muted-foreground">· Author</span>}{" "}
-            <RichText text={c.content} />
-            <AiTranslate text={c.content} className="ml-1" />
+            {c.gif_url ? null : <><RichText text={c.content} /><AiTranslate text={c.content} className="ml-1" /></>}
           </p>
+          {c.gif_url && <img src={c.gif_url} alt="GIF" loading="lazy" className="mt-1 max-h-40 rounded-lg" />}
           <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
             <span>{formatDistanceToNowStrict(new Date(c.created_at))}</span>
             {count > 0 && <span>{count} {count === 1 ? "like" : "likes"}</span>}
@@ -218,6 +233,7 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
           <button type="button" onClick={() => { setReplyTo(null); setText(""); }} aria-label="Cancel reply"><X className="h-3.5 w-3.5" /></button>
         </div>
       )}
+      <GifPicker open={gifOpen} onClose={() => setGifOpen(false)} onPick={(g) => void sendGif(g)} />
       <form onSubmit={submit} className="flex items-center gap-2">
         <button type="button" disabled={thinking} onClick={() => void suggest()} aria-label="Suggest a comment with Aurora" className="depth-press text-base disabled:opacity-50">{thinking ? <Loader2 className="h-4 w-4 animate-spin" /> : "✨"}</button>
         <input
@@ -228,6 +244,7 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
           aria-label={replyTo ? "Reply" : "Comment"}
           className="flex-1 rounded-full bg-muted px-4 py-2 text-sm text-foreground outline-none"
         />
+        <button type="button" onClick={() => setGifOpen(true)} aria-label="Add a GIF" className="depth-press rounded-md border border-border px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">GIF</button>
         <button disabled={sending} aria-label="Post comment" className="depth-press text-primary">
           {sending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
         </button>

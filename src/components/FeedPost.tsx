@@ -8,7 +8,7 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag } from "lucide-react";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
 import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
@@ -33,6 +33,7 @@ import CreatorTipButton from "@/components/CreatorTipButton";
 import PostCrushButton from "@/features/connect/PostCrushButton";
 import { CrushLinkButton } from "@/features/connect/CrushLink";
 import { findCrushLink } from "@/features/connect/links";
+import { CollabNames, ProductSheet, usePostExtras } from "@/features/shop/PostExtras";
 
 interface FeedPostProps {
   allowComments?: boolean;
@@ -156,6 +157,8 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   }, [postId, authorId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => setViewCount(views), [views]);
+  const { collabs, products } = usePostExtras(postId);
+  const [shopOpen, setShopOpen] = useState(false);
 
   useEffect(() => {
     if (!fullPost || !postId) return;
@@ -328,11 +331,18 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">
                 {username}
                 <VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} premiumUntil={premiumUntil} premiumTier={premiumTier} />
+                <CollabNames collabs={collabs} />
               </p>
             </button>
             {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
           </div>
           {isPinned && <Pin className="h-4 w-4 rotate-45 text-muted-foreground" aria-label="Pinned" />}
+          {products.length > 0 && (
+            <button type="button" onClick={() => setShopOpen(true)} aria-label={`View ${products.length} products`} className="depth-press flex h-8 items-center gap-1 rounded-full bg-primary/15 px-2.5 text-xs font-semibold text-primary">
+              <ShoppingBag className="h-4 w-4" />Shop
+            </button>
+          )}
+          {shopOpen && <ProductSheet products={products} sellerId={authorId} onClose={() => setShopOpen(false)} />}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button aria-label="Post options" className="depth-press w-8 h-8 flex items-center justify-center rounded-full liquid-glass-subtle">

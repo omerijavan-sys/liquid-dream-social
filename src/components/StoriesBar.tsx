@@ -2,7 +2,7 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star, Link2, Lock } from "lucide-react";
+import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star, Link2, Lock, Sticker } from "lucide-react";
 import { openLink } from "@/utils/openLink";
 import { usePremium } from "@/lib/premium";
 import { runInBackground } from "@/utils/backgroundUpload";
@@ -16,6 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import { UPLOAD_CACHE } from "@/utils/media";
+import { StickerComposer, StickerView, cleanSticker, type StorySticker } from "@/features/stories/StorySticker";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
 
 interface StoryBubbleProps {
@@ -73,6 +74,7 @@ interface StoryView {
   music_volume?: number | null;
   close_friends?: boolean;
   link_url?: string | null;
+  story_sticker?: StorySticker | null;
   progress?: number;
 }
 
@@ -89,6 +91,9 @@ const StoriesBar = () => {
   const { level: premiumLevel } = usePremium();
   const [storyLink, setStoryLink] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
+  // Interactive sticker: poll, quiz, question, slider, countdown or Add Yours.
+  const [sticker, setSticker] = useState<StorySticker | null>(null);
+  const [stickerOpen, setStickerOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
   const [musicQuery, setMusicQuery] = useState("");
   const [musicResults, setMusicResults] = useState<GlobalMusicTrack[]>([]);
@@ -170,7 +175,7 @@ const StoriesBar = () => {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data } = await supabase
         .from("posts")
-        .select("id, media_url, user_id, created_at, visibility, link_url, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume")
+        .select("id, media_url, user_id, created_at, visibility, link_url, story_sticker, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume")
         .eq("media_type", "story")
         .gte("created_at", twentyFourHoursAgo)
         .order("created_at", { ascending: false })
@@ -208,6 +213,7 @@ const StoriesBar = () => {
           music_volume: (s as any).music_volume,
           close_friends: s.visibility === "close_friends",
           link_url: (s as { link_url?: string | null }).link_url ?? null,
+          story_sticker: ((s as { story_sticker?: unknown }).story_sticker as StorySticker | null) ?? null,
         })));
       } else setStories([]);
     };
@@ -341,6 +347,9 @@ const StoriesBar = () => {
     const closeFriends = audience === "close_friends";
     const isVideo = file.type.startsWith("video/");
     const link = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(storyLink.trim()) && storyLink.trim().length <= 300 ? storyLink.trim() : null;
+    const checked = sticker ? cleanSticker(sticker) : { sticker: null as StorySticker | null };
+    if (checked.error) { toast.error(checked.error); setStickerOpen(true); return; }
+    const storySticker = checked.sticker ?? null;
     setUploading(true);
     runInBackground("Posting your story", async (progress) => {
       progress("Uploading story…");
@@ -356,6 +365,7 @@ const StoriesBar = () => {
         caption: "Story",
         visibility: closeFriends ? "close_friends" : "public",
         link_url: link,
+        story_sticker: storySticker,
         music_title: track?.title ?? null,
         music_artist: track?.artist ?? null,
         music_art_url: track?.artwork ?? null,
@@ -380,8 +390,11 @@ const StoriesBar = () => {
         music_youtube_id: track?.id,
         close_friends: closeFriends,
         link_url: link,
+        story_sticker: storySticker,
       }, ...prev]);
       setStoryLink("");
+      setSticker(null);
+      setStickerOpen(false);
     }, () => setUploading(false));
   };
 
@@ -448,11 +461,20 @@ const StoriesBar = () => {
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${storyLink ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
             {premiumLevel >= 2 ? <Link2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}Link
           </button>
+          <button type="button" onClick={() => setStickerOpen(o => !o)} aria-label="Add a sticker"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${sticker ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
+            <Sticker className="h-3.5 w-3.5" />Sticker
+          </button>
           <button type="button" aria-pressed={audience === "close_friends"} onClick={() => setAudience(a => (a === "close_friends" ? "everyone" : "close_friends"))}
             className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${audience === "close_friends" ? "bg-green-600 text-white" : "border border-border bg-secondary/60 text-foreground"}`}>
             <Star className={`h-3.5 w-3.5 ${audience === "close_friends" ? "fill-white" : ""}`} />Close friends
           </button>
         </div>
+        {stickerOpen && (
+          <div className="mt-3 rounded-2xl border border-border bg-card p-3">
+            <StickerComposer value={sticker} onChange={setSticker} />
+          </div>
+        )}
         {linkOpen && premiumLevel >= 2 && (
           <div className="mt-3 flex gap-2">
             <input value={storyLink} onChange={e => setStoryLink(e.target.value.slice(0, 300))} placeholder="https://your-link" inputMode="url" aria-label="Story link"
@@ -552,6 +574,10 @@ const StoriesBar = () => {
                 className="absolute left-1/2 top-[62%] z-20 flex max-w-[80%] -translate-x-1/2 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-[#0866FF] shadow-xl">
                 <Link2 className="h-4 w-4 shrink-0" /><span className="truncate">{viewingStory.link_url.replace(/^https:\/\/(www\.)?/, "").slice(0, 40)}</span>
               </button>
+            )}
+            {viewingStory.story_sticker && (
+              <StickerView postId={viewingStory.id} sticker={viewingStory.story_sticker} mine={viewingStory.user_id === user?.id} onPause={setPaused}
+                onAddYours={(s) => { setViewingStory(null); setSticker(s); setStickerOpen(true); toast("Add yours: pick a photo or video"); fileRef.current?.click(); }} />
             )}
             <div className="absolute bottom-4 left-4 right-28 z-20 flex flex-col gap-2">
               {viewingStory.user_id === user?.id ? (

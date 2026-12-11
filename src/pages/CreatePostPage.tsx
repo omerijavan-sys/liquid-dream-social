@@ -623,6 +623,17 @@ const CreatePostPage = () => {
         const { error: tagError } = await supabase.from("post_tags").insert(snap.extras.tags.map((t) => ({ post_id: created.id, user_id: t.user_id })));
         if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
       }
+      if (created?.id && (snap.extras.collabs.length || snap.extras.products.length)) {
+        const db = supabase.from as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+        if (snap.extras.collabs.length) {
+          const { error: cErr } = await db("post_collaborators").insert(snap.extras.collabs.map((c) => ({ post_id: created.id, user_id: c.user_id })));
+          if (cErr) toast.error("Your post is up, but a collaborator invite couldn't be sent.");
+        }
+        if (snap.extras.products.length) {
+          const { error: pErr } = await db("post_products").insert(snap.extras.products.map((id) => ({ post_id: created.id, product_id: id })));
+          if (pErr) toast.error("Your post is up, but the products couldn't be tagged.");
+        }
+      }
       window.dispatchEvent(new Event("prime:posted"));
       if (snap.scheduledFor) toast.success(`Scheduled for ${new Date(snap.scheduledFor).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`);
     });

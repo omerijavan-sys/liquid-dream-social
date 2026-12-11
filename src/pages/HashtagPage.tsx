@@ -7,6 +7,11 @@ import VideoThumb from "@/components/VideoThumb";
 import MediaViewer from "@/components/MediaViewer";
 import { extractHashtags } from "@/components/RichText";
 import { getBlockedIds } from "@/utils/blocks";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase.from as unknown as (t: string) => any;
 
 type TagPost = { id: string; user_id: string; caption: string | null; media_url: string | null; media_type: string | null; thumbnail_url: string | null; likes_count: number; views_count: number; created_at: string };
 
@@ -18,6 +23,25 @@ const HashtagPage = () => {
   const [posts, setPosts] = useState<TagPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<TagPost | null>(null);
+  const { user } = useAuth();
+  const me = user?.id;
+  const [followed, setFollowed] = useState(false);
+  const [followers, setFollowers] = useState<number | null>(null);
+  const followable = /^[a-z0-9_]{1,60}$/.test(clean);
+  useEffect(() => {
+    if (!followable) return;
+    void (supabase.rpc as unknown as (f: string, a: object) => PromiseLike<{ data: number | null }>)("hashtag_follower_count", { _tag: clean }).then(({ data }) => setFollowers(data ?? 0));
+    if (me) void db("hashtag_follows").select("tag").eq("user_id", me).eq("tag", clean).maybeSingle().then(({ data }: { data: unknown }) => setFollowed(!!data));
+  }, [clean, me, followable]);
+  const toggleFollow = async () => {
+    if (!me) return;
+    const next = !followed;
+    setFollowed(next);
+    setFollowers((n) => Math.max(0, (n ?? 0) + (next ? 1 : -1)));
+    const { error } = next ? await db("hashtag_follows").insert({ user_id: me, tag: clean }) : await db("hashtag_follows").delete().eq("user_id", me).eq("tag", clean);
+    if (error) { setFollowed(!next); setFollowers((n) => Math.max(0, (n ?? 0) + (next ? -1 : 1))); toast.error("Couldn't update this hashtag"); return; }
+    if (next) toast.success(`You'll see #${clean} posts in your feed`);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +72,13 @@ const HashtagPage = () => {
         <div className="flex h-20 w-20 items-center justify-center rounded-full border border-border bg-secondary"><Hash className="h-9 w-9 text-foreground" /></div>
         <div>
           <p className="text-lg font-bold text-foreground">#{clean}</p>
-          <p className="text-sm text-muted-foreground">{loading ? "…" : `${posts.length.toLocaleString()} ${posts.length === 1 ? "post" : "posts"}`}</p>
+          <p className="text-sm text-muted-foreground">{loading ? "…" : `${posts.length.toLocaleString()} ${posts.length === 1 ? "post" : "posts"}`}{followers ? ` · ${followers.toLocaleString()} ${followers === 1 ? "follower" : "followers"}` : ""}</p>
+          {followable && me && (
+            <button type="button" onClick={() => void toggleFollow()} aria-pressed={followed}
+              className={`mt-2 rounded-lg px-5 py-1.5 text-sm font-semibold ${followed ? "bg-secondary text-foreground" : "bg-primary text-primary-foreground"}`}>
+              {followed ? "Following" : "Follow"}
+            </button>
+          )}
         </div>
       </div>
       {loading ? (
