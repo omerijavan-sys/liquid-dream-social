@@ -173,7 +173,7 @@ const PremiumStudio = () => {
                   <p className="mb-1 text-[11px] text-white/55">Top posts</p>
                   <div className="flex gap-2 overflow-x-auto">
                     {i.top_posts.map(p => (
-                      <a key={p.id} href={`/post/${p.id}`} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-white/10">
+                      <a key={p.id} href={`/?post=${p.id}`} className="relative h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-white/10">
                         {p.thumb && (p.media_type === "video" || p.media_type === "reel" ? <video src={p.thumb} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={p.thumb} alt="" className="h-full w-full object-cover" />)}
                         <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-[9px] text-white">♥ {p.likes} · 👁 {p.views ?? 0}</span>
                       </a>

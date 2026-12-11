@@ -839,6 +839,7 @@ export type Database = {
           receiver_id: string
           reply_to: string | null
           sender_id: string
+          vanish: boolean
           shared_ref: string | null
         }
         Insert: {
@@ -857,6 +858,7 @@ export type Database = {
           receiver_id: string
           reply_to?: string | null
           sender_id: string
+          vanish?: boolean
           shared_ref?: string | null
         }
         Update: {
@@ -875,6 +877,7 @@ export type Database = {
           receiver_id?: string
           reply_to?: string | null
           sender_id?: string
+          vanish?: boolean
           shared_ref?: string | null
         }
         Relationships: [
@@ -1102,6 +1105,7 @@ export type Database = {
           parent_id: string | null
           pinned_at: string | null
           post_id: string
+          gif_url: string | null
           updated_at: string
           user_id: string
         }
@@ -1112,6 +1116,7 @@ export type Database = {
           parent_id?: string | null
           pinned_at?: string | null
           post_id: string
+          gif_url?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1122,6 +1127,7 @@ export type Database = {
           parent_id?: string | null
           pinned_at?: string | null
           post_id?: string
+          gif_url?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1238,6 +1244,7 @@ export type Database = {
           is_adult: boolean
           likes_count: number
           location: string | null
+          story_sticker: Json | null
           link_url: string | null
           media_items: Json | null
           media_type: string | null
@@ -1269,6 +1276,7 @@ export type Database = {
           is_adult?: boolean
           likes_count?: number
           location?: string | null
+          story_sticker?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
@@ -1300,6 +1308,7 @@ export type Database = {
           is_adult?: boolean
           likes_count?: number
           location?: string | null
+          story_sticker?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null

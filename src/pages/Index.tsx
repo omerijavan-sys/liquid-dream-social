@@ -19,6 +19,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import MediaViewer, { type ViewerPost } from "@/components/MediaViewer";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { extractHashtags } from "@/components/RichText";
 
 const FEED_PAGE_SIZE = 20;
 const MODE_KEY = "primegram:feedMode";
@@ -104,8 +105,20 @@ const Index = () => {
         ? await supabase.from("posts").select("*").in("user_id", followedIds).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE)
         : { data: [] as typeof data, error: null };
       if (followedPostResult.error) throw followedPostResult.error;
+      // Hashtags you follow add their recent posts to For you, like Instagram.
+      let tagRows: NonNullable<typeof data> = [];
+      if (page === 0 && !onlyIds && currentUserId) {
+        try {
+          const { data: tagFollows } = await (supabase.from as unknown as (t: string) => any)("hashtag_follows").select("tag").eq("user_id", currentUserId).limit(10); // eslint-disable-line @typescript-eslint/no-explicit-any
+          const tags = ((tagFollows ?? []) as { tag: string }[]).map(t => t.tag);
+          if (tags.length) {
+            const { data: tagged } = await supabase.from("posts").select("*").or(tags.map(t => `caption.ilike.%#${t}%`).join(",")).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE);
+            tagRows = (tagged ?? []).filter(post => extractHashtags(post.caption ?? "").some(t => tags.includes(t)));
+          }
+        } catch { /* hashtag posts are a bonus; the feed still loads without them */ }
+      }
       const blockedIds = await getBlockedIds();
-      const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? [])].map(post => [post.id, post])).values()];
+      const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? []), ...tagRows].map(post => [post.id, post])).values()];
       // Archived posts stay on the owner's account only (the database already hides them from everyone else).
       const postRows = await dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id) && !muted.has(post.user_id) && !(post as { archived_at?: string | null }).archived_at), postMediaUrls);
       const rows = [

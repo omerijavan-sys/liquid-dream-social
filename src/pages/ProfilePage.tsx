@@ -1,3 +1,5 @@
+import ShopTab from "@/features/shop/ShopTab";
+import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import VibeSection from "@/features/vibe/VibeSection";
@@ -10,7 +12,7 @@ import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { motion } from "framer-motion";
-import { ArrowLeft, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2 } from "lucide-react";
+import { ArrowLeft, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2, ShoppingBag } from "lucide-react";
 import ProfileMenuSheet from "@/components/ProfileMenuSheet";
 import { listCollections, listSavedPostIds, type SavedCollection } from "@/lib/saves";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -54,9 +56,9 @@ const ProfilePage = () => {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
-  const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked">(() => {
+  const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked" | "shop">(() => {
     const t = new URLSearchParams(location.search).get("tab");
-    return t === "reels" || t === "saved" || t === "tagged" ? t : "posts";
+    return t === "reels" || t === "saved" || t === "tagged" || t === "shop" ? t : "posts";
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [collections, setCollections] = useState<SavedCollection[]>([]);
@@ -79,7 +81,7 @@ const ProfilePage = () => {
   const [selectedReelId, setSelectedReelId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || tab === "posts") return;
+    if (!user || tab === "posts" || tab === "shop") return;
     const load = async () => {
       if (tab === "reels") {
         const tb = (n: string) => (supabase.from as unknown as (t: string) => any)(n); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -153,7 +155,7 @@ const ProfilePage = () => {
       // Archived posts live in Settings › Archive; pinned posts (up to 3) come first, like on Instagram.
       const visible = (userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
-      setPosts(await dropDeadMedia(visible, postMediaUrls));
+      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(user.id) as typeof visible), postMediaUrls));
       const { count } = await supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("source_post_id", null);
       setReelTotal(count ?? 0);
     };
@@ -311,6 +313,7 @@ const ProfilePage = () => {
           { id: "tagged" as const, icon: UserSquare2 },
           { id: "saved" as const, icon: Bookmark },
           { id: "liked" as const, icon: Heart },
+          { id: "shop" as const, icon: ShoppingBag },
         ].map((t) => (
           <button
             key={t.id}
@@ -334,7 +337,7 @@ const ProfilePage = () => {
           ))}
         </div>
       )}
-      {shown.length === 0 ? (
+      {tab === "shop" ? <ShopTab userId={user.id} isOwner /> : shown.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center px-6">
           <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
             <Camera className="w-8 h-8 text-muted-foreground relative z-10" />

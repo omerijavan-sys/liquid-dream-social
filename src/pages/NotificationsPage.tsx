@@ -7,6 +7,7 @@ import { FollowButton } from "@/components/FollowListDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { getBlockedIds } from "@/utils/blocks";
+import { toast } from "sonner";
 
 type Row = { id: string; actor_id: string | null; type: string; post_id: string | null; reel_id: string | null; body: string | null; read: boolean; created_at: string };
 type Actor = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null };
@@ -19,6 +20,8 @@ const TEXT: Record<string, string> = {
   reel_like: "liked your reel.",
   comment: "commented on your post",
   mention: "mentioned or tagged you.",
+  collab: "invited you to collaborate on a post.",
+  collab_accept: "accepted your invite to collaborate.",
 };
 
 const sectionFor = (iso: string) => {
@@ -44,6 +47,8 @@ const NotificationsPage = () => {
     if (!me) return;
     let cancelled = false;
     void (async () => {
+      // Countdown stickers you asked to be reminded about land here once they end.
+      await (supabase.rpc as unknown as (f: string) => PromiseLike<unknown>)("claim_countdown_reminders");
       const [{ data }, blocked, { data: follows }] = await Promise.all([
         supabase.from("notifications").select("id, actor_id, type, post_id, reel_id, body, read, created_at")
           .eq("user_id", me).neq("type", "message").neq("type", "follow_request").order("created_at", { ascending: false }).limit(150),
@@ -81,6 +86,19 @@ const NotificationsPage = () => {
     }
     return out;
   }, [rows]);
+
+  const [collabDone, setCollabDone] = useState<Map<string, "accepted" | "declined">>(new Map());
+  const answerCollab = async (r: Row, accept: boolean) => {
+    if (!me || !r.post_id) return;
+    const db = supabase.from as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const q = db("post_collaborators");
+    const { error } = accept
+      ? await q.update({ status: "accepted" }).eq("post_id", r.post_id).eq("user_id", me)
+      : await q.delete().eq("post_id", r.post_id).eq("user_id", me);
+    if (error) { toast.error("That invite isn't available any more"); return; }
+    setCollabDone((m) => new Map(m).set(r.id, accept ? "accepted" : "declined"));
+    toast.success(accept ? "You're now a collaborator. The post shows on your profile." : "Invite declined");
+  };
 
   const open = (r: Row) => {
     if (r.post_id) navigate(`/?post=${r.post_id}`);
@@ -123,7 +141,14 @@ const NotificationsPage = () => {
                   {r.type === "comment" && r.body ? <span className="text-foreground/80">: {r.body}</span> : null}
                   <span className="ml-1 text-muted-foreground">{formatDistanceToNowStrict(new Date(r.created_at))}</span>
                 </button>
-                {r.type === "follow" && r.actor_id ? (
+                {r.type === "collab" && r.post_id ? (
+                  collabDone.get(r.id) ? <span className="shrink-0 text-xs text-muted-foreground">{collabDone.get(r.id) === "accepted" ? "Accepted" : "Declined"}</span> : (
+                    <div className="flex shrink-0 gap-1.5">
+                      <button type="button" onClick={() => void answerCollab(r, true)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Accept</button>
+                      <button type="button" onClick={() => void answerCollab(r, false)} className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground">Decline</button>
+                    </div>
+                  )
+                ) : r.type === "follow" && r.actor_id ? (
                   <FollowButton targetId={r.actor_id} following={following.has(r.actor_id)} onChange={(v) => setFollowing((s) => { const n = new Set(s); if (v) n.add(r.actor_id!); else n.delete(r.actor_id!); return n; })} />
                 ) : img ? (
                   <button type="button" onClick={() => open(r)} aria-label="Open post" className="shrink-0"><img src={img} alt="" className="h-11 w-11 rounded object-cover" /></button>

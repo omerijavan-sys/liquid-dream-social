@@ -1,26 +1,33 @@
 import { useEffect, useState } from "react";
-import { AtSign, CalendarClock, ChevronDown, Lock, MapPin, Settings2, Type, X } from "lucide-react";
+import { AtSign, CalendarClock, ChevronDown, Lock, MapPin, Settings2, ShoppingBag, Type, Users, X } from "lucide-react";
+import { formatKes, myProducts, type Product } from "@/features/shop/shop";
 import { Switch } from "@/components/ui/switch";
 import { personName, searchPeople, type Person } from "@/lib/people";
 
-export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string };
-export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false, scheduleAt: "" };
+export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string; collabs: Person[]; products: string[] };
+export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false, scheduleAt: "", collabs: [], products: [] };
 
 /** datetime-local value for a Date, in local time. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 /** Instagram's options under the caption: tag people, add location, alt text and advanced settings. */
 const ComposerExtras = ({ value, onChange, hasMedia, me, canSchedule = false, onLockedSchedule }: { value: ComposerExtrasValue; onChange: (v: ComposerExtrasValue) => void; hasMedia: boolean; me?: string; canSchedule?: boolean; onLockedSchedule?: () => void }) => {
-  const [open, setOpen] = useState<null | "tags" | "location" | "alt" | "advanced" | "schedule">(null);
+  const [open, setOpen] = useState<null | "tags" | "collab" | "products" | "location" | "alt" | "advanced" | "schedule">(null);
+  const [catalog, setCatalog] = useState<Product[] | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Person[]>([]);
   const set = (patch: Partial<ComposerExtrasValue>) => onChange({ ...value, ...patch });
 
   useEffect(() => {
-    if (open !== "tags" || !query.trim()) { setResults([]); return; }
-    const t = window.setTimeout(() => void searchPeople(query, 10).then((r) => setResults(r.filter((p) => p.user_id !== me && !value.tags.some((x) => x.user_id === p.user_id)))), 250);
+    if ((open !== "tags" && open !== "collab") || !query.trim()) { setResults([]); return; }
+    const taken = open === "tags" ? value.tags : value.collabs;
+    const t = window.setTimeout(() => void searchPeople(query, 10).then((r) => setResults(r.filter((p) => p.user_id !== me && !taken.some((x) => x.user_id === p.user_id)))), 250);
     return () => window.clearTimeout(t);
-  }, [query, open, me, value.tags]);
+  }, [query, open, me, value.tags, value.collabs]);
+  useEffect(() => { setQuery(""); }, [open]);
+  useEffect(() => {
+    if (open === "products" && me && catalog === null) void myProducts(me).then((p) => setCatalog(p.filter((x) => x.active)));
+  }, [open, me, catalog]);
 
   const row = (key: typeof open, Icon: typeof AtSign, label: string, summary: string) => (
     <button type="button" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}
@@ -56,6 +63,50 @@ const ComposerExtras = ({ value, onChange, hasMedia, me, canSchedule = false, on
               <span className="min-w-0 flex-1 truncate">{p.username || p.display_name}</span>
             </button>
           ))}
+        </div>
+      )}
+      {row("collab", Users, "Invite collaborator", value.collabs.map((t) => personName(t)).join(", "))}
+      {open === "collab" && (
+        <div className="space-y-2 px-4 pb-3">
+          <p className="text-xs text-muted-foreground">Your post shows on their profile and their followers' feeds once they accept. Up to 3 people.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {value.collabs.map((t) => (
+              <span key={t.user_id} className="flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs text-primary">
+                {personName(t)}
+                <button type="button" aria-label={`Remove ${personName(t)}`} onClick={() => set({ collabs: value.collabs.filter((x) => x.user_id !== t.user_id) })}><X className="h-3 w-3" /></button>
+              </span>
+            ))}
+          </div>
+          {value.collabs.length < 3 && (
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for a person" aria-label="Search people to invite"
+              className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+          )}
+          {results.map((p) => (
+            <button key={p.user_id} type="button" onClick={() => { set({ collabs: [...value.collabs, p] }); setQuery(""); }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-secondary">
+              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-xs">{personName(p)[0]}</span>}
+              <span className="min-w-0 flex-1 truncate">{p.username || p.display_name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {hasMedia && row("products", ShoppingBag, "Tag products", value.products.length ? `${value.products.length} tagged` : "")}
+      {hasMedia && open === "products" && (
+        <div className="space-y-2 px-4 pb-3">
+          {catalog === null ? <p className="text-xs text-muted-foreground">Loading your shop…</p>
+            : catalog.length === 0 ? <p className="text-xs text-muted-foreground">You have no products yet. Add them from the Shop tab on your profile.</p>
+            : catalog.map((p) => {
+              const on = value.products.includes(p.id);
+              return (
+                <button key={p.id} type="button" aria-pressed={on} disabled={!on && value.products.length >= 5}
+                  onClick={() => set({ products: on ? value.products.filter((x) => x !== p.id) : [...value.products, p.id] })}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-40 ${on ? "bg-primary/15" : "hover:bg-secondary"}`}>
+                  <img src={p.image_url} alt="" className="h-9 w-9 rounded-md object-cover" />
+                  <span className="min-w-0 flex-1 truncate">{p.title}</span>
+                  <span className="text-xs text-muted-foreground">{formatKes(p.price_kes)}</span>
+                </button>
+              );
+            })}
         </div>
       )}
       {row("location", MapPin, "Add location", value.location)}

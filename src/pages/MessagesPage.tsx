@@ -26,6 +26,8 @@ import { UPLOAD_CACHE } from "@/utils/media";
 import { getBlockedIds } from "@/utils/blocks";
 import { chatWallpaperCss, getChatWallpaper, onChatWallpaper } from "@/lib/chatWallpaper";
 import { usePremium } from "@/lib/premium";
+import GifPicker, { type Gif } from "@/features/gifs/GifPicker";
+import { Ghost, Inbox } from "lucide-react";
 
 type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type SpeechRecognitionLike = {
@@ -51,6 +53,7 @@ interface ChatUser {
   lastMsg?: string;
   lastTime?: string;
   unread?: number;
+  isRequest?: boolean;
 }
 
 interface Message {
@@ -61,7 +64,8 @@ interface Message {
   created_at: string;
   read?: boolean;
   media_url?: string | null;
-  media_type?: "image" | "video" | "audio" | "post" | "reel" | "ppv" | null;
+  media_type?: "image" | "video" | "audio" | "post" | "reel" | "ppv" | "gif" | null;
+  vanish?: boolean;
   ppv_item_id?: string | null;
   shared_ref?: string | null;
   reply_to?: string | null;
@@ -71,7 +75,7 @@ interface Message {
   hidden_by?: string[] | null;
 }
 
-const MSG_COLS = "id, sender_id, receiver_id, content, created_at, read, media_url, media_type, shared_ref, reply_to, edited_at, deleted_at, reactions, hidden_by, ppv_item_id";
+const MSG_COLS = "id, sender_id, receiver_id, content, created_at, read, media_url, media_type, shared_ref, reply_to, edited_at, deleted_at, reactions, hidden_by, ppv_item_id, vanish";
 
 const MessagesPage = () => {
   const { premium: isPremium } = usePremium();
@@ -83,6 +87,15 @@ const MessagesPage = () => {
   const { user } = useAuth();
   const { ids: onlineIds } = useOnline();
   const [conversations, setConversations] = useState<ChatUser[]>([]);
+  // Message requests: chats from people you don't follow and haven't written to yet.
+  const [requests, setRequests] = useState<ChatUser[]>([]);
+  const [inboxTab, setInboxTab] = useState<"chats" | "requests">("chats");
+  const [convKey, setConvKey] = useState(0);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const [vanishOn, setVanishOn] = useState(false);
+  const typingChRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const lastTypingSent = useRef(0);
   const [chatMode, setChatMode] = useState<"direct" | "groups">("direct");
   const [activeChat, setActiveChat] = useState<ChatUser | null>(null);
   const [groups, setGroups] = useState<Array<{ id: string; name: string; theme: string }>>([]);
@@ -227,22 +240,27 @@ const MessagesPage = () => {
     if (!user) return;
 
     const load = async () => {
-      const [{ data: msgs }, { data: follows }] = await Promise.all([
+      const [{ data: msgs }, { data: follows }, { data: choices }] = await Promise.all([
         supabase
           .from("messages")
-          .select("sender_id, receiver_id, content, created_at, read")
+          .select("sender_id, receiver_id, content, created_at, read, vanish")
           .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
           .order("created_at", { ascending: false })
           .limit(200),
         supabase.from("follows").select("following_id").eq("follower_id", user.id),
+        (supabase.from as unknown as (t: string) => any)("dm_request_choices").select("other_id, status, updated_at").eq("owner_id", user.id),
       ]);
+      const followed = new Set((follows ?? []).map((f: { following_id: string }) => f.following_id));
+      const choiceOf = new Map<string, { status: string; updated_at: string }>(((choices ?? []) as { other_id: string; status: string; updated_at: string }[]).map(c => [c.other_id, c]));
+      const iWrote = new Set<string>();
 
       const partnerIds = new Set<string>();
       const meta = new Map<string, { lastMsg: string; lastTime: string; unread: number }>();
       for (const m of msgs || []) {
         const other = m.sender_id === user.id ? m.receiver_id : m.sender_id;
+        if (m.sender_id === user.id) iWrote.add(other);
         if (!meta.has(other)) {
-          meta.set(other, { lastMsg: m.content, lastTime: m.created_at, unread: 0 });
+          meta.set(other, { lastMsg: (m as { vanish?: boolean }).vanish ? "👻 Vanish mode message" : m.content, lastTime: m.created_at, unread: 0 });
         }
         if (m.receiver_id === user.id && !m.read) {
           const entry = meta.get(other);
@@ -259,7 +277,16 @@ const MessagesPage = () => {
         .select("user_id, display_name, username, avatar_url")
         .in("user_id", Array.from(partnerIds));
 
-      const list = (profiles || []).map(p => ({ ...p, ...meta.get(p.user_id) }));
+      const all = (profiles || []).map(p => {
+        const m = meta.get(p.user_id);
+        const choice = choiceOf.get(p.user_id);
+        const isRequest = !!m && !followed.has(p.user_id) && !iWrote.has(p.user_id) && choice?.status !== "accepted";
+        return { ...p, ...m, isRequest };
+      });
+      // A deleted request stays hidden until they write again.
+      const hiddenRequest = (c: ChatUser) => { const ch = choiceOf.get(c.user_id); return ch?.status === "deleted" && (!c.lastTime || c.lastTime <= ch.updated_at); };
+      setRequests(all.filter(c => c.isRequest && !hiddenRequest(c)).sort((a, b) => (b.lastTime ?? "").localeCompare(a.lastTime ?? "")));
+      const list = all.filter(c => !c.isRequest);
       list.sort((a, b) => {
         if (a.lastTime && b.lastTime) return b.lastTime.localeCompare(a.lastTime);
         if (a.lastTime) return -1;
@@ -270,6 +297,7 @@ const MessagesPage = () => {
     };
 
     load();
+    void convKey;
 
     // Live refresh when any message involving me arrives or is read.
     const ch = supabase
@@ -277,7 +305,7 @@ const MessagesPage = () => {
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => load())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [user]);
+  }, [user, convKey]);
 
   // Ring the recipient, then open the liquid-glass call screen (real WebRTC)
   const startCall = async (recipient: ChatUser, audioOnly = false) => {
@@ -326,7 +354,8 @@ const MessagesPage = () => {
         setHasOlderMessages(rows.length > 60);
         setMessages(rows.slice(0, 60).reverse() as Message[]);
         setLoadingMessages(false);
-        void supabase.from("messages").update({ read: true })
+        // Requests stay unread (no "Seen") until you accept them.
+        if (!activeChat.isRequest) void supabase.from("messages").update({ read: true })
           .eq("sender_id", activeChat.user_id).eq("receiver_id", user.id).eq("read", false)
           .then(({ error: readError }) => {
             window.dispatchEvent(new Event("prime:unread-changed"));
@@ -351,7 +380,7 @@ const MessagesPage = () => {
           (newMsg.sender_id === activeChat.user_id && newMsg.receiver_id === user.id)
         ) {
           setMessages(prev => prev.some(m => m.id === newMsg.id) ? prev : [...prev, newMsg]);
-          if (newMsg.sender_id === activeChat.user_id) {
+          if (newMsg.sender_id === activeChat.user_id && !activeChat.isRequest) {
             void supabase.from("messages").update({ read: true }).eq("id", newMsg.id);
           }
         }
@@ -360,13 +389,79 @@ const MessagesPage = () => {
         const upd = payload.new as Message;
         setMessages(prev => prev.map(m => m.id === upd.id ? { ...m, ...upd } : m));
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, (payload) => {
+        const gone = (payload.old as { id?: string }).id;
+        if (gone) setMessages(prev => prev.filter(m => m.id !== gone));
+      })
       .subscribe();
+
+    // Typing indicator and vanish-mode switch, on a private channel only the two of you can join.
+    const other = activeChat.user_id;
+    setOtherTyping(false);
+    let typingTimer = 0;
+    const typingCh = supabase.channel(`dm-${[user.id, other].sort().join("-")}`, { config: { private: true, broadcast: { self: false } } })
+      .on("broadcast", { event: "typing" }, () => {
+        setOtherTyping(true);
+        window.clearTimeout(typingTimer);
+        typingTimer = window.setTimeout(() => setOtherTyping(false), 4000);
+      })
+      .on("broadcast", { event: "vanish" }, ({ payload }) => setVanishOn(!!(payload as { on?: boolean }).on))
+      .subscribe();
+    typingChRef.current = typingCh;
+    const vanishTable = (supabase.from as unknown as (t: string) => any)("dm_vanish_mode");
+    void vanishTable.select("owner_id").or(`and(owner_id.eq.${user.id},other_id.eq.${other}),and(owner_id.eq.${other},other_id.eq.${user.id})`)
+      .then(({ data }: { data: unknown[] | null }) => { if (!cancelled) setVanishOn((data ?? []).length > 0); });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(typingTimer);
       void supabase.removeChannel(channel);
+      void supabase.removeChannel(typingCh);
+      typingChRef.current = null;
+      setVanishOn(false);
+      // Seen vanish-mode messages disappear when you leave the chat.
+      void (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<unknown>)("clear_vanish_messages", { _other: other });
     };
   }, [activeChat, user]);
+
+  const sendTyping = () => {
+    const now = Date.now();
+    if (now - lastTypingSent.current < 2500) return;
+    lastTypingSent.current = now;
+    void typingChRef.current?.send({ type: "broadcast", event: "typing", payload: {} });
+  };
+
+  const toggleVanish = async () => {
+    if (!user || !activeChat) return;
+    const t = (supabase.from as unknown as (t: string) => any)("dm_vanish_mode");
+    const next = !vanishOn;
+    const { error } = next
+      ? await t.insert({ owner_id: user.id, other_id: activeChat.user_id })
+      : await t.delete().or(`and(owner_id.eq.${user.id},other_id.eq.${activeChat.user_id}),and(owner_id.eq.${activeChat.user_id},other_id.eq.${user.id})`);
+    if (error && !String(error.message).includes("duplicate")) { toast.error("Couldn't change vanish mode"); return; }
+    setVanishOn(next);
+    void typingChRef.current?.send({ type: "broadcast", event: "vanish", payload: { on: next } });
+    toast(next ? "Vanish mode on: seen messages disappear when you leave the chat." : "Vanish mode off");
+  };
+
+  const decideRequest = async (status: "accepted" | "deleted") => {
+    if (!user || !activeChat) return;
+    const { error } = await (supabase.from as unknown as (t: string) => any)("dm_request_choices")
+      .upsert({ owner_id: user.id, other_id: activeChat.user_id, status, updated_at: new Date().toISOString() });
+    if (error) { toast.error("Couldn't update the request"); return; }
+    if (status === "deleted") { setActiveChat(null); toast("Request deleted"); }
+    else { setActiveChat({ ...activeChat, isRequest: false }); toast.success("Request accepted"); }
+    setConvKey(k => k + 1);
+  };
+
+  const sendGif = async (g: Gif) => {
+    if (!activeChat || !user) return;
+    const { data, error } = await supabase.from("messages").insert({
+      sender_id: user.id, receiver_id: activeChat.user_id, content: "GIF", media_url: g.url, media_type: "gif", vanish: vanishOn,
+    } as never).select(MSG_COLS).single();
+    if (error) { toast.error("Couldn't send the GIF"); return; }
+    if (data) setMessages(prev => prev.some(m => m.id === (data as Message).id) ? prev : [...prev, data as unknown as Message]);
+  };
 
   useEffect(() => {
     if (preserveScrollRef.current) {
@@ -413,7 +508,7 @@ const MessagesPage = () => {
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
       const label = type === "image" ? "📷 Photo" : type === "video" ? "🎥 Video" : "🎤 Voice message";
       const { data, error } = await supabase.from("messages").insert({
-        sender_id: user.id, receiver_id: activeChat.user_id, content: label, media_url: publicUrl, media_type: type,
+        sender_id: user.id, receiver_id: activeChat.user_id, content: label, media_url: publicUrl, media_type: type, vanish: vanishOn,
       } as never).select().single();
       if (error) throw error;
       if (data) setMessages(prev => prev.some(m => m.id === (data as Message).id) ? prev : [...prev, data as Message]);
@@ -477,6 +572,7 @@ const MessagesPage = () => {
       sender_id: user.id,
       receiver_id: activeChat.user_id,
       content,
+      vanish: vanishOn,
       ...(reply ? { reply_to: reply.id } : {}),
     } as never).select(MSG_COLS).single();
     if (error) { setMsg(content); setReplyTo(reply); toast.error("Message not sent. Try again."); return; }
@@ -546,10 +642,13 @@ const MessagesPage = () => {
                   aria-label={`Open ${activeChat.username || activeChat.display_name || "user"}'s profile`}
                 >
                   {activeChat.display_name || activeChat.username || "User"}
-                  <span className="flex items-center gap-1.5 text-xs text-white/55"><span className={`h-1.5 w-1.5 rounded-full ${onlineIds.includes(activeChat.user_id) ? "bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,.9)]" : "bg-white/25"}`} />{onlineIds.includes(activeChat.user_id) ? "Online" : "Offline"}</span>
+                  <span className="flex items-center gap-1.5 text-xs text-white/55"><span className={`h-1.5 w-1.5 rounded-full ${onlineIds.includes(activeChat.user_id) ? "bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,.9)]" : "bg-white/25"}`} />{otherTyping ? "typing…" : onlineIds.includes(activeChat.user_id) ? "Online" : "Offline"}</span>
                   {aiModeChats.has(activeChat.user_id) && (
                     <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-primary/20 text-primary">AI ON</span>
                   )}
+                </button>
+                <button onClick={() => void toggleVanish()} aria-label={vanishOn ? "Turn off vanish mode" : "Turn on vanish mode"} title="Vanish mode" className={`depth-press w-8 h-8 rounded-full flex items-center justify-center ${vanishOn ? "bg-violet-500 text-white" : "liquid-glass-subtle text-foreground"}`}>
+                  <Ghost className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => toggleAiMode(activeChat.user_id)}
@@ -567,7 +666,17 @@ const MessagesPage = () => {
               </div>
             </div>
 
-            <div className="relative z-10 flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={wallpaper ? { background: wallpaper } : undefined}>
+            {activeChat.isRequest && (
+              <div className="relative z-10 mx-4 mt-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 text-center text-xs text-white/75 backdrop-blur-xl">
+                <p><b className="text-white">{activeChat.display_name || activeChat.username || "This person"}</b> wants to send you a message. They won't know you've seen it until you accept.</p>
+                <div className="mt-2 flex gap-2">
+                  <button onClick={() => void decideRequest("deleted")} className="flex-1 rounded-xl border border-red-400/30 py-2 font-semibold text-red-300">Delete</button>
+                  <button onClick={() => void decideRequest("accepted")} className="flex-1 rounded-xl bg-amber-300 py-2 font-semibold text-black">Accept</button>
+                </div>
+              </div>
+            )}
+            {vanishOn && <p className="relative z-10 mx-4 mt-2 rounded-xl bg-violet-500/15 px-3 py-1.5 text-center text-[11px] text-violet-200">👻 Vanish mode is on. Seen messages disappear when you leave the chat.</p>}
+            <div className="relative z-10 flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={vanishOn ? { background: "linear-gradient(180deg, rgba(76,29,149,.35), rgba(0,0,0,.6))" } : wallpaper ? { background: wallpaper } : undefined}>
               {hasOlderMessages && (
                 <button onClick={() => void loadOlderMessages()} disabled={loadingOlderMessages} className="mx-auto flex items-center gap-2 rounded-full border border-amber-200/20 bg-white/[0.03] px-4 py-2 text-xs text-amber-100/80 disabled:opacity-50">
                   {loadingOlderMessages && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -592,7 +701,7 @@ const MessagesPage = () => {
                 return (
                 <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                   <SwipeRow className="max-w-[78%]" onReply={() => { if (!deleted) { setReplyTo(m); setEditing(null); } }} onLongPress={() => { if (!deleted) setSheetMsg(m); }}>
-                  <div className={`break-words whitespace-pre-wrap px-4 py-2.5 rounded-2xl text-sm ${
+                  <div className={`break-words whitespace-pre-wrap px-4 py-2.5 rounded-2xl text-sm ${m.vanish ? "outline outline-1 outline-dashed outline-violet-300/60 " : ""}${
                     deleted ? "border border-white/10 bg-white/[0.02] italic text-white/40" :
                     mine ? "border border-amber-200/30 bg-gradient-to-br from-amber-300/20 to-amber-700/15 text-amber-50 shadow-[0_4px_18px_rgba(212,175,55,.12)]" : "border border-white/10 bg-white/[0.03] text-white shadow-[0_6px_20px_rgba(0,0,0,.2)] backdrop-blur-xl"
                   }`}>
@@ -604,6 +713,7 @@ const MessagesPage = () => {
                       </div>
                     )}
                     {m.media_type === "image" && m.media_url && <button type="button" onClick={() => openLink(m.media_url!)}><img src={m.media_url} alt="Photo" className="mb-1 max-h-64 rounded-xl object-cover" /></button>}
+                    {m.media_type === "gif" && m.media_url && <img src={m.media_url} alt="GIF" loading="lazy" className="mb-1 max-h-56 rounded-xl" />}
                     {m.media_type === "video" && m.media_url && <video src={m.media_url} controls playsInline preload="none" className="mb-1 max-h-64 rounded-xl" />}
                     {m.media_type === "audio" && m.media_url && <><audio src={m.media_url} controls className="h-10 max-w-full" /><VoiceNoteText url={m.media_url} /></>}
                     {(m.media_type === "post" || m.media_type === "reel") && (
@@ -617,7 +727,7 @@ const MessagesPage = () => {
                         <span className="flex items-center gap-1 px-2 py-1.5 text-[11px] text-white/80"><PlayIcon className="h-3 w-3" />Open {m.media_type}</span>
                       </button>
                     )}
-                    {!(m.media_type === "image" || m.media_type === "video" || m.media_type === "audio") && linkify(m.content)}
+                    {!(m.media_type === "image" || m.media_type === "video" || m.media_type === "audio" || m.media_type === "gif") && linkify(m.content)}
                     {link && (
                       <button type="button" onClick={() => openLink(link)} className="mt-2 flex w-full items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-2.5 py-2 text-left text-[11px] text-sky-200">
                         <Globe className="h-4 w-4 shrink-0" /><span className="truncate">{link.replace(/^https?:\/\//, "")}</span>
@@ -663,7 +773,9 @@ const MessagesPage = () => {
                 onStar={() => toggleStar(sheetMsg)}
               />
             )}
+            <GifPicker open={gifOpen} onClose={() => setGifOpen(false)} onPick={(g) => void sendGif(g)} />
             <div className="relative z-10 px-4 py-3 safe-area-bottom">
+              {otherTyping && <p className="mb-1 px-2 text-[11px] text-white/55">{activeChat.display_name || activeChat.username || "They"} is typing…</p>}
               {(replyTo || editing) && (
                 <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-200/20 bg-black/55 px-3 py-2 text-xs text-white/70 backdrop-blur-xl">
                   <div className="min-w-0 flex-1 border-l-2 border-amber-300/70 pl-2">
@@ -686,9 +798,10 @@ const MessagesPage = () => {
                 <button onClick={() => void toggleVoiceNote()} disabled={uploading} aria-label={recording ? "Stop and send voice message" : "Record voice message"} className={`depth-press flex h-10 w-10 items-center justify-center rounded-xl ${recording ? "bg-red-500 text-white animate-pulse" : "text-amber-200 hover:bg-amber-300/10"}`}>
                   {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 </button>
+                <button onClick={() => setGifOpen(true)} aria-label="Send a GIF" className="depth-press flex h-10 shrink-0 items-center justify-center rounded-xl px-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-300/10">GIF</button>
                 <input
                   value={msg}
-                  onChange={(e) => setMsg(e.target.value)}
+                  onChange={(e) => { setMsg(e.target.value); if (e.target.value) sendTyping(); }}
                   onKeyDown={(e) => e.key === "Enter" && sendMessage()}
                   placeholder="Message..."
                   className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/40 outline-none"
@@ -704,7 +817,7 @@ const MessagesPage = () => {
 
   if (activeGroup) return <GroupChat groupId={activeGroup} onClose={() => { setActiveGroup(null); void loadGroups(); }} />;
 
-  const displayList = searchUser.trim() ? searchResults : conversations;
+  const displayList = searchUser.trim() ? searchResults : inboxTab === "requests" ? requests : conversations;
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050505] pb-24">
@@ -745,8 +858,16 @@ const MessagesPage = () => {
         </div>
       </div>
 
+      {!searchUser.trim() && (
+        <div className="relative z-10 mx-4 mb-2 flex items-center gap-4 px-1 text-sm">
+          <button onClick={() => setInboxTab("chats")} className={inboxTab === "chats" ? "font-semibold text-amber-100" : "text-white/50"}>Messages</button>
+          <button onClick={() => setInboxTab("requests")} className={`flex items-center gap-1.5 ${inboxTab === "requests" ? "font-semibold text-amber-100" : "text-white/50"}`}>
+            <Inbox className="h-4 w-4" />Requests{requests.length > 0 && <span className="rounded-full bg-amber-300 px-1.5 text-[10px] font-bold text-black">{requests.length}</span>}
+          </button>
+        </div>
+      )}
       <div className="relative z-10 space-y-2 px-4">
-        {!searchUser.trim() && groups.map((g) => (
+        {!searchUser.trim() && inboxTab === "chats" && groups.map((g) => (
           <button key={g.id} onClick={() => setActiveGroup(g.id)} className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left backdrop-blur-xl">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-black" style={{ background: themeById(g.theme).mine }}><Users className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-amber-100">{g.name}</span><span className="text-xs text-white/50">Group chat</span></span>
@@ -754,7 +875,7 @@ const MessagesPage = () => {
         ))}
         {displayList.length === 0 && (
           <div className="text-center text-white/50 text-sm py-10">
-            {searchUser.trim() ? "No users found" : "No conversations yet. Search for users to start chatting!"}
+            {searchUser.trim() ? "No users found" : inboxTab === "requests" ? "No message requests. Messages from people you don't follow show up here." : "No conversations yet. Search for users to start chatting!"}
           </div>
         )}
         {displayList.map((conv, i) => (

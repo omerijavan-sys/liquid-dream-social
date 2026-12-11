@@ -1,3 +1,5 @@
+import ShopTab from "@/features/shop/ShopTab";
+import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import PublicVibe from "@/features/vibe/PublicVibe";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import StreakBadge from "@/features/drops/StreakBadge";
@@ -9,7 +11,7 @@ import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { useNavigate, useParams } from "react-router-dom";
 import ListeningNow from "@/components/ListeningNow";
 import { motion } from "framer-motion";
-import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, Pin, UserSquare2, X } from "lucide-react";
+import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Loader2, Lock, Pin, UserSquare2, X, ShoppingBag } from "lucide-react";
 import ProfileActionsMenu from "@/components/ProfileActionsMenu";
 import RichText from "@/components/RichText";
 import ProfileCover from "@/components/ProfileCover";
@@ -76,7 +78,7 @@ const PublicProfilePage = () => {
   const [reelTotal, setReelTotal] = useState(0);
   const [postTotal, setPostTotal] = useState<number | null>(null);
   useEffect(() => { if (!userId) return; void supabase.from("posts").select("id", { count: "exact", head: true }).eq("user_id", userId).neq("media_type", "story").then(({ count }) => setPostTotal(count)); }, [userId, contentKey]);
-  const [ptab, setPtab] = useState<"posts" | "reels" | "tagged">("posts");
+  const [ptab, setPtab] = useState<"posts" | "reels" | "tagged" | "shop">("posts");
   const [followsYou, setFollowsYou] = useState(false);
   const [tagged, setTagged] = useState<ProfilePost[]>([]);
   useEffect(() => {
@@ -176,7 +178,7 @@ const PublicProfilePage = () => {
       // Archived posts are the owner's only; up to 3 pinned posts come first.
       const visible = (postsRes.data ?? []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
-      setPosts(await dropDeadMedia(visible, postMediaUrls));
+      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(userId) as typeof visible), postMediaUrls));
       setFollowsYou(!!followsYouRes.data);
       setFollowers(followersRes.count ?? 0);
       setFollowingCount(followingRes.count ?? 0);
@@ -316,7 +318,7 @@ const PublicProfilePage = () => {
             ) : (<>
             {userId && <StoryHighlights userId={userId} isOwner={user?.id === userId} className="px-4 pb-3 text-foreground" />}
             <div className="flex border-y border-border text-foreground">
-              {([["posts", Grid3X3, "Posts"], ["reels", Film, "Reels"], ["tagged", UserSquare2, "Tagged"]] as const).map(([id, Icon, label]) => (
+              {([["posts", Grid3X3, "Posts"], ["reels", Film, "Reels"], ["tagged", UserSquare2, "Tagged"], ["shop", ShoppingBag, "Shop"]] as const).map(([id, Icon, label]) => (
                 <button key={id} onClick={() => setPtab(id)} className={`flex flex-1 items-center justify-center gap-1.5 py-3 text-xs font-semibold ${ptab === id ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}><Icon className="h-4 w-4" />{label}{id === "reels" ? ` · ${reels.length}` : ""}</button>
               ))}
             </div>
@@ -339,7 +341,8 @@ const PublicProfilePage = () => {
                 ) : <div className="py-16 text-center text-sm text-muted-foreground">No reels yet.</div>}
               </>
             )}
-            {ptab === "reels" ? null : (ptab === "tagged" ? tagged : posts).length ? (
+            {ptab === "shop" && userId && <ShopTab userId={userId} isOwner={user?.id === userId} />}
+            {ptab === "reels" || ptab === "shop" ? null : (ptab === "tagged" ? tagged : posts).length ? (
               <div className="grid grid-cols-3 gap-0.5 p-0.5">
                 {(ptab === "tagged" ? tagged : posts).map((post, index) => (
                   <motion.button
