@@ -64,11 +64,13 @@ const TopNavBar = ({ feedMode, onFeedModeChange }: { feedMode?: FeedMode; onFeed
 
   return (
     <motion.header
-      className="fixed top-0 left-0 right-0 z-50 safe-area-top"
-      animate={collapsed ? { y: -64 } : { y: 0 }}
+      className="pointer-events-none fixed top-0 left-0 right-0 z-50 safe-area-top px-3 pt-2"
+      animate={collapsed ? { y: -88, opacity: 0 } : { y: 0, opacity: 1 }}
       transition={{ type: "spring", stiffness: 400, damping: 34 }}
     >
-      <div className="flex items-center justify-between border-b border-border/40 bg-background/85 px-3 py-2 backdrop-blur-xl">
+      {/* Floating Apple-style liquid glass pill, matching the bottom tab bar. */}
+      <div className="liquid-glass-elevated pointer-events-auto mx-auto max-w-2xl rounded-[1.75rem] px-2.5 py-1.5">
+        <div className="relative z-10 flex items-center justify-between">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -107,6 +109,7 @@ const TopNavBar = ({ feedMode, onFeedModeChange }: { feedMode?: FeedMode; onFeed
               </span>
             )}
           </button>
+        </div>
         </div>
       </div>
     </motion.header>

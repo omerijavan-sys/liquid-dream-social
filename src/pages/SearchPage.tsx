@@ -125,7 +125,7 @@ const SearchPage = () => {
   return (
     <div className="min-h-screen bg-background">
       <TopNavBar />
-      <main className="pt-16 pb-24 px-4">
+      <main className="pt-[4.75rem] pb-24 px-4">
         <div className="liquid-glass rounded-2xl flex items-center gap-3 px-4 py-3 mb-4 relative z-10">
           <Search className="w-4 h-4 text-muted-foreground" />
           <input

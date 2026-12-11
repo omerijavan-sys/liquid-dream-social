@@ -196,7 +196,7 @@ const Index = () => {
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
       <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
 
-      <main className="relative z-10 pt-14 pb-24">
+      <main className="relative z-10 pt-[4.5rem] pb-24">
         <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
