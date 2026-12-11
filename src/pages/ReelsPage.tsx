@@ -13,12 +13,18 @@ import { useMute } from "@/contexts/MuteContext";
 import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Share2, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreVertical, ThumbsUp, ThumbsDown } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import CreatorTipButton from "@/components/CreatorTipButton";
+import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
+import { FollowButton } from "@/components/FollowListDialog";
+import RichText from "@/components/RichText";
+import { timeAgo } from "@/utils/timeAgo";
+import { listIds } from "@/lib/people";
+import { getRequestedIds } from "@/lib/follow";
+import { formatCount, ReelProgress, ReelCaption } from "@/features/reels/ReelBits";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
@@ -28,11 +34,13 @@ import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
 import { readContentPrefs } from "@/components/SettingsExtras";
 import ReelAurora from "@/features/reels/ReelAurora";
-import AuroraAura from "@/components/AuroraAura";
 import { UPLOAD_CACHE, INLINE_VIDEO_ATTRS, validateVideoFile, checkUploadable } from "@/utils/media";
 
 const REEL_BATCH_SIZE = 20;
 const REEL_AFFINITY_KEY = "primegram:reelCreatorAffinity";
+const REEL_MODE_KEY = "primegram:reelsMode";
+const SPEEDS = [0.5, 1, 1.5, 2] as const;
+type ReelsMode = "for_you" | "following";
 
 const readCreatorAffinity = (): Record<string, number> => {
   try {
@@ -55,6 +63,15 @@ const shuffleReels = <T,>(items: T[]): T[] => {
 const ReelsPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const userIdRef = useRef<string | undefined>(user?.id);
+  userIdRef.current = user?.id;
+  const [mode, setModeState] = useState<ReelsMode>(() => (localStorage.getItem(REEL_MODE_KEY) === "following" ? "following" : "for_you"));
+  const modeRef = useRef(mode);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [requestedIds, setRequestedIds] = useState<Set<string>>(new Set());
+  const [speed, setSpeed] = useState(1);
+  const [fast, setFast] = useState(false);
+  const hold = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
   const [creating, setCreating] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const [caption, setCaption] = useState("");
   const [musicTitle, setMusicTitle] = useState("");
@@ -99,9 +116,11 @@ const ReelsPage = () => {
     if (!video) return;
     setVideoBuffering(true);
     setVideoError(false);
+    video.playbackRate = speed;
     void video.play().then(() => { setVideoPaused(false); setVideoBuffering(false); }).catch(() => { setVideoPaused(true); setVideoBuffering(false); });
     return () => video.pause();
-  }, [currentIndex, viewedReel]);
+  }, [currentIndex, viewedReel]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const v = videoRefs.current.get(currentIndex); if (v) v.playbackRate = speed; }, [speed]); // eslint-disable-line react-hooks/exhaustive-deps
   // Start muted so browsers allow scroll-triggered autoplay. Users can enable
   // sound with the volume button after playback has started.
   const { muted, toggleMuted } = useMute();
@@ -134,6 +153,17 @@ const ReelsPage = () => {
   }, [reels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const seenRef = useRef<string[] | null>(null);
+  const followingRef = useRef<Set<string>>(new Set());
+  const genRef = useRef(0);
+  const mutedRef = useRef<Set<string>>(new Set());
+  const setMode = (m: ReelsMode) => {
+    if (m === modeRef.current) return;
+    modeRef.current = m; setModeState(m);
+    try { localStorage.setItem(REEL_MODE_KEY, m); } catch { /* storage unavailable */ }
+    containerRef.current?.scrollTo({ top: 0 }); setCurrentIndex(0); setReels([]);
+    loadingRef.current = false; // let the new tab load even if the old one is still fetching
+    void fetchReels(true);
+  };
   const refreshReels = () => { containerRef.current?.scrollTo({ top: 0 }); setCurrentIndex(0); void fetchReels(true); toast.success("Fresh reels for you"); };
   const fetchReels = useCallback(async (reset = false) => {
     if (loadingRef.current || (!reset && !hasMoreRef.current)) return;
@@ -146,15 +176,37 @@ const ReelsPage = () => {
       setHasMore(true);
     }
     const page = reset ? 0 : pageRef.current;
+    const myGen = reset ? ++genRef.current : genRef.current;
     try {
       // Unwatched reels come first. The watched list is read once per refresh so paging order stays stable while you scroll.
-      if (reset || !seenRef.current) {
-        const { data: seen } = await (supabase.rpc as any)("my_seen_reel_ids"); // eslint-disable-line @typescript-eslint/no-explicit-any
-        seenRef.current = Array.isArray(seen) ? (seen as string[]) : [];
+      const me = userIdRef.current;
+      if (reset && me) {
+        const [{ data: f }, req, muted] = await Promise.all([
+          supabase.from("follows").select("following_id").eq("follower_id", me).limit(2000),
+          getRequestedIds(me).catch(() => new Set<string>()),
+          listIds(me, "user_mutes").catch(() => new Set<string>()),
+        ]);
+        followingRef.current = new Set((f ?? []).map(r => r.following_id));
+        mutedRef.current = muted;
+        setFollowingIds(followingRef.current); setRequestedIds(req);
       }
-      let { data, error } = await (supabase.rpc as any)("reels_feed", { _seen: seenRef.current, _limit: REEL_BATCH_SIZE, _offset: page * REEL_BATCH_SIZE }); // eslint-disable-line @typescript-eslint/no-explicit-any
-      if (error) { // feed function unavailable: fall back to plain newest-first
-        ({ data, error } = await supabase.from("reels").select("*").order("created_at", { ascending: false }).range(page * REEL_BATCH_SIZE, page * REEL_BATCH_SIZE + REEL_BATCH_SIZE - 1));
+      let data: unknown[] | null = null; let error: unknown = null;
+      const range = [page * REEL_BATCH_SIZE, page * REEL_BATCH_SIZE + REEL_BATCH_SIZE - 1] as const;
+      if (modeRef.current === "following") {
+        // Following: newest reels from the people you follow.
+        const ids = [...followingRef.current];
+        ({ data, error } = ids.length
+          ? await supabase.from("reels").select("*").in("user_id", ids).order("created_at", { ascending: false }).range(range[0], range[1])
+          : { data: [], error: null });
+      } else {
+        if (reset || !seenRef.current) {
+          const { data: seen } = await (supabase.rpc as any)("my_seen_reel_ids"); // eslint-disable-line @typescript-eslint/no-explicit-any
+          seenRef.current = Array.isArray(seen) ? (seen as string[]) : [];
+        }
+        ({ data, error } = await (supabase.rpc as any)("reels_feed", { _seen: seenRef.current, _limit: REEL_BATCH_SIZE, _offset: page * REEL_BATCH_SIZE })); // eslint-disable-line @typescript-eslint/no-explicit-any
+        if (error) { // feed function unavailable: fall back to plain newest-first
+          ({ data, error } = await supabase.from("reels").select("*").order("created_at", { ascending: false }).range(range[0], range[1]));
+        }
       }
       if (error) throw error;
       // Reels the user marked "Not interested" stay out of the feed (stored on this device).
@@ -162,16 +214,17 @@ const ReelsPage = () => {
       try { hidden = JSON.parse(localStorage.getItem("primegram:reelFeedback") || "{}"); } catch { /* storage unavailable */ }
       const rawBatch = await dropDeadMedia((data ?? []) as Tables<"reels">[], r => [r.video_url]);
       const blockedIds = await getBlockedIds();
-      const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id));
+      const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id) && !mutedRef.current.has(r.user_id));
       const userIds = [...new Set(batch.map(reel => reel.user_id))];
       const { data: profiles, error: profileError } = userIds.length
-        ? await supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", userIds)
+        ? await supabase.from("profiles").select("user_id, username, display_name, avatar_url").in("user_id", userIds)
         : { data: [], error: null };
       if (profileError) throw profileError;
       const profileMap = new Map((profiles ?? []).map(profile => [profile.user_id, profile] as const));
       const affinity = readCreatorAffinity();
-      const mapped = shuffleReels(batch.map(reel => ({ ...reel, profile: profileMap.get(reel.user_id) ?? null })))
-        .sort((a, b) => (affinity[b.user_id] ?? 0) - (affinity[a.user_id] ?? 0));
+      const withProfiles = batch.map(reel => ({ ...reel, profile: profileMap.get(reel.user_id) ?? null }));
+      const mapped = modeRef.current === "following" ? withProfiles
+        : shuffleReels(withProfiles).sort((a, b) => (affinity[b.user_id] ?? 0) - (affinity[a.user_id] ?? 0));
       let list = mapped;
       // Opened from Trending (or a link) with ?id=: start on exactly that reel.
       if (reset && startIdRef.current) {
@@ -181,12 +234,13 @@ const ReelsPage = () => {
         if (!target) {
           const { data: one } = await supabase.from("reels").select("*").eq("id", wanted).maybeSingle();
           if (one && !blockedIds.has(one.user_id)) {
-            const { data: pr } = await supabase.from("profiles").select("user_id, display_name, avatar_url").eq("user_id", one.user_id).maybeSingle();
+            const { data: pr } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url").eq("user_id", one.user_id).maybeSingle();
             target = { ...(one as Tables<"reels">), profile: pr ?? null } as typeof mapped[number];
           }
         }
         if (target) list = [target, ...mapped.filter(r => r.id !== wanted)];
       }
+      if (myGen !== genRef.current) return; // a newer refresh (e.g. switching tabs) replaced this one
       setReels(current => reset ? list : [...current, ...list]);
       pageRef.current = page + 1;
       hasMoreRef.current = rawBatch.length === REEL_BATCH_SIZE;
@@ -352,6 +406,14 @@ const ReelsPage = () => {
     setComments(visible.map(c => ({ ...c, profile: pm.get(c.user_id) })));
   };
 
+  const deleteComment = async (c: { id: string; reel_id: string }) => {
+    if (!user) return;
+    const { error } = await supabase.from("reel_comments").delete().eq("id", c.id).eq("user_id", user.id);
+    if (error) { toast.error("Couldn't delete comment"); return; }
+    setComments(prev => prev.filter(x => x.id !== c.id));
+    setCommentCounts(cc => ({ ...cc, [c.reel_id]: Math.max(0, (cc[c.reel_id] || 1) - 1) }));
+  };
+  const commentInput = useRef<HTMLInputElement>(null);
   const postComment = async () => {
     if (!user || !openComments || !newComment.trim()) return;
     const { error } = await supabase.from("reel_comments").insert({ reel_id: openComments, user_id: user.id, content: newComment.trim() });
@@ -412,6 +474,33 @@ const ReelsPage = () => {
     else toast.success("Great, we'll show you more like this");
   };
 
+  type ReelItem = (typeof reels)[number];
+  const railBtn = "depth-press flex flex-col items-center gap-0.5";
+  const railIcon = "reel-glass flex h-9 w-9 items-center justify-center rounded-full";
+  const railCount = "text-[10px] font-semibold text-white drop-shadow";
+  const [tipReel, setTipReel] = useState<ReelItem | null>(null);
+  const pickAudio = (reel: ReelItem) => {
+    setReelTrack({ title: reel.music_title, artist: reel.music_artist || "", artUrl: reel.music_art_url, streamUrl: reel.music_url });
+    setMusicTitle(reel.music_title); setReelClip({ start: reel.music_start ?? 0, len: reel.music_len ?? 30 });
+    setCreating(true);
+    toast.success(`Using "${reel.music_title}". Pick a video to go with it`);
+  };
+  const copyLink = async (reel: ReelItem) => {
+    const link = `${window.location.origin}/reels?r=${reel.id}`;
+    try { await navigator.clipboard.writeText(link); toast.success("Link copied"); } catch { toast.error("Couldn't copy the link"); }
+  };
+  const updateOwnReel = async (reel: ReelItem, patch: Record<string, unknown>, done: string) => {
+    if (!user || reel.user_id !== user.id) return;
+    const { error } = await supabase.from("reels").update(patch as never).eq("id", reel.id).eq("user_id", user.id);
+    if (error) { toast.error("Couldn't update the reel"); return; }
+    setReels(prev => prev.map(r => r.id === reel.id ? { ...r, ...patch } : r));
+    toast.success(done);
+  };
+  const editCaption = (reel: ReelItem) => {
+    const next = window.prompt("Edit caption", reel.caption ?? "");
+    if (next === null) return;
+    void updateOwnReel(reel, { caption: next.trim() || null }, "Caption updated");
+  };
   const [shareReelTarget, setShareReelTarget] = useState<any | null>(null);
   const shareReel = (reel: any) => { setShareReelTarget(reel); };
   return (
@@ -420,9 +509,24 @@ const ReelsPage = () => {
 
       {menuReel && createPortal(
         <div className="fixed inset-0 z-[95] flex items-end lg-scrim" onClick={() => setMenuReel(null)}>
-          <div onClick={e => e.stopPropagation()} className="w-full rounded-t-3xl border-t border-white/10 bg-[#11131c] p-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-white">
+          <div onClick={e => e.stopPropagation()} className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-white/10 bg-[#11131c] p-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-white">
             <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />
+            <div className="mb-1 flex items-center gap-2 px-4 py-2 text-sm font-semibold"><Gauge className="h-5 w-5" />Speed
+              <div className="ml-auto flex gap-1">{SPEEDS.map(v => (
+                <button key={v} onClick={() => setSpeed(v)} aria-pressed={speed === v} className={`rounded-full px-2.5 py-1 text-xs ${speed === v ? "bg-white text-black" : "bg-white/10"}`}>{v}x</button>
+              ))}</div>
+            </div>
             {([
+              { k: "aurora", icon: Sparkles, label: "Ask Aurora about this reel", run: () => { const r = menuReel; setMenuReel(null); const idx = reels.findIndex(x => x.id === r.id); setAuroraReel({ reel: r, index: idx }); } },
+              ...(menuReel.user_id !== user?.id ? [{ k: "tip", icon: HandCoins, label: `Tip ${menuReel.profile?.username || menuReel.profile?.display_name || "creator"}`, run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to tip creators"); return; } setTipReel(r); } }] : []),
+              { k: "link", icon: Link2, label: "Copy link", run: () => { const r = menuReel; setMenuReel(null); void copyLink(r); } },
+              ...(menuReel.music_title ? [{ k: "audio", icon: Music2, label: "Use this audio", run: () => { const r = menuReel; setMenuReel(null); pickAudio(r); } }] : []),
+              { k: "about", icon: UserRound, label: "About this account", run: () => { const r = menuReel; setMenuReel(null); navigate(`/profile/${r.user_id}`); } },
+              ...(menuReel.user_id === user?.id ? [
+                { k: "edit", icon: Pencil, label: "Edit caption", run: () => { const r = menuReel; setMenuReel(null); editCaption(r); } },
+                { k: "likes", icon: HeartOff, label: menuReel.hide_likes ? "Show like count" : "Hide like count", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { hide_likes: !r.hide_likes }, r.hide_likes ? "Like count shown" : "Like count hidden"); } },
+                { k: "cmts", icon: MessageCircleOff, label: menuReel.allow_comments === false ? "Turn on commenting" : "Turn off commenting", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { allow_comments: r.allow_comments === false }, r.allow_comments === false ? "Commenting turned on" : "Commenting turned off"); } },
+              ] : []),
               ...(menuReel.user_id !== user?.id ? [
                 { k: "int", icon: ThumbsUp, label: "Interested", run: () => reelFeedback(menuReel, "interested") },
                 { k: "not", icon: ThumbsDown, label: "Not interested", run: () => reelFeedback(menuReel, "not_interested") },
@@ -432,7 +536,7 @@ const ReelsPage = () => {
                 ? [{ k: "del", icon: Trash2, label: "Delete reel", danger: true, run: () => { const r = menuReel; setMenuReel(null); void deleteReel(r); } }]
                 : [{ k: "rep", icon: Flag, label: "Report", danger: true, run: () => { const r = menuReel; setMenuReel(null); reportReel(r); } }]),
             ] as { k: string; icon: typeof Flag; label: string; danger?: boolean; run: () => void }[]).map(o => (
-              <button key={o.k} onClick={o.run} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left text-sm font-semibold active:bg-white/10 ${o.danger ? "text-red-300" : ""}`}><o.icon className="h-5 w-5" />{o.label}</button>
+              <button key={o.k} onClick={o.run} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold active:bg-white/10 ${o.danger ? "text-red-300" : ""}`}><o.icon className="h-5 w-5" />{o.label}</button>
             ))}
             <button onClick={() => setMenuReel(null)} className="mt-1 w-full rounded-xl bg-white/10 py-3 text-sm font-semibold">Cancel</button>
           </div>
@@ -443,7 +547,11 @@ const ReelsPage = () => {
           <button onClick={() => navigate("/")} className="depth-press reel-glass w-9 h-9 rounded-full flex items-center justify-center">
             <ArrowLeft className="w-5 h-5 text-white" />
           </button>
-          <span className="font-serif text-lg font-bold text-amber-100">Reels</span>
+          <div role="tablist" aria-label="Reels feed" className="flex items-center gap-4 text-base font-bold">
+            {(["for_you", "following"] as const).map(m => (
+              <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={`depth-press drop-shadow ${mode === m ? "text-white" : "text-white/50"}`}>{m === "for_you" ? "Reels" : "Following"}</button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
           <button onClick={refreshReels} aria-label="Refresh reels" className="depth-press reel-glass flex h-9 w-9 items-center justify-center rounded-full text-white"><RefreshCw className="h-4 w-4" /></button>
           <button onClick={() => setCreating(true)} aria-label="Create reel" className="depth-press flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white">
@@ -462,8 +570,8 @@ const ReelsPage = () => {
           <div className="w-20 h-20 rounded-3xl bg-white/10 flex items-center justify-center mb-4">
             <Film className="w-10 h-10 text-white/50" />
           </div>
-          <p className="text-white font-semibold mb-1">No reels yet</p>
-          <p className="text-sm text-white/50 mb-6">Create the first reel!</p>
+          <p className="text-white font-semibold mb-1">{mode === "following" ? "No reels from people you follow" : "No reels yet"}</p>
+          <p className="text-sm text-white/50 mb-6">{mode === "following" ? "Follow more creators, or switch back to Reels." : "Create the first reel!"}</p>
           <button onClick={() => setCreating(true)} className="depth-press px-6 py-3 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm">Create Reel</button>
         </div>
       ) : (
@@ -478,7 +586,20 @@ const ReelsPage = () => {
               <div
                 className="absolute inset-0"
                 style={{ willChange: "transform", transform: "translateZ(0)" }}
+                onPointerDown={() => {
+                  hold.current.fired = false;
+                  if (hold.current.timer) window.clearTimeout(hold.current.timer);
+                  hold.current.timer = window.setTimeout(() => {
+                    const v = videoRefs.current.get(i);
+                    if (!v || v.paused) return;
+                    hold.current.fired = true; v.playbackRate = 2; setFast(true);
+                  }, 350);
+                }}
+                onPointerUp={() => { if (hold.current.timer) window.clearTimeout(hold.current.timer); if (hold.current.fired) { const v = videoRefs.current.get(i); if (v) v.playbackRate = speed; setFast(false); } }}
+                onPointerCancel={() => { if (hold.current.timer) window.clearTimeout(hold.current.timer); if (hold.current.fired) { const v = videoRefs.current.get(i); if (v) v.playbackRate = speed; setFast(false); hold.current.fired = false; } }}
+                onContextMenu={e => e.preventDefault()}
                 onClick={() => {
+                  if (hold.current.fired) { hold.current.fired = false; return; }
                   const now = Date.now();
                   if (prefs.doubleTapLike && lastTap.current.id === reel.id && now - lastTap.current.t < 320) {
                     lastTap.current = { t: 0, id: "" };
@@ -529,6 +650,9 @@ const ReelsPage = () => {
                   </motion.div>
                 )}
                 <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(to top, rgba(6,9,20,0.88), transparent 45%), linear-gradient(to bottom, rgba(6,9,20,0.45), transparent 18%)" }} />
+                {i === currentIndex && (fast || speed !== 1) && (
+                  <div className="pointer-events-none absolute left-1/2 top-[max(5rem,calc(env(safe-area-inset-top)+4.5rem))] z-20 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs font-bold text-white">{fast ? 2 : speed}x ▸▸</div>
+                )}
                 {i === currentIndex && videoBuffering && (
                   <div role="status" aria-label="Buffering video" className="absolute inset-0 z-10 flex items-center justify-center text-white">
                     <Loader2 className="size-8 animate-spin" />
@@ -564,7 +688,7 @@ const ReelsPage = () => {
               </div>
 
               {/* Creator + caption, bottom-left */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-20 pt-24">
+              <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pr-16 pt-24 transition-opacity ${fast && i === currentIndex ? "opacity-0" : ""}`}>
                 <div className="pointer-events-auto flex items-center gap-2">
                   <button
                     onClick={event => { event.stopPropagation(); if (reel.profile?.user_id) navigate(`/profile/${reel.profile.user_id}`); }}
@@ -573,48 +697,61 @@ const ReelsPage = () => {
                   >
                     {reel.profile?.avatar_url ? <img src={reel.profile.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" /> : (reel.profile?.display_name || "U")[0]}
                   </button>
-                  <div className="min-w-0">
-                    <button onClick={event => { event.stopPropagation(); if (reel.profile?.user_id) navigate(`/profile/${reel.profile.user_id}`); }} className="text-sm font-semibold text-white">
-                      {reel.profile?.display_name || "User"} <span className="text-amber-300">●</span>
-                    </button>
-                    {reel.caption && <p className="line-clamp-2 text-xs text-white/85">{reel.caption}</p>}
-                  </div>
+                  <button onClick={event => { event.stopPropagation(); if (reel.profile?.user_id) navigate(`/profile/${reel.profile.user_id}`); }} className="min-w-0 truncate text-sm font-semibold text-white">
+                    {reel.profile?.username || reel.profile?.display_name || "user"}
+                  </button>
+                  {user && reel.user_id !== user.id && !followingIds.has(reel.user_id) && (
+                    <div onClick={e => e.stopPropagation()} className="shrink-0 [&_button]:h-7 [&_button]:rounded-lg [&_button]:border [&_button]:border-white/40 [&_button]:bg-transparent [&_button]:text-white">
+                      <FollowButton
+                        targetId={reel.user_id}
+                        following={false}
+                        requested={requestedIds.has(reel.user_id)}
+                        onChange={v => setFollowingIds(prev => { const n = new Set(prev); if (v) n.add(reel.user_id); else n.delete(reel.user_id); followingRef.current = n; return n; })}
+                        onRequestedChange={v => setRequestedIds(prev => { const n = new Set(prev); if (v) n.add(reel.user_id); else n.delete(reel.user_id); return n; })}
+                      />
+                    </div>
+                  )}
                 </div>
+                {reel.caption && <div className="pointer-events-auto"><ReelCaption text={reel.caption} /></div>}
+                {reel.location && <p className="mt-1 flex items-center gap-1 text-[11px] text-white/75"><MapPin className="h-3 w-3" />{reel.location}</p>}
                 {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} /></div>}
               </div>
 
-              {/* Action rail, right */}
-              <div className="absolute bottom-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.5rem))] right-2.5 z-20 flex flex-col items-center gap-3.5">
+              {/* Action rail, right: Instagram-sized icons; Tip and Aurora live in the ⋯ menu. */}
+              <div className={`absolute bottom-[max(2.25rem,calc(env(safe-area-inset-bottom)+1.25rem))] right-2 z-20 flex flex-col items-center gap-3 transition-opacity ${fast && i === currentIndex ? "opacity-0" : ""}`}>
                 {reel.user_id === user?.id && (
-                  <button onClick={(e) => { e.stopPropagation(); navigate("/profile?tab=reels"); }} className="reel-glass rounded-xl px-2.5 py-1 text-[10px] font-semibold text-white">Insights</button>
+                  <button onClick={(e) => { e.stopPropagation(); navigate("/profile?tab=reels"); }} className="reel-glass rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white">Insights</button>
                 )}
-                <button onClick={(e) => { e.stopPropagation(); toggleLike(reel.id); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="Like">
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Heart className={`h-6 w-6 ${liked.has(reel.id) ? "fill-rose-400 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,.9)]" : "text-white"}`} /></div>
-                  <span className="text-[11px] font-medium text-white">{reel.hide_likes && reel.user_id !== user?.id ? "" : (reel.likes_count ?? 0)}</span>
+                <button onClick={(e) => { e.stopPropagation(); toggleLike(reel.id); }} className={railBtn} aria-label={liked.has(reel.id) ? "Unlike" : "Like"}>
+                  <div className={railIcon}><Heart className={`h-5 w-5 ${liked.has(reel.id) ? "fill-rose-400 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,.9)]" : "text-white"}`} /></div>
+                  <span className={railCount}>{reel.hide_likes && reel.user_id !== user?.id ? "" : formatCount(reel.likes_count)}</span>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); if (reel.allow_comments === false) { toast.info("Comments are turned off for this reel"); return; } loadComments(reel.id); }} className={`depth-press flex flex-col items-center gap-0.5 ${reel.allow_comments === false ? "opacity-50" : ""}`} aria-label="Comments">
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><MessageCircle className="h-6 w-6 text-white" /></div>
-                  <span className="text-[11px] font-medium text-white">{commentCounts[reel.id] || 0}</span>
+                <button onClick={(e) => { e.stopPropagation(); if (reel.allow_comments === false) { toast.info("Comments are turned off for this reel"); return; } loadComments(reel.id); }} className={`${railBtn} ${reel.allow_comments === false ? "opacity-50" : ""}`} aria-label="Comments">
+                  <div className={railIcon}><MessageCircle className="h-5 w-5 text-white" /></div>
+                  <span className={railCount}>{formatCount(commentCounts[reel.id])}</span>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); void toggleRepost(reel); }} className="depth-press flex flex-col items-center gap-0.5" aria-label={reposted.has(reel.id) ? "Remove repost" : "Repost"}>
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Repeat2 className={`h-6 w-6 ${reposted.has(reel.id) ? "text-emerald-400" : "text-white"}`} /></div>
-                  <span className="text-[11px] font-medium text-white">{repostCounts[reel.id] || 0}</span>
+                <button onClick={(e) => { e.stopPropagation(); void toggleRepost(reel); }} className={railBtn} aria-label={reposted.has(reel.id) ? "Remove repost" : "Repost"}>
+                  <div className={railIcon}><Repeat2 className={`h-5 w-5 ${reposted.has(reel.id) ? "text-emerald-400" : "text-white"}`} /></div>
+                  <span className={railCount}>{formatCount(repostCounts[reel.id])}</span>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); void toggleSave(reel.id); }} className="depth-press flex flex-col items-center gap-0.5" aria-label={saved.has(reel.id) ? "Unsave" : "Save"}>
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Bookmark className={`h-6 w-6 ${saved.has(reel.id) ? "fill-amber-300 text-amber-300" : "text-white"}`} /></div>
+                <button onClick={(e) => { e.stopPropagation(); shareReel(reel); }} className={railBtn} aria-label="Share">
+                  <div className={railIcon}><Send className="h-5 w-5 text-white" /></div>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setAuroraReel({ reel, index: i }); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="Ask Aurora about this reel">
-                  {Math.abs(i - anchor) <= 1 ? <AuroraAura size={44} /> : <div className="reel-glass h-11 w-11 rounded-full" />}
-                  <span className="text-[10px] font-semibold text-white">Aurora</span>
+                <button onClick={(e) => { e.stopPropagation(); void toggleSave(reel.id); }} className={railBtn} aria-label={saved.has(reel.id) ? "Unsave" : "Save"}>
+                  <div className={railIcon}><Bookmark className={`h-5 w-5 ${saved.has(reel.id) ? "fill-amber-300 text-amber-300" : "text-white"}`} /></div>
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); shareReel(reel); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="Share">
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><Share2 className="h-6 w-6 text-white" /></div>
+                <button onClick={(e) => { e.stopPropagation(); setMenuReel(reel); }} className={railBtn} aria-label="More options">
+                  <div className={railIcon}><MoreHorizontal className="h-5 w-5 text-white" /></div>
                 </button>
-                <CreatorTipButton creatorId={reel.user_id} creatorName={reel.profile?.display_name || "creator"} compact />
-                <button onClick={(e) => { e.stopPropagation(); setMenuReel(reel); }} className="depth-press flex flex-col items-center gap-0.5" aria-label="More options">
-                  <div className="reel-glass flex h-11 w-11 items-center justify-center rounded-full"><MoreVertical className="h-6 w-6 text-white" /></div>
-                </button>
+                {reel.music_title && (
+                  <button onClick={(e) => { e.stopPropagation(); pickAudio(reel); }} aria-label={`Use audio: ${reel.music_title}`} className="depth-press mt-0.5 h-8 w-8 overflow-hidden rounded-lg border-2 border-white/80 bg-black/50">
+                    {reel.music_art_url
+                      ? <img src={reel.music_art_url} alt="" className={`h-full w-full object-cover ${i === currentIndex && !videoPaused ? "animate-[spin_6s_linear_infinite]" : ""}`} />
+                      : <Music2 className="m-auto h-4 w-4 text-white" />}
+                  </button>
+                )}
               </div>
+              {i === currentIndex && <ReelProgress video={videoRefs.current.get(i) ?? null} />}
             </section>
           ))}
           {loadingMore && (
@@ -701,12 +838,17 @@ const ReelsPage = () => {
                   >
                     {c.profile?.username || c.profile?.display_name || "user"}
                   </button>
-                  <span className="text-foreground/90">{c.content}</span>
+                  <RichText text={c.content} className="text-foreground/90" />
+                  <div className="mt-0.5 flex gap-3 text-[11px] text-muted-foreground">
+                    <span>{timeAgo(c.created_at)}</span>
+                    {c.profile?.username && <button onClick={() => { setNewComment(`@${c.profile.username} `); commentInput.current?.focus(); }} className="font-semibold">Reply</button>}
+                    {c.user_id === user?.id && <button onClick={() => void deleteComment(c)} className="font-semibold">Delete</button>}
+                  </div>
                 </div>
               ))}
             </div>
             <div className="flex gap-2 p-4 border-t border-border relative z-10">
-              <input value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => e.key === "Enter" && postComment()} placeholder="Add a comment..." className="flex-1 bg-muted rounded-full px-4 py-2 text-sm text-foreground outline-none" />
+              <input ref={commentInput} value={newComment} onChange={e => setNewComment(e.target.value)} onKeyDown={e => e.key === "Enter" && postComment()} placeholder="Add a comment..." className="flex-1 bg-muted rounded-full px-4 py-2 text-sm text-foreground outline-none" />
               <button onClick={postComment} className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-semibold">Post</button>
             </div>
           </motion.div>
@@ -725,6 +867,9 @@ const ReelsPage = () => {
             onSearch={(q) => { setAuroraReel(null); navigate(`/search?q=${encodeURIComponent(q)}`); }}
           />
         )}
+      {tipReel && (
+        <TipAndSubscribeModal open onOpenChange={o => { if (!o) setTipReel(null); }} mode="tip" creatorId={tipReel.user_id} creatorName={tipReel.profile?.username || tipReel.profile?.display_name || "creator"} />
+      )}
       {shareReelTarget && (
         <ShareSheet
           open
