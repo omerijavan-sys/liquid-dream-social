@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase.from as unknown as (t: string) => any;
+const db = supabase.from.bind(supabase) as unknown as (t: string) => any;
 
 type TagPost = { id: string; user_id: string; caption: string | null; media_url: string | null; media_type: string | null; thumbnail_url: string | null; likes_count: number; views_count: number; created_at: string };
 

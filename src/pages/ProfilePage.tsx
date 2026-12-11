@@ -155,7 +155,7 @@ const ProfilePage = () => {
       // Archived posts live in Settings › Archive; pinned posts (up to 3) come first, like on Instagram.
       const visible = (userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
-      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(user.id) as typeof visible), postMediaUrls));
+      setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(user.id).catch(() => []) as typeof visible), postMediaUrls));
       const { count } = await supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("source_post_id", null);
       setReelTotal(count ?? 0);
     };

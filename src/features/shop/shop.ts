@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 // Shop tables are newer than the generated types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const shopDb = supabase.from as unknown as (t: string) => any;
+export const shopDb = supabase.from.bind(supabase) as unknown as (t: string) => any;
 
 export type Product = {
   id: string;

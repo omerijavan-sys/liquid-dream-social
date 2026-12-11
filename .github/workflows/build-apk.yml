@@ -99,6 +99,15 @@ jobs:
           }
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/primegram.apk
 
+      # Google sign-in inside the app only works when this key's SHA-1 is registered on the Android OAuth client
+      # for com.primegram.app in Google Cloud, so print it on every build.
+      - name: Show signing fingerprints
+        run: |
+          out=$(keytool -printcert -jarfile android/app/build/outputs/apk/release/primegram.apk | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//')
+          echo "$out"
+          { echo "### APK signing key"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "$out" | while IFS= read -r l; do echo "::notice title=APK signing key::$l"; done
+
       # Google Play needs an Android App Bundle (.aab), signed with a private upload key. It is only built when the
       # signing secrets are set, never with the public key that used to live in this repo.
       - name: Build Play Store bundle (AAB)
