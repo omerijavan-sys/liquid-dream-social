@@ -13,6 +13,7 @@ import { useMute } from "@/contexts/MuteContext";
 import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
 import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -647,7 +648,7 @@ const ReelsPage = () => {
                 )}
                 {heartBurst?.id === reel.id && (
                   <motion.div key={heartBurst.k} initial={{ scale: 0.3, opacity: 1 }} animate={{ scale: 1.6, opacity: 0 }} transition={{ duration: 0.8 }} className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <Heart className="h-24 w-24 fill-rose-500 text-rose-500 drop-shadow-[0_0_20px_rgba(244,63,94,.8)]" />
+                    <PremiumBigHeart className="h-24 w-24" fallbackClass="fill-rose-500 text-rose-500 drop-shadow-[0_0_20px_rgba(244,63,94,.8)]" />
                   </motion.div>
                 )}
                 <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(to top, rgba(6,9,20,0.88), transparent 45%), linear-gradient(to bottom, rgba(6,9,20,0.45), transparent 18%)" }} />
@@ -725,7 +726,7 @@ const ReelsPage = () => {
                   <button onClick={(e) => { e.stopPropagation(); navigate("/profile?tab=reels"); }} className="reel-glass rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white">Insights</button>
                 )}
                 <button onClick={(e) => { e.stopPropagation(); toggleLike(reel.id); }} className={railBtn} aria-label={liked.has(reel.id) ? "Unlike" : "Like"}>
-                  <div className={railIcon}><Heart className={`h-5 w-5 ${liked.has(reel.id) ? "fill-rose-400 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,.9)]" : "text-white"}`} /></div>
+                  <div className={railIcon}><PremiumHeart liked={liked.has(reel.id)} className="h-5 w-5" idleClass="text-white" likedClass="fill-rose-400 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,.9)]" /></div>
                   <span className={railCount}>{reel.hide_likes && reel.user_id !== user?.id ? "" : formatCount(reel.likes_count)}</span>
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); if (reel.allow_comments === false) { toast.info("Comments are turned off for this reel"); return; } loadComments(reel.id); }} className={`${railBtn} ${reel.allow_comments === false ? "opacity-50" : ""}`} aria-label="Comments">

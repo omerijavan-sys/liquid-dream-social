@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { AtSign, ChevronDown, MapPin, Settings2, Type, X } from "lucide-react";
+import { AtSign, CalendarClock, ChevronDown, Lock, MapPin, Settings2, Type, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { personName, searchPeople, type Person } from "@/lib/people";
 
-export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean };
-export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false };
+export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string };
+export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false, scheduleAt: "" };
+
+/** datetime-local value for a Date, in local time. */
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 /** Instagram's options under the caption: tag people, add location, alt text and advanced settings. */
-const ComposerExtras = ({ value, onChange, hasMedia, me }: { value: ComposerExtrasValue; onChange: (v: ComposerExtrasValue) => void; hasMedia: boolean; me?: string }) => {
-  const [open, setOpen] = useState<null | "tags" | "location" | "alt" | "advanced">(null);
+const ComposerExtras = ({ value, onChange, hasMedia, me, canSchedule = false, onLockedSchedule }: { value: ComposerExtrasValue; onChange: (v: ComposerExtrasValue) => void; hasMedia: boolean; me?: string; canSchedule?: boolean; onLockedSchedule?: () => void }) => {
+  const [open, setOpen] = useState<null | "tags" | "location" | "alt" | "advanced" | "schedule">(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Person[]>([]);
   const set = (patch: Partial<ComposerExtrasValue>) => onChange({ ...value, ...patch });
@@ -68,6 +71,23 @@ const ComposerExtras = ({ value, onChange, hasMedia, me }: { value: ComposerExtr
           <textarea value={value.altText} onChange={(e) => set({ altText: e.target.value.slice(0, 1000) })} rows={2}
             placeholder="Describe your photo for people who are blind or have low vision" aria-label="Alt text"
             className="w-full resize-none rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+        </div>
+      )}
+      {canSchedule ? row("schedule", CalendarClock, "Schedule", value.scheduleAt ? new Date(value.scheduleAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "")
+        : (
+          <button type="button" onClick={onLockedSchedule} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+            <CalendarClock className="h-5 w-5 text-foreground" />
+            <span className="flex-1 text-sm text-foreground">Schedule</span>
+            <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3 w-3" />Premium Pro</span>
+          </button>
+        )}
+      {canSchedule && open === "schedule" && (
+        <div className="space-y-2 px-4 pb-3">
+          <input type="datetime-local" value={value.scheduleAt} min={localInput(new Date(Date.now() + 5 * 60000))} max={localInput(new Date(Date.now() + 30 * 86400000))}
+            onChange={(e) => set({ scheduleAt: e.target.value })} aria-label="Publish at"
+            className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+          <p className="text-xs text-muted-foreground">Your post goes live at this time (up to 30 days ahead). Until then only you can see it.</p>
+          {value.scheduleAt && <button type="button" onClick={() => set({ scheduleAt: "" })} className="text-xs font-semibold text-primary">Post now instead</button>}
         </div>
       )}
       {row("advanced", Settings2, "Advanced settings", [value.hideLikes && "Likes hidden", value.commentsOff && "Comments off"].filter(Boolean).join(" · "))}

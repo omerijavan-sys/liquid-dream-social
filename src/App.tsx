@@ -59,6 +59,7 @@ const MeetPage = lazy(() => import("./pages/MeetPage"));
 const AIBotsPage = lazy(() => import("./pages/AIBotsPage"));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfilePage"));
 import GlobalRealtimeListener from "./components/GlobalRealtimeListener";
+import PremiumSync from "./components/PremiumSync";
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 
 
@@ -152,6 +153,7 @@ const MainApp = () => (
           <OnlineProvider>
           <ConsentGate />
           <GlobalRealtimeListener />
+          <PremiumSync />
           <DNativePush />
           <DWebPushPrompt />
           <DDownloadAppPrompt />

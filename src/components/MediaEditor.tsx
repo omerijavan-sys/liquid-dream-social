@@ -3,7 +3,8 @@ import { UPLOAD_CACHE } from "@/utils/media";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Film, GalleryHorizontalEnd, MapPin, Loader2, Music2, Scissors, SlidersHorizontal, Sparkles, Trash2, Wand2, X, Type, LayoutTemplate, Volume2 } from "lucide-react";
+import { ChevronLeft, Film, GalleryHorizontalEnd, MapPin, Loader2, Music2, Scissors, SlidersHorizontal, Sparkles, Trash2, Wand2, X, Type, LayoutTemplate, Volume2, Link2, Lock } from "lucide-react";
+import { usePremium } from "@/lib/premium";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -64,7 +65,8 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
   const [tplId, setTplId] = useState<string | null>(null);
   const [cutting, setCutting] = useState(false);
   const [step, setStep] = useState<"edit" | "options">("edit");
-  const [opts, setOpts] = useState({ allow_comments: true, allow_download: true, hide_likes: false, visibility: "public" as "public" | "followers", location: "" });
+  const [opts, setOpts] = useState({ allow_comments: true, allow_download: true, hide_likes: false, visibility: "public" as "public" | "followers", location: "", link: "" });
+  const { level: premiumLevel } = usePremium();
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -162,7 +164,8 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
           progress(`Uploading story ${n + 1} of ${list.length}…`);
           const thumbnail_url = list[n].kind === "video" ? await uploadVideoCover(uid, f) : null;
           const media_url = await upload(f, "story");
-          const { error } = await supabase.from("posts").insert({ user_id: uid, media_url, media_type: "story", caption: cap || "Story", thumbnail_url, visibility: o.visibility, ...music } as never);
+          const link = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(o.link.trim()) && o.link.trim().length <= 300 ? o.link.trim() : null;
+          const { error } = await supabase.from("posts").insert({ user_id: uid, media_url, media_type: "story", caption: cap || "Story", thumbnail_url, visibility: o.visibility, link_url: link, ...music } as never);
           if (error) throw error;
         }
         window.dispatchEvent(new CustomEvent("prime:stories-changed"));
@@ -307,6 +310,9 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
             </div>
             <p className="text-right text-[11px] text-muted-foreground">{caption.length}/2200</p>
             <label className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-4 py-3 text-sm"><MapPin className="h-4 w-4 text-muted-foreground" /><input value={opts.location} onChange={(e) => setOpts((o) => ({ ...o, location: e.target.value }))} maxLength={80} placeholder="Add location" className="min-w-0 flex-1 bg-transparent outline-none" /></label>
+            {mode === "story" && (premiumLevel >= 2
+              ? <label className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-4 py-3 text-sm"><Link2 className="h-4 w-4 text-muted-foreground" /><input value={opts.link} onChange={(e) => setOpts((o) => ({ ...o, link: e.target.value.slice(0, 300) }))} inputMode="url" placeholder="Add a link (https://…)" className="min-w-0 flex-1 bg-transparent outline-none" /></label>
+              : <a href="/extreme?tab=verified" className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-4 py-3 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Story links come with Premium Pro</a>)}
             {track && <div className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-4 py-3 text-sm"><Music2 className="h-4 w-4 text-primary" /><span className="min-w-0 flex-1 truncate">{track.title} · {track.artist}</span></div>}
             <div className="space-y-3.5 rounded-2xl bg-secondary/60 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Audience &amp; limits</p>

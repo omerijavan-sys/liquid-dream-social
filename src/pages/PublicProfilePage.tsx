@@ -26,6 +26,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
+import { ContactButtons, PremiumRing, ProfileSongPill, accentOf, type PerkFields } from "@/components/ProfilePerks";
+import { levelOfProfile } from "@/lib/premium";
 
 type Profile = {
   user_id: string;
@@ -39,7 +41,9 @@ type Profile = {
   phone_verified?: boolean | null;
   is_official: boolean | null;
   badge?: string | null;
-};
+  premium_tier?: string | null;
+  premium_until?: string | null;
+} & PerkFields;
 
 type ProfilePost = {
   id: string;
@@ -66,6 +70,7 @@ const PublicProfilePage = () => {
   const [avatarOpen, setAvatarOpen] = useState(false);
   const aura = useAuraRank(userId);
   const glow = auraGlowStyle(aura?.aura ?? 0);
+  const perkLevel = levelOfProfile(profile);
   // Posts and reels reload when you follow or unfollow, since a private account's content depends on it.
   const [contentKey, setContentKey] = useState(0);
   const [reelTotal, setReelTotal] = useState(0);
@@ -143,7 +148,7 @@ const PublicProfilePage = () => {
       const [profileRes, postsRes, followersRes, followingRes, followState, privateRes, followsYouRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified,profile_accent,profile_ring,profile_song,contact_email,contact_phone")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -163,7 +168,11 @@ const PublicProfilePage = () => {
       if (profileRes.error || postsRes.error || followersRes.error || followingRes.error) {
         toast.error("Couldn't load this profile");
       }
-      setProfile(profileRes.data);
+      setProfile(profileRes.data as unknown as Profile | null);
+      // Counts toward the owner's profile-visit insight (they only ever see the total).
+      if (user && user.id !== userId && profileRes.data) {
+        void (supabase.from("profile_visits" as never) as any).upsert({ profile_id: userId, viewer_id: user.id }, { onConflict: "profile_id,viewer_id,day", ignoreDuplicates: true }).then(() => undefined, () => undefined);
+      }
       // Archived posts are the owner's only; up to 3 pinned posts come first.
       const visible = (postsRes.data ?? []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
@@ -223,11 +232,13 @@ const PublicProfilePage = () => {
               <ProfileCover url={profile.cover_url} />
               <div className="relative z-10 flex items-center gap-5">
                 <button type="button" onClick={() => setAvatarOpen(true)} aria-label="View profile picture" className="depth-press shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+<PremiumRing ring={profile.profile_ring} level={perkLevel}>
                   <div style={glow} className={`h-20 w-20 overflow-hidden rounded-full bg-gradient-to-br from-primary to-accent p-0.5 ${Object.keys(glow).length ? "aura-glow" : ""}`}>
                     <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-background text-2xl font-bold text-primary">
                       {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : (profile.display_name || profile.username || "U")[0].toUpperCase()}
                     </div>
                   </div>
+                  </PremiumRing>
                 </button>
                 <div className="grid flex-1 grid-cols-3 text-center">
                   <div><p className="text-lg font-bold text-foreground">{(postTotal ?? posts.length) + reelTotal}</p><p className="text-caption text-muted-foreground">Posts</p></div>
@@ -237,7 +248,7 @@ const PublicProfilePage = () => {
               </div>
               <div className="relative z-10 mt-4">
                 <h2 className="flex items-center gap-1 font-semibold text-foreground">
-                  {profile.display_name || profile.username || "User"}
+                  <span style={{ color: accentOf(profile, perkLevel) }}>{profile.display_name || profile.username || "User"}</span>
                   <VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as any).badge} premiumUntil={(profile as any).premium_until} premiumTier={(profile as any).premium_tier} />
                   <VerificationBadges email={profile.email_verified} phone={profile.phone_verified} className="ml-1" />
                   <StreakBadge userId={userId} />
@@ -245,6 +256,7 @@ const PublicProfilePage = () => {
                 {profile.username && <p className="text-sm text-muted-foreground">@{profile.username}{followsYou && <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Follows you</span>}</p>}
                 {userId && <ListeningNow userId={userId} />}
                 {profile.bio && <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/80"><RichText text={profile.bio} /></p>}
+                <ProfileSongPill song={profile.profile_song} level={perkLevel} />
                 {userId && <PublicVibe userId={userId} />}
               </div>
               {user && user.id !== userId && (
@@ -264,6 +276,7 @@ const PublicProfilePage = () => {
                         onFollowerRemoved={() => setFollowsYou(false)} />
                     </div>
                   </div>
+                  <ContactButtons p={profile} level={perkLevel} />
                   {creatorPrice !== null && (
                     <div className="flex items-stretch gap-2">
                       <button

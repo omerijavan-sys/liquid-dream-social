@@ -1238,6 +1238,7 @@ export type Database = {
           is_adult: boolean
           likes_count: number
           location: string | null
+          link_url: string | null
           media_items: Json | null
           media_type: string | null
           media_url: string | null
@@ -1268,6 +1269,7 @@ export type Database = {
           is_adult?: boolean
           likes_count?: number
           location?: string | null
+          link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
           media_url?: string | null
@@ -1298,6 +1300,7 @@ export type Database = {
           is_adult?: boolean
           likes_count?: number
           location?: string | null
+          link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
           media_url?: string | null
@@ -1473,6 +1476,11 @@ export type Database = {
           icons_until: string | null
           phone_verified_at: string | null
           premium_until: string | null
+          profile_accent: string | null
+          profile_ring: string | null
+          profile_song: Json | null
+          contact_email: string | null
+          contact_phone: string | null
           premium_tier: string | null
           adult_verified_at: string | null
           avatar_url: string | null
@@ -1500,6 +1508,11 @@ export type Database = {
           icons_until?: string | null
           phone_verified_at?: string | null
           premium_until?: string | null
+          profile_accent?: string | null
+          profile_ring?: string | null
+          profile_song?: Json | null
+          contact_email?: string | null
+          contact_phone?: string | null
           premium_tier?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null
@@ -1527,6 +1540,11 @@ export type Database = {
           icons_until?: string | null
           phone_verified_at?: string | null
           premium_until?: string | null
+          profile_accent?: string | null
+          profile_ring?: string | null
+          profile_song?: Json | null
+          contact_email?: string | null
+          contact_phone?: string | null
           premium_tier?: string | null
           adult_verified_at?: string | null
           avatar_url?: string | null

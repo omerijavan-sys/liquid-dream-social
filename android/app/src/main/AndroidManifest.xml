@@ -111,6 +111,12 @@
         <activity-alias android:name=".IconGInk" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_gink" android:roundIcon="@mipmap/ic_launcher_gink" android:label="@string/app_name">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
+        <activity-alias android:name=".IconFounderGold" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_fgold" android:roundIcon="@mipmap/ic_launcher_fgold" android:label="@string/app_name">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconFounderBlack" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_fblack" android:roundIcon="@mipmap/ic_launcher_fblack" android:label="@string/app_name">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
 
         <!-- Builds message notifications with a Reply box and AI-suggested quick replies. Outranks the stock Capacitor service. -->
         <service android:name=".NotifyService" android:exported="false">

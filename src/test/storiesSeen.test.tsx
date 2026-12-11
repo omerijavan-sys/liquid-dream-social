@@ -36,6 +36,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "me" } }) }));
+vi.mock("@/lib/premium", () => ({ usePremium: () => ({ level: 0, premium: false, loading: false }) }));
 
 import StoriesBar from "@/components/StoriesBar";
 
