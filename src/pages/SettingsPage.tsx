@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArchivePanel, DownloadDataPanel, HiddenWordsPanel, LikeCountsPanel, PeopleListPanel, TagsPanel, TimeManagementPanel, YourActivityPanel } from "@/features/settings/InstagramPanels";
 import { useAuth } from "@/contexts/AuthContext";
@@ -525,7 +525,7 @@ const SettingsPage = () => {
       case "creator":
         return (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Set a monthly subscription price between 50 and 5,000 KES. Each purchase covers one prepaid month and does not auto-renew. Wallet payments pay creators 95%; card/M-Pesa payments via Paystack pay 85% (set up your payout account below).</p>
+            <p className="text-sm text-muted-foreground">Set a monthly subscription price between 50 and 5,000 KES. Each purchase covers one prepaid month and does not auto-renew. Fans pay by card or M-Pesa and you get 85%, settled straight to your payout account (set it up below).</p>
             <label className="block text-sm text-foreground">
               Monthly price (KES)
               <input type="number" min="50" max="5000" step="1" value={creatorPrice} onChange={event => setCreatorPrice(event.target.value)} className="mt-2 w-full rounded-2xl bg-secondary/50 px-4 py-3 outline-none" />
@@ -661,12 +661,13 @@ const SettingsPage = () => {
                 { title: "Your app and media", items: [
                   { key: "appearance", icon: Palette, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Appearance", desc: "Themes and colors", onClick: go("appearance") },
                   { key: "dark", icon: Moon, tint: "bg-violet-500/20 text-violet-300", label: "Dark mode", desc: darkMode ? "On" : "Off", right: <Switch checked={darkMode} onCheckedChange={setDarkMode} aria-label="Dark Mode" /> },
-                  ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "App icon", desc: "Choose your home-screen icon", onClick: go("appicon") }] : []),
+                  ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "App icon", desc: "Premium · choose your home-screen icon", onClick: go("appicon") }] : []),
                   { key: "download", icon: Download, tint: "bg-white/10 text-foreground", label: "Download your information", desc: "A copy of everything you've shared", onClick: go("download") },
                   { key: "accessibility", icon: Accessibility, tint: "bg-white/10 text-foreground", label: "Accessibility", desc: "Animations and alt text", onClick: go("accessibility") },
                   { key: "data", icon: Signal, tint: "bg-white/10 text-foreground", label: "Data usage and media quality", desc: "Data saver", onClick: go("data") },
                 ] },
                 { title: "Creator and money", items: [
+                  { key: "premium", icon: BadgeCheck, tint: "bg-[#0866FF]/20 text-[#4A9BFF]", label: "Primegram Premium", desc: "Blue tick and app icons", onClick: () => navigate("/extreme?tab=verified") },
                   { key: "wallet", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Wallet", desc: "Balance, top up and withdraw", onClick: () => navigate("/wallet") },
                   { key: "extreme", icon: Rocket, tint: "bg-primary/20 text-primary", label: "Prime Extreme", desc: "Boosts and premium tools", onClick: () => navigate("/extreme") },
                   { key: "creator", icon: Users, tint: "bg-pink-500/20 text-pink-300", label: "Creator dashboard", desc: creatorActive ? "Manage plan and subscribers" : "Register as a creator", onClick: go("creator", () => void loadCreatorData()) },

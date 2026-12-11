@@ -1,24 +1,55 @@
-import { BadgeCheck, Gem, ShieldCheck } from "lucide-react";
+import { Gem, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isActive, tierById } from "@/lib/premium";
 
 interface VerifiedBadgeProps {
   isVerified?: boolean | null;
   isOfficial?: boolean | null;
-  /** Tier badge an admin granted: blue | gold | black | all_access. Colours are fixed and never follow the app theme. */
+  /** Badge an admin granted: gold | black | all_access (blue is the older Prime Blue tick). */
   badge?: string | null;
+  /** When the person's paid Premium ends; while active, their tier's tick shows. */
+  premiumUntil?: string | null;
+  /** standard (blue) · pro (grey) · max (gold) · ultra (Founder Black). */
+  premiumTier?: string | null;
   className?: string;
 }
 
-/** Blue tick, official shield, or a tier badge. Fixed colours — they do not change with the theme. */
-const VerifiedBadge = ({ isVerified, isOfficial, badge, className }: VerifiedBadgeProps) => {
+// Scalloped "rosette" like Facebook's and Instagram's verified badge: a 12-point star whose
+// corners are rounded by a thick round-joined stroke in the same colour.
+const ROSETTE = (() => {
+  const pts: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const r = i % 2 === 0 ? 9.8 : 8.9;
+    const a = (Math.PI / 12) * i - Math.PI / 2;
+    pts.push(`${(12 + r * Math.cos(a)).toFixed(2)},${(12 + r * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts.join(" ");
+})();
+
+/** The tick itself, in a fixed colour that never follows the app theme. */
+export const TickIcon = ({ color = "#0866FF", check = "#fff", className }: { color?: string; check?: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" className={cn("h-4 w-4", className)} aria-hidden="true">
+    <polygon points={ROSETTE} fill={color} stroke={color} strokeWidth="2.8" strokeLinejoin="round" />
+    <path d="M7.6 12.3l3 3 5.8-6.1" fill="none" stroke={check} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Blue tick (verified by an admin or Primegram Premium), official shield, or an admin-granted badge. */
+const VerifiedBadge = ({ isVerified, isOfficial, badge, premiumUntil, premiumTier, className }: VerifiedBadgeProps) => {
   const wrap = (title: string, node: React.ReactNode) => (
-    <span title={title} className={cn("inline-flex items-center align-middle", className)}>{node}</span>
+    <span title={title} aria-label={title} role="img" className={cn("inline-flex shrink-0 items-center align-middle", className)}>{node}</span>
   );
   if (isOfficial) return wrap("Official Primegram account", <ShieldCheck className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(245,184,0,0.8)]" />);
-  if (badge === "gold") return wrap("Prime Gold", <BadgeCheck className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(245,184,0,0.8)]" />);
-  if (badge === "black") return wrap("Founder Black", <BadgeCheck className="h-4 w-4 text-black fill-white/90 drop-shadow-[0_0_4px_rgba(255,255,255,0.7)]" />);
+  const tier = isActive(premiumUntil) ? tierById(premiumTier ?? "standard") : undefined;
+  if (tier && tier.id !== "standard") {
+    return wrap(`Primegram Premium ${tier.name}`, <TickIcon color={tier.tick} className={tier.id === "ultra" ? "drop-shadow-[0_0_3px_rgba(255,255,255,0.6)]" : undefined} />);
+  }
+  if (badge === "gold") return wrap("Prime Gold", <TickIcon color="#E8A800" />);
+  if (badge === "black") return wrap("Founder Black", <TickIcon color="#111" className="drop-shadow-[0_0_3px_rgba(255,255,255,0.6)]" />);
   if (badge === "all_access") return wrap("Prime All Access", <Gem className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(236,72,153,0.8)]" />);
-  if (badge === "blue" || isVerified) return wrap(badge === "blue" ? "Prime Blue" : "Verified", <BadgeCheck className="h-4 w-4 text-[#1D9BF0]" />);
+  if (isVerified) return wrap("Verified", <TickIcon />);
+  if (tier) return wrap("Primegram Premium Standard", <TickIcon />);
+  if (badge === "blue") return wrap("Verified", <TickIcon />);
   return null;
 };
 

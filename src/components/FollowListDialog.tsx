@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
-type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean };
+type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean; badge?: string | null; premium_until?: string | null; premium_tier?: string | null };
 
 /** Follow / Following / Requested (private accounts approve requests before you follow them). */
 export const FollowButton = ({ targetId, following, requested = false, onChange, onRequestedChange }: {
@@ -49,7 +49,7 @@ export const PersonRow = ({ p, following, onToggle }: { p: Person; following: bo
         {p.avatar_url ? <img src={p.avatar_url} alt="" className="w-full h-full object-cover" /> : (p.username || "U")[0].toUpperCase()}
       </button>
       <button onClick={() => navigate(`/profile/${p.user_id}`)} className="flex-1 min-w-0 text-left">
-        <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">{p.username || "user"}<VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} /></p>
+        <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">{p.username || "user"}<VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} /></p>
         <p className="text-xs text-muted-foreground truncate">{p.display_name}</p>
       </button>
       <FollowButton targetId={p.user_id} following={following} onChange={onToggle} />
@@ -70,7 +70,7 @@ const FollowListDialog = ({ open, onOpenChange, mode, userId, myFollowing, setMy
       const { data } = await supabase.from("follows").select(other).eq(col, userId);
       const ids = (data || []).map((r: any) => r[other]);
       if (!ids.length) return setPeople([]);
-      const { data: ps } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official").in("user_id", ids);
+      const { data: ps } = await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_tier, premium_until").in("user_id", ids);
       setPeople((ps as Person[]) || []);
     })();
   }, [open, mode, userId]);

@@ -52,6 +52,8 @@ interface FeedPostProps {
   isVerified?: boolean | null;
   isOfficial?: boolean | null;
   badge?: string | null;
+  premiumUntil?: string | null;
+  premiumTier?: string | null;
   authorId?: string;
   handle?: string | null;
   bio?: string | null;
@@ -73,7 +75,7 @@ const Avatar = ({ avatar, username, size = "w-9 h-9 text-sm" }: { avatar: string
     <div className={`${size} rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-semibold`}>{avatar}</div>
   );
 
-const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false }: FeedPostProps) => {
+const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false }: FeedPostProps) => {
   const { user: authUser } = useAuth();
   const coverImg = poster || undefined;
   const navigate = useNavigate();
@@ -324,7 +326,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             <button onClick={openProfile} className="block max-w-full text-left">
               <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">
                 {username}
-                <VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} />
+                <VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} premiumUntil={premiumUntil} premiumTier={premiumTier} />
               </p>
             </button>
             {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
@@ -539,7 +541,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
           <div className="flex items-center gap-3 p-4">
           <button onClick={() => { setFullPost(false); openProfile(); }} aria-label={`Open ${username}'s profile`}><Avatar avatar={avatar} username={username} /></button>
             <div className="flex-1 min-w-0">
-            <button onClick={() => { setFullPost(false); openProfile(); }} className="text-left text-sm font-semibold text-foreground flex items-center gap-1">{username}<VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} /></button>
+            <button onClick={() => { setFullPost(false); openProfile(); }} className="text-left text-sm font-semibold text-foreground flex items-center gap-1">{username}<VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} premiumUntil={premiumUntil} premiumTier={premiumTier} /></button>
               <p className="text-caption text-muted-foreground">{timeAgo}</p>
             </div>
             <button onClick={() => setFullPost(false)} aria-label="Close" className="depth-press w-9 h-9 rounded-full liquid-glass flex items-center justify-center"><X className="w-5 h-5 text-foreground" /></button>

@@ -1,7 +1,7 @@
 import { requestPin, WalletPinSetup } from "@/components/WalletPin";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Wallet as WalletIcon, ArrowUpRight, ArrowDownLeft, Plus, X, CreditCard, History, Smartphone, Loader2, CheckCircle2, XCircle, Banknote } from "lucide-react";
+import { ArrowLeft, Wallet as WalletIcon, ArrowUpRight, ArrowDownLeft, Plus, X, CreditCard, Coins, Receipt, History, Smartphone, Loader2, CheckCircle2, XCircle, Banknote } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import GlassTabBar from "@/components/GlassTabBar";
@@ -9,6 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { FunctionsHttpError } from "@supabase/supabase-js";
+import PaymentMethods from "@/components/PaymentMethods";
+import { COIN_KES, toCoins } from "@/lib/coins";
 
 interface Transaction {
   id: string;
@@ -16,6 +18,15 @@ interface Transaction {
   amount: number;
   counterparty: string | null;
   note: string | null;
+  created_at: string;
+}
+
+interface PaidReceipt {
+  reference: string;
+  payment_type: string;
+  item: string | null;
+  gross_kes: number;
+  channel: string | null;
   created_at: string;
 }
 
@@ -46,9 +57,12 @@ const txLabel = (tx: Pick<Transaction, "type" | "note" | "counterparty">) => {
   return tx.type === "send" ? "Sent" : tx.type === "receive" ? "Received" : tx.type;
 };
 
-const QUICK_AMOUNTS = [50, 100, 200, 500, 1000];
+const QUICK_COINS = [1, 5, 10, 20, 50];
 
 const kes = (n: number) => `KES ${Number(n).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
+/** Wallet amounts are stored in KES and shown as Prime Coins (1 coin = 50 KES). */
+const coins = (n: number) => `${toCoins(n).toLocaleString("en-KE", { maximumFractionDigits: 2 })} coins`;
+const RECEIPT_KIND: Record<string, string> = { tip: "Tip", subscription: "Creator subscription", topup: "Prime Coins", premium: "Premium", group_verify: "Group verification", ppv: "Pay per view" };
 
 const WalletPage = () => {
   const navigate = useNavigate();
@@ -69,6 +83,8 @@ const WalletPage = () => {
   const balance = transactions.reduce((b, t) => b + (t.type === "send" ? -Number(t.amount) : Number(t.amount)), 0);
 
   const [psTopup, setPsTopup] = useState(false);
+  const [withdrawable, setWithdrawable] = useState(0);
+  const [receipts, setReceipts] = useState<PaidReceipt[]>([]);
   const load = async () => {
     if (!user) return;
     setLoading(true);
@@ -88,6 +104,13 @@ const WalletPage = () => {
     if (txRes.error) toast.error("Failed to load wallet");
     else setTransactions((txRes.data as Transaction[]) || []);
     if (!wdRes.error) setWithdrawals((wdRes.data as unknown as Withdrawal[]) || []);
+    const [{ data: wd }, { data: rc }] = await Promise.all([
+      supabase.rpc("wallet_withdrawable" as never, { _uid: user.id } as never),
+      supabase.from("transactions").select("reference, payment_type, item, gross_kes, channel, created_at" as never)
+        .eq("buyer_id", user.id).order("created_at", { ascending: false }).limit(30),
+    ]);
+    setWithdrawable(Number(wd ?? 0));
+    setReceipts((rc as unknown as PaidReceipt[]) ?? []);
     const { data: earn } = await supabase.rpc("wallet_earnings_summary" as never);
     if (earn) setEarnings(earn as never);
     setLoading(false);
@@ -152,7 +175,7 @@ const WalletPage = () => {
           stopPolling();
           setAwaitingPin(false);
           setTopupResult("paid");
-          toast.success(`Top-up received! ${kes(amt)} added to your wallet.`);
+          toast.success(`Payment received! ${coins(amt)} added to your wallet.`);
           load();
         } else if (data?.status === "cancelled" || data?.status === "failed") {
           stopPolling();
@@ -168,9 +191,9 @@ const WalletPage = () => {
 
   const handleTopUp = async () => {
     if (!user || paying) return;
-    const amt = parseFloat(amount);
-    if (!amt || amt < 10) { toast.error("Minimum top-up is KES 10"); return; }
-    if (amt > 150000) { toast.error("Maximum top-up is KES 150,000"); return; }
+    const amt = Math.floor(parseFloat(amount)) * COIN_KES;
+    if (!amt || amt < COIN_KES) { toast.error("Buy at least 1 Prime Coin"); return; }
+    if (amt > 150000) { toast.error("Maximum top-up is 3,000 coins (KES 150,000)"); return; }
     const digits = phone.replace(/\D/g, "").replace(/^254/, "").replace(/^0/, "");
     if (!/^(7|1)\d{8}$/.test(digits)) {
       toast.error("Enter your Safaricom number, e.g. 0712 345 678");
@@ -210,7 +233,7 @@ const WalletPage = () => {
     if (modal === "withdraw") {
       const amt = parseFloat(amount);
       if (!amt || amt < 50) { toast.error("Minimum withdrawal is KES 50"); return; }
-      if (amt > balance) { toast.error("That is more than your wallet balance"); return; }
+      if (amt > withdrawable) { toast.error(`You can withdraw up to ${kes(withdrawable)}. Bought Prime Coins can't be withdrawn.`); return; }
       const digits = phone.replace(/\D/g, "").replace(/^254/, "").replace(/^0/, "");
       if (!/^(7|1)\d{8}$/.test(digits)) { toast.error("Enter your Safaricom number, e.g. 0712 345 678"); return; }
       if (!(await requestPin())) return;
@@ -230,8 +253,8 @@ const WalletPage = () => {
       return;
     }
 
-    const amt = parseFloat(amount);
-    if (!amt || amt <= 0) { toast.error("Enter a valid amount"); return; }
+    const amt = Math.round(parseFloat(amount) * COIN_KES * 100) / 100;
+    if (!amt || amt <= 0) { toast.error("Enter how many coins to send"); return; }
     if (!recipient.trim()) { toast.error("Enter recipient username"); return; }
 
     // Balance check, recipient lookup and the paired debit/credit all happen
@@ -243,7 +266,7 @@ const WalletPage = () => {
     });
     if (error) { toast.error(error.message || "Transaction failed"); return; }
     const sent = Array.isArray(data) ? Number(data[0]?.transfer_amount ?? amt) : amt;
-    toast.success(`Sent ${kes(sent)} to ${recipient.trim()}`);
+    toast.success(`Sent ${coins(sent)} to ${recipient.trim()}`);
     closeModal();
     load();
   };
@@ -260,23 +283,23 @@ const WalletPage = () => {
         <div className="flex items-center gap-3 px-5 py-4 relative z-10">
           <button onClick={() => navigate(-1)} className="depth-press"><ArrowLeft className="w-5 h-5 text-foreground" /></button>
           <CreditCard className="w-5 h-5 text-primary" />
-          <span className="text-headline text-foreground text-base">Prime Wallet</span>
+          <span className="text-headline text-foreground text-base">Prime Coins</span>
         </div>
       </div>
 
       <div className="p-4 space-y-4">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="liquid-glass-elevated rounded-3xl p-6 relative z-10">
           <div className="text-center mb-5">
-            <p className="text-caption text-muted-foreground mb-1">Prime Balance</p>
-            <p className="text-4xl text-display text-foreground">{kes(balance)}</p>
-            <p className="text-xs text-muted-foreground mt-1">{transactions.length} transactions · real money via M-Pesa</p>
+            <p className="text-caption text-muted-foreground mb-1">Prime Coins</p>
+            <p className="flex items-center justify-center gap-2 text-4xl text-display text-foreground"><Coins className="h-8 w-8 text-amber-400" />{toCoins(balance).toLocaleString("en-KE", { maximumFractionDigits: 2 })}</p>
+            <p className="text-xs text-muted-foreground mt-1">≈ {kes(balance)} · 1 coin = {COIN_KES} KES · bought coins can't be withdrawn</p>
           </div>
           <div className="flex justify-center gap-5">
               {[
-              { icon: Plus, label: "Top Up", action: () => setPsTopup(true) },
+              { icon: Plus, label: "Buy coins", action: () => setPsTopup(true) },
               { icon: ArrowUpRight, label: "Send", action: () => setModal("send") },
               { icon: ArrowDownLeft, label: "Receive", action: () => setModal("receive") },
-                { icon: Banknote, label: "Withdraw", action: () => setModal("withdraw") },
+              ...(withdrawable >= 50 ? [{ icon: Banknote, label: "Withdraw", action: () => setModal("withdraw") }] : []),
             ].map(({ icon: Icon, label, action }) => (
               <button key={label} onClick={action} className="depth-press flex flex-col items-center gap-1.5">
                 <div className="w-14 h-14 rounded-2xl bg-secondary flex items-center justify-center">
@@ -288,7 +311,37 @@ const WalletPage = () => {
           </div>
         </motion.div>
 
+        <p className="relative z-10 px-1 text-xs text-muted-foreground">Tips and subscriptions you earn go straight to the M-Pesa or bank account in your payout settings, not to this wallet.</p>
+
         <WalletPinSetup />
+
+        <div className="liquid-glass rounded-2xl relative z-10 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-muted-foreground" />
+            <span className="text-sm font-semibold text-foreground">Payment methods</span>
+          </div>
+          <PaymentMethods onChange={() => { void load(); }} />
+        </div>
+
+        {receipts.length > 0 && (
+          <div className="liquid-glass rounded-2xl relative z-10">
+            <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+              <Receipt className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm font-semibold text-foreground">Receipts</span>
+            </div>
+            <div className="divide-y divide-border/20">
+              {receipts.map(r => (
+                <div key={r.reference} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">{r.item || RECEIPT_KIND[r.payment_type] || r.payment_type}</p>
+                    <p className="truncate text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString()} · {r.channel === "mobile_money" ? "M-Pesa" : r.channel === "card" ? "Card" : r.channel || "Paystack"} · Ref {r.reference}</p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-foreground">{kes(Number(r.gross_kes))}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {earnings && (earnings.tips_all > 0 || earnings.subs_all > 0 || earnings.withdrawn_all > 0 || earnings.subscribers_active > 0) && (
           <div className="liquid-glass rounded-2xl relative z-10 p-4">
@@ -360,7 +413,7 @@ const WalletPage = () => {
                     </p>
                   </div>
                   <span className={`text-sm font-semibold ${tx.type === "send" ? "text-red-400" : "text-green-400"}`}>
-                    {tx.type === "send" ? "-" : "+"}{kes(Number(tx.amount))}
+                    {tx.type === "send" ? "-" : "+"}{coins(Number(tx.amount))}
                   </span>
                 </motion.div>
               ))}
@@ -374,7 +427,7 @@ const WalletPage = () => {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] lg-scrim flex items-end justify-center" onClick={closeModal}>
             <motion.div initial={{ y: 200 }} animate={{ y: 0 }} exit={{ y: 200 }} className="liquid-glass-elevated rounded-t-3xl w-full max-w-lg p-6 space-y-4" onClick={e => e.stopPropagation()}>
               <div className="flex justify-between items-center relative z-10">
-                <h3 className="text-lg font-semibold text-foreground capitalize">{modal === "topup" ? "Top Up with M-Pesa" : modal === "withdraw" ? "Withdraw funds" : modal}</h3>
+                <h3 className="text-lg font-semibold text-foreground capitalize">{modal === "topup" ? "Buy coins with M-Pesa" : modal === "withdraw" ? "Withdraw earnings" : modal === "send" ? "Send coins" : modal}</h3>
                 <button onClick={closeModal} className="depth-press w-8 h-8 rounded-full liquid-glass-subtle flex items-center justify-center"><X className="w-4 h-4 text-foreground" /></button>
               </div>
 
@@ -396,7 +449,7 @@ const WalletPage = () => {
                     <>
                       <Smartphone className="w-14 h-14 text-primary mx-auto animate-pulse" />
                       <p className="text-sm font-medium text-foreground">Enter your M-Pesa PIN on your phone</p>
-                      <p className="text-xs text-muted-foreground">A prompt for {kes(parseFloat(amount) || 0)} was sent to {phone}. Waiting for confirmation…</p>
+                      <p className="text-xs text-muted-foreground">A prompt for {kes((Math.floor(parseFloat(amount)) || 0) * COIN_KES)} was sent to {phone}. Waiting for confirmation…</p>
                       <Loader2 className="w-5 h-5 text-primary mx-auto animate-spin" />
                     </>
                   )}
@@ -427,20 +480,20 @@ const WalletPage = () => {
                   {modal === "withdraw" && (
                     <div className="relative z-10 space-y-3">
                       <div className="rounded-2xl border border-primary/20 bg-primary/[0.06] p-3 text-xs text-muted-foreground">
-                        The amount is taken from your balance right away and sent to your M-Pesa number once our team approves it (usually within 24 hours). You can cancel a pending request for a full refund. Minimum KES 50, maximum KES 50,000 per day. Available: {kes(balance)}.
+                        The amount is taken from your balance right away and sent to your M-Pesa number once our team approves it (usually within 24 hours). You can cancel a pending request for a full refund. Only earnings from before Prime Coins can be withdrawn; bought coins stay in Primegram. Minimum KES 50, maximum KES 50,000 per day. Available: {kes(withdrawable)}.
                       </div>
                       <label className="text-caption text-muted-foreground block">M-Pesa phone number</label>
                       <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712 345 678" inputMode="tel" className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm outline-none focus:ring-2 focus:ring-primary/30" />
                     </div>
                   )}
                   <div className="relative z-10">
-                    <label className="text-caption text-muted-foreground block mb-1.5">Amount (KES)</label>
-                    <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" min={modal === "topup" ? 10 : 0} step="1" className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-2xl font-bold outline-none focus:ring-2 focus:ring-primary/30 text-center" />
+                    <label className="text-caption text-muted-foreground block mb-1.5">{modal === "withdraw" ? "Amount (KES)" : "Prime Coins"}</label>
+                    <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" min={modal === "topup" ? 1 : 0} step={modal === "send" ? "0.1" : "1"} className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-2xl font-bold outline-none focus:ring-2 focus:ring-primary/30 text-center" />
                     {modal === "topup" && (
                       <div className="flex gap-2 mt-3 flex-wrap">
-                        {QUICK_AMOUNTS.map(q => (
+                        {QUICK_COINS.map(q => (
                           <button key={q} onClick={() => setAmount(String(q))} className="depth-press px-3.5 py-1.5 rounded-full bg-secondary/60 text-xs font-medium text-foreground">
-                            {q}
+                            {q} coin{q === 1 ? "" : "s"}
                           </button>
                         ))}
                       </div>
@@ -452,7 +505,7 @@ const WalletPage = () => {
                     className="depth-press w-full py-3.5 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold relative z-10 flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {paying && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {modal === "topup" ? "Pay with M-Pesa" : modal === "send" ? "Send Money" : modal === "withdraw" ? "Request withdrawal" : "Confirm"}
+                    {modal === "topup" ? "Pay with M-Pesa" : modal === "send" ? "Send coins" : modal === "withdraw" ? "Request withdrawal" : "Confirm"}
                   </button>
                   {modal === "topup" && (
                     <p className="text-xs text-muted-foreground text-center relative z-10">You'll get an STK push — enter your M-Pesa PIN to confirm.</p>

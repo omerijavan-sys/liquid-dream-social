@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { Check, Lock } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ICONS_PLAN, TIERS, usePremium } from "@/lib/premium";
+import { TickIcon } from "@/components/VerifiedBadge";
 
 const AppIcon = registerPlugin<{ set(o: { name: string }): Promise<void>; get(): Promise<{ name: string }> }>("AppIcon");
 const ICONS = [
@@ -38,9 +41,14 @@ const X_ICONS = [
 const AppIconPicker = () => {
   const [current, setCurrent] = useState("Default");
   const native = Capacitor.isNativePlatform();
+  const navigate = useNavigate();
+  const { canUseIcons, loading } = usePremium();
+  const locked = !loading && !canUseIcons;
   useEffect(() => { if (native) void AppIcon.get().then(r => setCurrent(r.name)).catch(() => undefined); }, [native]);
   if (!native) return null;
   const pick = async (id: string) => {
+    // The classic icon is free so anyone can always switch back.
+    if (locked && id !== "Default") { navigate("/extreme?tab=verified"); return; }
     try { await AppIcon.set({ name: id }); setCurrent(id); toast.success("Icon changed. It may take a few seconds to update on your home screen."); }
     catch { toast.error("Couldn't change the icon. Update the app to the latest version."); }
   };
@@ -49,7 +57,8 @@ const AppIconPicker = () => {
       {list.map(i => (
         <button key={i.id} onClick={() => void pick(i.id)} aria-label={i.name} className="flex flex-col items-center gap-1">
           <span className="relative flex h-14 w-14 items-center justify-center">
-            <img src={i.img} alt="" className="h-14 w-14 rounded-2xl shadow-lg" />
+            <img src={i.img} alt="" className={`h-14 w-14 rounded-2xl shadow-lg ${locked && i.id !== "Default" ? "opacity-60" : ""}`} />
+            {locked && i.id !== "Default" && <span className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white"><Lock className="h-3 w-3" /></span>}
             {current === i.id && <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-black"><Check className="h-3 w-3" /></span>}
           </span>
           <span className="text-[11px] text-muted-foreground">{i.name}</span>
@@ -59,6 +68,13 @@ const AppIconPicker = () => {
   );
   return (
     <div className="space-y-3">
+      {locked && (
+        <div className="liquid-glass relative z-10 rounded-2xl p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><TickIcon />App icons are a Premium feature</p>
+          <p className="mt-1 text-xs text-muted-foreground">Get every icon with any Primegram Premium plan (from {TIERS[0].price} KES/month, includes a tick) or on its own for {ICONS_PLAN.price} KES/month.</p>
+          <button onClick={() => navigate("/extreme?tab=verified")} className="mt-3 w-full rounded-xl bg-[#0866FF] py-2.5 text-sm font-semibold text-white">See plans</button>
+        </div>
+      )}
       <div className="liquid-glass relative z-10 rounded-2xl p-4">
         <p className="text-sm font-semibold text-foreground">Prime X · colour glass</p>
         <p className="mb-3 text-xs text-muted-foreground">The X on a rich gradient.</p>

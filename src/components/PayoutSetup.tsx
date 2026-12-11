@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
-/** Lets a creator register their M-Pesa / bank settlement details so tips and subscriptions pay out via Paystack (85% to them). */
+/** Lets a creator register their M-Pesa / bank settlement details so tips and subscriptions pay out via Paystack (tips 90%, subscriptions 85%). */
 const PayoutSetup = () => {
   const { user } = useAuth();
   const [name, setName] = useState("");
@@ -40,7 +40,7 @@ const PayoutSetup = () => {
   return (
     <section className="liquid-glass rounded-2xl p-4 relative z-10 space-y-3">
       <h3 className="flex items-center gap-2 font-semibold text-foreground"><Landmark className="h-4 w-4" /> Payout account (Paystack)</h3>
-      <p className="text-xs text-muted-foreground">Card and M-Pesa tips/subscriptions are split automatically: you get 85%, Primegram keeps 15%. Paystack's processing fee comes out of your share. Money is settled to the account below.</p>
+      <p className="text-xs text-muted-foreground">Tips and subscriptions are paid by card or M-Pesa and split automatically, straight to the account below. Tips: you get 45 of every 50 KES (90%), Primegram keeps 5. Subscriptions: you get 85%, Primegram keeps 15%, and Paystack's processing fee comes out of your share.</p>
       <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name or business name" className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm outline-none" />
       <div className="grid grid-cols-3 gap-2">
         <input value={bank} onChange={e => setBank(e.target.value.toUpperCase())} placeholder="MPESA" className="col-span-1 rounded-xl bg-secondary/50 px-3 py-2 text-sm outline-none" aria-label="Settlement bank code" />

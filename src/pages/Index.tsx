@@ -124,7 +124,7 @@ const Index = () => {
         const userIds = [...new Set(sorted.map(p => p.user_id))];
         const { data: profiles } = await supabase
           .from("profiles")
-          .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge")
+          .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_tier, premium_until")
           .in("user_id", userIds);
 
         const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
@@ -196,7 +196,7 @@ const Index = () => {
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
       <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
 
-      <main className="relative z-10 pt-14 pb-24">
+      <main className="relative z-10 pt-[4.5rem] pb-24">
         <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
@@ -238,6 +238,8 @@ const Index = () => {
                 postId={post.id}
                 authorId={post.user_id}
                 badge={(post.profile as any)?.badge}
+                premiumUntil={(post.profile as any)?.premium_until}
+                premiumTier={(post.profile as any)?.premium_tier}
                 isVerified={post.profile?.is_verified}
                 isOfficial={post.profile?.is_official}
                 views={post.views_count || 0}

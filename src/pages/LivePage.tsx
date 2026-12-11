@@ -362,7 +362,7 @@ const LivePage = () => {
         <div className="absolute inset-0 z-30 flex items-end bg-black/50" onClick={() => setGiftOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-[28px] lg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] ">
             <p className="mb-1 text-center text-sm font-bold">Send a gift</p>
-            <p className="mb-3 text-center text-[11px] text-white/65">Paid from your Prime Wallet · the host receives 95%</p>
+            <p className="mb-3 text-center text-[11px] text-white/65">Paid with Prime Coins · the host receives 95%</p>
             <div className="grid grid-cols-4 gap-2">
               {GIFTS.map(([emoji, name, amt]) => (
                 <button key={name} disabled={giftBusy} onClick={() => void sendGift(name, amt)} className="flex flex-col items-center gap-0.5 rounded-2xl bg-white/10 py-2.5 active:scale-95 disabled:opacity-50"><span className="text-2xl">{emoji}</span><span className="text-[11px] font-semibold">{name}</span><span className="text-[10px] text-amber-200">KES {amt.toLocaleString()}</span></button>
