@@ -117,7 +117,8 @@ Deno.serve(async (req) => {
     if (subaccount && (paymentType === "tip" || paymentType === "gift")) {
       // Flat cut to Primegram (tips 10%, gifts 5%); Primegram pays Paystack's fee, so the creator gets the exact rest.
       payload.subaccount = subaccount;
-      payload.transaction_charge = Math.round(platformFee * 100);
+      // At least 1 subunit: Paystack would otherwise fall back to the subaccount's default percentage.
+      payload.transaction_charge = Math.max(1, Math.round(platformFee * 100));
       payload.bearer = "account";
     } else if (subaccount) {
       payload.subaccount = subaccount;
