@@ -1,3 +1,4 @@
+import { useRoles } from "@/hooks/useRole";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -41,6 +42,7 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
   const [thinking, setThinking] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const isOwner = !!me && me === postOwnerId;
+  const { isModerator } = useRoles(); // admins can remove any comment
 
   // Aurora suggests friendly comments based on the post (its caption, or the photo itself) and what others said
   const suggest = async () => {
@@ -184,8 +186,8 @@ const CommentsSection = ({ postId, postOwnerId, onCountChange }: { postId: strin
             {count > 0 && <span>{count} {count === 1 ? "like" : "likes"}</span>}
             <button type="button" onClick={() => startReply(c)} className="font-semibold">Reply</button>
             {isOwner && !isReply && <button type="button" onClick={() => void togglePin(c)} className="font-semibold">{c.pinned_at ? "Unpin" : "Pin"}</button>}
-            {(me === c.user_id || isOwner) && (
-              <button type="button" onClick={() => void remove(c.id)} aria-label="Delete comment"><Trash2 className="h-3.5 w-3.5" /></button>
+            {(me === c.user_id || isOwner || isModerator) && (
+              <button type="button" onClick={() => void remove(c.id)} aria-label={me === c.user_id || isOwner ? "Delete comment" : "Admin: remove comment"} className={me === c.user_id || isOwner ? "" : "text-red-400"}><Trash2 className="h-3.5 w-3.5" /></button>
             )}
           </div>
         </div>

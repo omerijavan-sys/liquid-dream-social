@@ -14,7 +14,10 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield } from "lucide-react";
+import { useRoles } from "@/hooks/useRole";
+import AdminUserSheet from "@/features/admin/AdminUserSheet";
+import { deleteContent } from "@/features/admin/adminActions";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -328,6 +331,15 @@ const ReelsPage = () => {
 
   const [reportReelId, setReportReelId] = useState<string | undefined>();
   const reportReel = (reel: any) => { if (user) setReportReelId(reel.id); };
+  // Admins moderate reels in place: remove a reel or open its creator's admin tools.
+  const { isModerator } = useRoles();
+  const [adminUser, setAdminUser] = useState<string | null>(null);
+  const adminRemoveReel = async (reel: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!window.confirm("Remove this reel? This can't be undone.")) return;
+    try { await deleteContent("reels", reel.id); setReels(prev => prev.filter(r => r.id !== reel.id)); toast.success("Reel removed"); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't remove the reel"); }
+  };
+
   const deleteReel = async (reel: any) => {
     if (!user || reel.user_id !== user.id) return;
     if (!window.confirm("Delete this reel? This can't be undone.")) return;
@@ -537,12 +549,17 @@ const ReelsPage = () => {
               ...(menuReel.user_id === user?.id
                 ? [{ k: "del", icon: Trash2, label: "Delete reel", danger: true, run: () => { const r = menuReel; setMenuReel(null); void deleteReel(r); } }]
                 : [{ k: "rep", icon: Flag, label: "Report", danger: true, run: () => { const r = menuReel; setMenuReel(null); reportReel(r); } }]),
+              ...(isModerator && menuReel.user_id !== user?.id ? [
+                { k: "adm", icon: Shield, label: `Admin: manage ${menuReel.profile?.username || "creator"}`, danger: true, run: () => { const r = menuReel; setMenuReel(null); setAdminUser(r.user_id); } },
+                { k: "admdel", icon: Trash2, label: "Admin: remove reel", danger: true, run: () => { const r = menuReel; setMenuReel(null); void adminRemoveReel(r); } },
+              ] : []),
             ] as { k: string; icon: typeof Flag; label: string; danger?: boolean; run: () => void }[]).map(o => (
               <button key={o.k} onClick={o.run} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold active:bg-white/10 ${o.danger ? "text-red-300" : ""}`}><o.icon className="h-5 w-5" />{o.label}</button>
             ))}
             <button onClick={() => setMenuReel(null)} className="mt-1 w-full rounded-xl bg-white/10 py-3 text-sm font-semibold">Cancel</button>
           </div>
         </div>, document.body)}
+      {adminUser && <AdminUserSheet userId={adminUser} onClose={() => setAdminUser(null)} />}
       {/* Header */}
       <div className="fixed top-0 left-0 right-0 z-50 safe-area-top">
         <div className="flex items-center justify-between px-5 py-4">
