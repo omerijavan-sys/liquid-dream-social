@@ -10,7 +10,6 @@ import { useRoles } from "@/hooks/useRole";
 import { readPreference, savePreference, ColorTheme, Theme } from "@/utils/preferences";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import AdvancedDeveloperHub from "@/components/AdvancedDeveloperHub";
 import AndroidDownloadCard from "@/components/AndroidDownloadCard";
 import PcConnectCard from "@/components/PcConnectCard";
 import ShareListeningToggle from "@/components/ShareListeningToggle";
@@ -30,7 +29,7 @@ import { enablePush, disablePush, pushStatus, sendNativeTest } from "@/utils/pus
 import { PrivacyPanel, BlockedPanel, SecurityExtras, HelpPanel, WalletShortcut, ContentPanel, PrimeMembershipCard } from "@/components/SettingsExtras";
 
 type Panel = null | "profile" | "notifications" | "privacy" | "security" | "appearance" | "darkmode" | "help" | "accounts" | "creator" | "subscriptions" | "blocked" | "content" | "appicon"
-  | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data";
+  | "aurora" | "music" | "verification" | "apps" | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data";
 
 const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
   profile: "Edit profile", notifications: "Notifications", privacy: "Account privacy", security: "Password and security", appearance: "Appearance",
@@ -39,6 +38,7 @@ const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
   close_friends: "Close friends", restricted: "Restricted accounts", muted: "Muted accounts", favorites: "Favorites", hidden_words: "Hidden words",
   tags: "Tags and mentions", messages: "Messages and activity status", like_counts: "Like counts", download: "Download your information",
   accessibility: "Accessibility", data: "Data usage and media quality",
+  aurora: "Aurora", music: "Music", verification: "Verification", apps: "Download Primegram",
 };
 const PANELS = Object.keys(PANEL_TITLE) as Exclude<Panel, null>[];
 
@@ -59,6 +59,8 @@ const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
   <Switch checked={on} onCheckedChange={onToggle} aria-label="Toggle setting" />
 );
 
+const AuroraOrb = ({ className }: { className?: string }) => <img src="/aurora/orb-core.webp" alt="" className={`${className ?? ""} rounded-full`} />;
+
 const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div className="relative z-10">
     <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">{title}</p>
@@ -70,12 +72,12 @@ type RowProps = { icon: React.ComponentType<{ className?: string }>; tint: strin
 const Row = ({ icon: Icon, tint, label, desc, onClick, right }: RowProps) => {
   const body = (
     <>
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${tint}`}><Icon className="h-5 w-5" /></span>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tint}`}><Icon className="h-5 w-5" /></span>
       <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium leading-tight text-foreground">{label}</span>{desc && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{desc}</span>}</span>
       {right ?? <ChevronRight className="h-4 w-4 shrink-0 text-white/30" />}
     </>
   );
-  const cls = "flex w-full items-center gap-3.5 px-4 py-3 text-left";
+  const cls = "flex w-full items-center gap-3 px-4 py-2.5 text-left";
   return onClick ? <button onClick={onClick} className={`${cls} transition-colors active:bg-white/[0.06]`}>{body}</button> : <div className={cls}>{body}</div>;
 };
 
@@ -385,6 +387,71 @@ const SettingsPage = () => {
       case "tags": return <TagsPanel />;
       case "like_counts": return <LikeCountsPanel />;
       case "download": return <DownloadDataPanel />;
+      case "aurora":
+        return (
+          <div className="space-y-3">
+            <div className="relative z-10 flex items-center gap-3 rounded-2xl border border-fuchsia-300/20 bg-gradient-to-br from-fuchsia-500/15 via-white/[0.04] to-cyan-500/15 p-4">
+              <img src="/aurora/orb-core.webp" alt="" className="h-12 w-12 rounded-full" />
+              <div><p className="text-sm font-semibold text-foreground">Aurora</p><p className="text-xs text-muted-foreground">Your assistant: voice, personality, hands-free, your PC, calls and Aurora Crush.</p></div>
+            </div>
+            <AssistantSetupCard />
+            <AuroraVoicePicker />
+            <AuroraPersonaCard />
+            <PcConnectCard />
+            <PhoneCallsCard />
+            <section className="liquid-glass relative z-10 rounded-2xl p-4">
+              <div className="mb-3 flex items-center gap-2"><Heart className="h-4 w-4 text-rose-300" /><h2 className="text-xs font-semibold text-foreground">Aurora Crush &amp; Match</h2></div>
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                {[
+                  { key: "facePrivacy" as const, label: "Facial Recognition Privacy", icon: Fingerprint },
+                  { key: "matchHistory" as const, label: "Match History", icon: Heart },
+                  { key: "crushHistory" as const, label: "Crush History", icon: Heart },
+                  { key: "miniDemoPlayer" as const, label: "Mini Demo Player", icon: Music2 },
+                ].map(item => (
+                  <div key={item.key} className="flex items-center gap-2">
+                    <item.icon className="h-4 w-4 text-rose-300/75" />
+                    <span className="flex-1 text-[11px] text-foreground">{item.label}</span>
+                    <Switch checked={crushPreferences[item.key]} onCheckedChange={value => updateCrushPreference(item.key, value)} aria-label={item.label} />
+                  </div>
+                ))}
+              </div>
+            </section>
+            <button onClick={() => navigate("/forge")} className="relative z-10 w-full rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-left text-sm font-medium text-amber-100">Aurora Forge · Laboratory</button>
+          </div>
+        );
+      case "music":
+        return (
+          <div className="space-y-3">
+            <ShareListeningToggle />
+            <section className="liquid-glass relative z-10 rounded-2xl p-4">
+              <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2"><Disc3 className="h-4 w-4 text-pink-300/75" /><span className="flex-1 text-[11px] text-foreground">Autoplay Background Tracks</span><Switch checked={musicPreferences.autoplay} onCheckedChange={value => {
+                    const next = { ...musicPreferences, autoplay: value };
+                    setMusicPreferences(next);
+                    savePreference("global-music-preferences", next);
+                  }} aria-label="Autoplay background tracks" /></div>
+                  <div className="space-y-2">
+                    <p className="text-[10px] text-muted-foreground">Favorite Genres</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {["Afrobeats", "Hip-hop", "R&B", "Pop"].map(genre => (
+                        <button key={genre} onClick={() => toggleFavoriteGenre(genre)} className={`rounded-full border px-2 py-1 text-[9px] ${musicPreferences.favoriteGenres.includes(genre) ? "border-pink-400/40 bg-pink-500/15 text-pink-200" : "border-white/10 bg-white/5 text-white/55"}`}>{genre}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/50 to-pink-500/40"><Music2 className="h-4 w-4 text-white" /></span>
+                  <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold text-foreground">Primegram mini demo</p><p className="text-[9px] text-muted-foreground">Preference preview · playback not started</p></div>
+                  <div className="flex h-7 items-center gap-0.5" aria-hidden="true">{[8, 15, 11, 20, 12, 17, 7, 14].map((height, index) => <span key={index} className="w-0.5 rounded-full bg-fuchsia-300/70" style={{ height }} />)}</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      case "verification": return <div className="space-y-3"><VerificationCenter /></div>;
+      case "apps": return <div className="space-y-3">{Capacitor.isNativePlatform() ? <AndroidDownloadCard /> : <DownloadAppsCard />}</div>;
       case "data": return <div className="space-y-3"><DataSaverToggle /></div>;
       case "accessibility":
         return (
@@ -632,7 +699,11 @@ const SettingsPage = () => {
                 { title: "Your account", items: [
                   { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username and bio", onClick: go("profile", () => void loadProfile()) },
                   { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
+                  { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
                   { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },
+                ] },
+                { title: "Aurora", items: [
+                  { key: "aurora", icon: AuroraOrb, tint: "bg-gradient-to-br from-fuchsia-500/30 to-cyan-400/25", label: "Aurora", desc: "Voice, personality, hands-free, PC, calls and Crush", onClick: go("aurora") },
                 ] },
                 { title: "How you use Primegram", items: [
                   { key: "saved", icon: Bookmark, tint: "bg-white/10 text-foreground", label: "Saved", desc: "Posts and collections only you can see", onClick: () => navigate("/profile?tab=saved") },
@@ -664,6 +735,8 @@ const SettingsPage = () => {
                   ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "App icon", desc: "Premium · choose your home-screen icon", onClick: go("appicon") }] : []),
                   { key: "download", icon: Download, tint: "bg-white/10 text-foreground", label: "Download your information", desc: "A copy of everything you've shared", onClick: go("download") },
                   { key: "accessibility", icon: Accessibility, tint: "bg-white/10 text-foreground", label: "Accessibility", desc: "Animations and alt text", onClick: go("accessibility") },
+                  { key: "music", icon: Music2, tint: "bg-pink-500/20 text-pink-300", label: "Music", desc: "Listening activity, autoplay and genres", onClick: go("music") },
+                  { key: "apps", icon: Download, tint: "bg-white/10 text-foreground", label: "Download Primegram", desc: "Android, Windows and Mac", onClick: go("apps") },
                   { key: "data", icon: Signal, tint: "bg-white/10 text-foreground", label: "Data usage and media quality", desc: "Data saver", onClick: go("data") },
                 ] },
                 { title: "Creator and money", items: [
@@ -690,69 +763,6 @@ const SettingsPage = () => {
                 </>
               );
             })()}
-
-            {creatorActive && !q && <div className="relative z-10"><AdvancedDeveloperHub /></div>}
-
-            {!q && (
-              <div className="space-y-3">
-                <p className="relative z-10 -mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Preferences</p>
-            <section className="rounded-2xl lg p-4 ">
-              <div className="mb-3 flex items-center gap-2"><Heart className="h-4 w-4 text-rose-300" /><h2 className="text-xs font-semibold text-foreground">AI Crush & Match Hub</h2></div>
-              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                {[
-                  { key: "facePrivacy" as const, label: "Facial Recognition Privacy", icon: Fingerprint },
-                  { key: "matchHistory" as const, label: "Match History", icon: Heart },
-                  { key: "crushHistory" as const, label: "Crush History", icon: Heart },
-                  { key: "miniDemoPlayer" as const, label: "Mini Demo Player", icon: Music2 },
-                ].map(item => (
-                  <div key={item.key} className="flex items-center gap-2">
-                    <item.icon className="h-4 w-4 text-rose-300/75" />
-                    <span className="flex-1 text-[11px] text-foreground">{item.label}</span>
-                    <Switch checked={crushPreferences[item.key]} onCheckedChange={value => updateCrushPreference(item.key, value)} aria-label={item.label} />
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {Capacitor.isNativePlatform() ? <AndroidDownloadCard /> : <DownloadAppsCard />}
-            <PcConnectCard />
-            <ShareListeningToggle />
-            <DataSaverToggle />
-            <AssistantSetupCard />
-            <AuroraVoicePicker />
-            <AuroraPersonaCard />
-            <PhoneCallsCard />
-            <VerificationCenter />
-            <button onClick={() => navigate("/forge")} className="w-full rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-left text-sm font-medium text-amber-100">Aurora Forge · Laboratory</button>
-
-            <section className="rounded-2xl lg p-4 ">
-              <div className="mb-3 flex items-center gap-2"><Music2 className="h-4 w-4 text-pink-300" /><h2 className="text-xs font-semibold text-foreground">Global Music Preferences</h2></div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2"><Disc3 className="h-4 w-4 text-pink-300/75" /><span className="flex-1 text-[11px] text-foreground">Autoplay Background Tracks</span><Switch checked={musicPreferences.autoplay} onCheckedChange={value => {
-                    const next = { ...musicPreferences, autoplay: value };
-                    setMusicPreferences(next);
-                    savePreference("global-music-preferences", next);
-                  }} aria-label="Autoplay background tracks" /></div>
-                  <div className="space-y-2">
-                    <p className="text-[10px] text-muted-foreground">Favorite Genres</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {["Afrobeats", "Hip-hop", "R&B", "Pop"].map(genre => (
-                        <button key={genre} onClick={() => toggleFavoriteGenre(genre)} className={`rounded-full border px-2 py-1 text-[9px] ${musicPreferences.favoriteGenres.includes(genre) ? "border-pink-400/40 bg-pink-500/15 text-pink-200" : "border-white/10 bg-white/5 text-white/55"}`}>{genre}</button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/50 to-pink-500/40"><Music2 className="h-4 w-4 text-white" /></span>
-                  <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold text-foreground">Primegram mini demo</p><p className="text-[9px] text-muted-foreground">Preference preview · playback not started</p></div>
-                  <div className="flex h-7 items-center gap-0.5" aria-hidden="true">{[8, 15, 11, 20, 12, 17, 7, 14].map((height, index) => <span key={index} className="w-0.5 rounded-full bg-fuchsia-300/70" style={{ height }} />)}</div>
-                </div>
-              </div>
-            </section>
-
-              </div>
-            )}
 
             <p className="relative z-10 -mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Login</p>
             <button onClick={async () => {

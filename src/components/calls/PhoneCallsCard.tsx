@@ -29,7 +29,7 @@ const PhoneCallsCard = () => {
       ]);
       setSettings(s); setProviders(p); setOwner(prof.data?.display_name || prof.data?.username || "my user"); setReady(true);
     })();
-  }, [user]);
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = useCallback(async (patch: Partial<CallSettings>) => {
     if (!user) return;
