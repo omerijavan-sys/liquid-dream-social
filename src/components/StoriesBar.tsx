@@ -2,7 +2,7 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star, Link2, Lock, Sticker } from "lucide-react";
+import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star, Link2, Lock, Sticker, Settings2 } from "lucide-react";
 import { openLink } from "@/utils/openLink";
 import { usePremium } from "@/lib/premium";
 import { runInBackground } from "@/utils/backgroundUpload";
@@ -84,6 +84,7 @@ const StoriesBar = () => {
   const [stories, setStories] = useState<StoryView[]>([]);
   const [viewingStory, setViewingStory] = useState<StoryView | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [storyTrack, setStoryTrack] = useState<GlobalMusicTrack | null>(null);
   // Story audience, like Instagram: everyone who can see your stories, or only your Close friends list.
   const [audience, setAudience] = useState<"everyone" | "close_friends">("everyone");
@@ -451,55 +452,49 @@ const StoriesBar = () => {
             </div>
           ))}
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <button type="button" onClick={() => setMusicOpen(open => !open)} className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-medium text-foreground">
-            <Music2 className="h-4 w-4 text-primary" />
-            {storyTrack ? `Story music: ${storyTrack.title}` : "Add music to your story"}
-          </button>
-          {storyTrack && <button type="button" onClick={() => setStoryTrack(null)} className="text-xs text-muted-foreground">Remove</button>}
-          <button type="button" onClick={() => premiumLevel >= 2 ? setLinkOpen(o => !o) : navigate("/extreme?tab=verified")} aria-label="Add a link"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${storyLink ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
-            {premiumLevel >= 2 ? <Link2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}Link
-          </button>
-          <button type="button" onClick={() => setStickerOpen(o => !o)} aria-label="Add a sticker"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${sticker ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
-            <Sticker className="h-3.5 w-3.5" />Sticker
-          </button>
-          <button type="button" aria-pressed={audience === "close_friends"} onClick={() => setAudience(a => (a === "close_friends" ? "everyone" : "close_friends"))}
-            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${audience === "close_friends" ? "bg-green-600 text-white" : "border border-border bg-secondary/60 text-foreground"}`}>
-            <Star className={`h-3.5 w-3.5 ${audience === "close_friends" ? "fill-white" : ""}`} />Close friends
+        <div className="mt-3 flex items-center">
+          <button type="button" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)} className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/60 px-3 py-2 text-xs font-semibold text-foreground">
+            <Settings2 className="h-4 w-4 text-primary" />Story settings
+            {storyTrack && <span className="max-w-32 truncate text-muted-foreground">· {storyTrack.title}</span>}
           </button>
         </div>
-        {stickerOpen && (
-          <div className="mt-3 rounded-2xl border border-border bg-card p-3">
-            <StickerComposer value={sticker} onChange={setSticker} />
-          </div>
-        )}
-        {linkOpen && premiumLevel >= 2 && (
-          <div className="mt-3 flex gap-2">
-            <input value={storyLink} onChange={e => setStoryLink(e.target.value.slice(0, 300))} placeholder="https://your-link" inputMode="url" aria-label="Story link"
-              className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />
-            {storyLink && <button type="button" onClick={() => setStoryLink("")} className="text-xs text-muted-foreground">Clear</button>}
-          </div>
-        )}
-        {musicOpen && (
-          <div className="mt-3 rounded-2xl border border-border bg-card p-3">
-            <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void searchStoryMusic(); }}>
-              <label className="sr-only" htmlFor="story-music-search">Search songs</label>
-              <input id="story-music-search" value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="Search songs or artists" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />
-              <Button type="submit" size="icon" aria-label="Search music" disabled={searchingMusic}><Search /></Button>
-            </form>
-            {storyTrack && <p className="mt-2 text-xs text-muted-foreground">Selected: {storyTrack.title} · {storyTrack.artist}</p>}
-            {searchingMusic && <p role="status" className="mt-3 text-xs text-muted-foreground">Searching music…</p>}
-            <div className="mt-2 flex max-h-48 flex-col gap-1 overflow-y-auto">
-              {musicResults.map(track => (
-                <button key={track.id} type="button" onClick={() => { setStoryTrack(track); setMusicOpen(false); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
-                  {track.artwork ? <img src={track.artwork} alt="" className="size-9 rounded-lg object-cover" /> : <Music2 className="size-5 text-primary" />}
-                  <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{track.title}</span><span className="block truncate text-xs text-muted-foreground">{track.artist}</span></span>
-                </button>
-              ))}
+        {settingsOpen && (
+          <section aria-label="Story settings" className="mt-3 rounded-2xl border border-border bg-card p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" aria-expanded={musicOpen} onClick={() => setMusicOpen(open => !open)} className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-medium text-foreground">
+                <Music2 className="h-4 w-4 text-primary" />{storyTrack ? `${storyTrack.title} · ${storyTrack.artist}` : "Add music"}
+              </button>
+              {storyTrack && <button type="button" onClick={() => setStoryTrack(null)} className="text-xs text-muted-foreground">Remove music</button>}
+              <button type="button" onClick={() => premiumLevel >= 2 ? setLinkOpen(o => !o) : navigate("/extreme?tab=verified")} aria-label="Add a link"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${storyLink ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
+                {premiumLevel >= 2 ? <Link2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}Link
+              </button>
+              <button type="button" onClick={() => setStickerOpen(o => !o)} aria-label="Add a sticker"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${sticker ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
+                <Sticker className="h-3.5 w-3.5" />Sticker
+              </button>
+              <button type="button" aria-pressed={audience === "close_friends"} onClick={() => setAudience(a => (a === "close_friends" ? "everyone" : "close_friends"))}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${audience === "close_friends" ? "bg-green-600 text-white" : "border border-border bg-secondary/60 text-foreground"}`}>
+                <Star className={`h-3.5 w-3.5 ${audience === "close_friends" ? "fill-white" : ""}`} />{audience === "close_friends" ? "Close friends" : "Everyone"}
+              </button>
             </div>
-          </div>
+            {stickerOpen && <div className="mt-3 rounded-2xl border border-border bg-background p-3"><StickerComposer value={sticker} onChange={setSticker} /></div>}
+            {linkOpen && premiumLevel >= 2 && <div className="mt-3 flex gap-2"><input value={storyLink} onChange={e => setStoryLink(e.target.value.slice(0, 300))} placeholder="https://your-link" inputMode="url" aria-label="Story link" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />{storyLink && <button type="button" onClick={() => setStoryLink("")} className="text-xs text-muted-foreground">Clear</button>}</div>}
+            {musicOpen && (
+              <div className="mt-3 rounded-2xl border border-border bg-background p-3">
+                <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void searchStoryMusic(); }}>
+                  <label className="sr-only" htmlFor="story-music-search">Search songs</label>
+                  <input id="story-music-search" value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="Search songs or artists" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />
+                  <Button type="submit" size="icon" aria-label="Search music" disabled={searchingMusic}><Search /></Button>
+                </form>
+                {storyTrack && <p className="mt-2 text-xs text-muted-foreground">Selected: {storyTrack.title} · {storyTrack.artist}</p>}
+                {searchingMusic && <p role="status" className="mt-3 text-xs text-muted-foreground">Searching music…</p>}
+                <div className="mt-2 flex max-h-48 flex-col gap-1 overflow-y-auto">
+                  {musicResults.map(track => <button key={track.id} type="button" onClick={() => { setStoryTrack(track); setMusicOpen(false); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">{track.artwork ? <img src={track.artwork} alt="" className="size-9 rounded-lg object-cover" /> : <Music2 className="size-5 text-primary" />}<span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{track.title}</span><span className="block truncate text-xs text-muted-foreground">{track.artist}</span></span></button>)}
+                </div>
+              </div>
+            )}
+          </section>
         )}
         {uploading && <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" role="status"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />Your story is posting in the background. You can keep browsing.</div>}
       </div>

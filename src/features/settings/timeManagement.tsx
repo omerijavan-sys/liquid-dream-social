@@ -48,13 +48,13 @@ export const TimeManagementWatcher = () => {
       let remindedOn = prefs.remindedOn;
       if (prefs.dailyLimit > 0 && used >= prefs.dailyLimit * 60 && remindedOn !== day) {
         remindedOn = day;
-        toast("You've reached your daily limit", { description: `You've spent ${prefs.dailyLimit} minutes on Primegram today. Time for a break?`, duration: 10000 });
+        toast("You've reached your daily limit", { description: `You've spent ${prefs.dailyLimit} minutes on Primegram today. Time for a break?`, duration: 4000 });
       }
       savePreference(TIME_PREFS_KEY, { ...prefs, usage, remindedOn });
       streak += TICK;
       if (prefs.breakReminder && streak >= 20 * 60) {
         streak = 0;
-        toast("Take a break?", { description: "You've been scrolling for 20 minutes.", duration: 8000 });
+        toast("Take a break?", { description: "You've been scrolling for 20 minutes.", duration: 4000 });
       }
     }, TICK * 1000);
     return () => window.clearInterval(timer);

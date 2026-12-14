@@ -37,7 +37,8 @@ import { toast } from "sonner";
 import { CAMERA_CONSTRAINTS, VIDEO_BITRATE, pickVideoMime, videoExt, UPLOAD_CACHE, validateVideoFile, checkUploadable } from "@/utils/media";
 import MediaEditor from "@/components/MediaEditor";
 import FilterStrip from "@/components/FilterStrip";
-import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
+import { bakeVideoFilter } from "@/utils/bakeVideo";
+import { compressVideo } from "@/lib/mediaCompress";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import MusicClipPicker from "@/components/MusicClipPicker";
 import { playSong, seekMusic, stopMusic } from "@/services/MusicEngine";
@@ -583,7 +584,7 @@ const CreatePostPage = () => {
         }
         if (snap.mediaType === "video") {
           progress("Optimizing video…");
-          finalFile = await compressVideo(finalFile, (p) => progress(`Optimizing video… ${p}%`));
+          finalFile = await compressVideo(finalFile, (p) => progress(`Optimizing video… ${p}%`, p));
         }
         const ext = finalFile.name.split(".").pop();
         const path = `${snap.uid}/${Date.now()}.${ext}`;
@@ -595,7 +596,7 @@ const CreatePostPage = () => {
           thumbnailUrl = await uploadVideoCover(snap.uid, finalFile);
           progress("Uploading video…");
         }
-        const { error: uploadErr } = await mediaStorage.upload(path, finalFile, { cacheControl: UPLOAD_CACHE });
+        const { error: uploadErr } = await mediaStorage.upload(path, finalFile, { cacheControl: UPLOAD_CACHE, skipCompression: true });
         if (uploadErr) throw uploadErr;
         publicUrl = mediaStorage.getPublicUrl(path).data.publicUrl;
       }

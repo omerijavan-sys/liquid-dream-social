@@ -18,7 +18,7 @@ const WebPushPrompt = () => {
     const t = setTimeout(() => {
       try { localStorage.setItem(ASKED, "1"); } catch { /* ignore */ }
       toast("Get messages, calls and tips as notifications, even when Primegram is closed.", {
-        duration: 15000,
+        duration: 4000,
         action: { label: "Turn on", onClick: () => { void enablePush(user.id).then(() => toast.success("Notifications are on")).catch((e) => toast.error(e instanceof Error ? e.message : "Couldn't turn on notifications")); } },
       });
     }, 6000);
