@@ -11,7 +11,7 @@ import MusicClipPicker from "@/components/MusicClipPicker";
 import MusicPicker, { type PickedTrack } from "@/components/MusicPicker";
 import { useMute } from "@/contexts/MuteContext";
 import ShareSheet from "@/components/ShareSheet";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type TouchEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
 import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield } from "lucide-react";
@@ -104,6 +104,10 @@ const ReelsPage = () => {
   const [reels, setReels] = useState<any[]>([]);
   const [loadingReels, setLoadingReels] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshingByPull, setRefreshingByPull] = useState(false);
+  const pullStartY = useRef<number | null>(null);
+  const pullDistanceRef = useRef(0);
   const [hasMore, setHasMore] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [videoBuffering, setVideoBuffering] = useState(false);
@@ -170,7 +174,29 @@ const ReelsPage = () => {
     loadingRef.current = false; // let the new tab load even if the old one is still fetching
     void fetchReels(true);
   };
-  const refreshReels = () => { containerRef.current?.scrollTo({ top: 0 }); setCurrentIndex(0); void fetchReels(true); toast.success("Fresh reels for you"); };
+  const refreshReels = (showToast = true) => {
+    containerRef.current?.scrollTo({ top: 0 });
+    setCurrentIndex(0);
+    setRefreshingByPull(true);
+    void fetchReels(true).finally(() => setRefreshingByPull(false));
+    if (showToast) toast.success("Fresh reels for you");
+  };
+  const handlePullStart = (event: TouchEvent<HTMLDivElement>) => {
+    pullStartY.current = containerRef.current?.scrollTop === 0 ? event.touches[0]?.clientY ?? null : null;
+  };
+  const handlePullMove = (event: TouchEvent<HTMLDivElement>) => {
+    if (pullStartY.current === null || containerRef.current?.scrollTop !== 0) return;
+    const distance = Math.max(0, Math.min(88, event.touches[0].clientY - pullStartY.current));
+    pullDistanceRef.current = distance;
+    setPullDistance(distance);
+  };
+  const handlePullEnd = () => {
+    const shouldRefresh = pullDistanceRef.current >= 68 && !loadingRef.current;
+    pullStartY.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+    if (shouldRefresh) refreshReels(false);
+  };
   const fetchReels = useCallback(async (reset = false) => {
     if (loadingRef.current || (!reset && !hasMoreRef.current)) return;
     loadingRef.current = true;
@@ -595,7 +621,13 @@ const ReelsPage = () => {
           <button onClick={() => setCreating(true)} className="depth-press px-6 py-3 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm">Create Reel</button>
         </div>
       ) : (
-        <div ref={containerRef} className="relative h-[100dvh] snap-y snap-mandatory overflow-y-auto scrollbar-none">
+        <div ref={containerRef} onTouchStart={handlePullStart} onTouchMove={handlePullMove} onTouchEnd={handlePullEnd} onTouchCancel={handlePullEnd} className="relative h-[100dvh] snap-y snap-mandatory overflow-y-auto scrollbar-none">
+          {(pullDistance > 8 || refreshingByPull) && (
+            <div aria-live="polite" role="status" className="pointer-events-none absolute inset-x-0 top-20 z-40 flex items-center justify-center gap-2 text-xs font-medium text-white drop-shadow">
+              {(refreshingByPull || pullDistance >= 68) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {refreshingByPull ? "Refreshing reels…" : pullDistance >= 68 ? "Release to refresh" : "Pull down to refresh"}
+            </div>
+          )}
           {reels.map((reel, i) => (
             <section
               key={reel.id}

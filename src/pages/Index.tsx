@@ -1,6 +1,6 @@
 import HomeReelCard from "@/components/HomeReelCard";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { Fragment, useState, useEffect, useRef, useCallback, type TouchEvent } from "react";
 import TopNavBar, { type FeedMode } from "@/components/TopNavBar";
 import GlassTabBar from "@/components/GlassTabBar";
 import { FeedSkeleton } from "@/components/PostSkeleton";
@@ -20,6 +20,8 @@ import MediaViewer, { type ViewerPost } from "@/components/MediaViewer";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { extractHashtags } from "@/components/RichText";
+import UploadStrip from "@/components/UploadStrip";
+import TrendingStrip from "@/components/TrendingStrip";
 
 const FEED_PAGE_SIZE = 20;
 const MODE_KEY = "primegram:feedMode";
@@ -66,6 +68,30 @@ const Index = () => {
   const pendingRefreshRef = useRef(false);
   const hasMoreRef = useRef(true);
   const endRef = useRef<HTMLDivElement>(null);
+  const pullStartY = useRef<number | null>(null);
+  const pullDistanceRef = useRef(0);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+
+  const handlePullStart = (event: TouchEvent<HTMLElement>) => {
+    pullStartY.current = window.scrollY <= 0 ? event.touches[0]?.clientY ?? null : null;
+  };
+  const handlePullMove = (event: TouchEvent<HTMLElement>) => {
+    if (pullStartY.current === null || window.scrollY > 0) return;
+    const distance = Math.max(0, Math.min(88, event.touches[0].clientY - pullStartY.current));
+    pullDistanceRef.current = distance;
+    setPullDistance(distance);
+  };
+  const handlePullEnd = () => {
+    const shouldRefresh = pullDistanceRef.current >= 68 && !loadingRef.current;
+    pullStartY.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+    if (shouldRefresh) {
+      setPullRefreshing(true);
+      void fetchPosts(true).finally(() => setPullRefreshing(false));
+    }
+  };
 
   const fetchPosts = useCallback(async (reset = false) => {
     if (loadingRef.current) {
@@ -209,10 +235,14 @@ const Index = () => {
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
       <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
 
-      <main className="relative z-10 pt-[4.5rem] pb-24">
+      <main className="relative z-10 pt-[4.5rem] pb-24" onTouchStart={handlePullStart} onTouchMove={handlePullMove} onTouchEnd={handlePullEnd} onTouchCancel={handlePullEnd}>
+        <div aria-live="polite" role="status" className="flex items-center justify-center overflow-hidden text-xs text-muted-foreground transition-[height] duration-150" style={{ height: pullDistance ? `${Math.min(pullDistance, 56)}px` : 0 }}>
+          {pullRefreshing || pullDistance >= 68 ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{pullRefreshing ? "Refreshing feed…" : "Release to refresh"}</> : pullDistance > 8 ? "Pull to refresh" : null}
+        </div>
         <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
+        <UploadStrip />
         {feedMode !== "for_you" && (
           <div className="flex items-center justify-between px-4 pb-2 pt-1">
             <p className="text-sm font-semibold text-foreground">{feedMode === "following" ? "Following" : "Favorites"}</p>
@@ -231,10 +261,11 @@ const Index = () => {
               <p className="text-sm text-muted-foreground">{feedMode === "favorites" ? "Add people to Favorites from a post's ⋯ menu or Settings › Favorites. Their posts show up here." : feedMode === "following" ? "Follow people to see their posts here, newest first." : "No posts yet. Create your first post to get started."}</p>
             </div>
           ) : (
-            posts.map((post, i) => post._reel ? (
-              <HomeReelCard key={`reel-${post.id}`} reel={post} timeAgo={timeAgo(post.created_at)} />
-            ) : (
-              <div key={post.id}>
+            posts.map((post, i) => (
+              <Fragment key={post.id}>
+              {i === 2 && feedMode === "for_you" && <div className="-mx-4 my-4"><TrendingStrip /></div>}
+              {post._reel ? <HomeReelCard reel={post} timeAgo={timeAgo(post.created_at)} /> : (
+              <div>
               {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
               <FeedPost
                 key={post.id}
@@ -273,6 +304,8 @@ const Index = () => {
                 } : null}
               />
               </div>
+              )}
+              </Fragment>
             ))
           )}
           {posts.length > 0 && (
