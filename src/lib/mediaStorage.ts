@@ -7,7 +7,7 @@ export const R2_PUBLIC_URL = ((import.meta.env.VITE_R2_PUBLIC_URL as string | un
 /** Paths that had to fall back to Supabase storage (R2 not configured yet), so getPublicUrl points at the right place. */
 const fallbackPaths = new Set<string>();
 
-type UploadOpts = { contentType?: string; cacheControl?: string; upsert?: boolean };
+type UploadOpts = { contentType?: string; cacheControl?: string; upsert?: boolean; skipCompression?: boolean };
 type Err = { message: string } | null;
 
 /**
@@ -20,7 +20,7 @@ export const mediaStorage = {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return { data: null, error: { message: "Sign in required" } };
       // Shrink big photos/videos on the phone first: faster uploads and far less storage and data used.
-      if (file instanceof File) { file = await compressForUpload(file); if (file.type !== opts.contentType) opts = { ...opts, contentType: file.type || opts.contentType }; }
+      if (file instanceof File && !opts.skipCompression) { file = await compressForUpload(file); if (file.type !== opts.contentType) opts = { ...opts, contentType: file.type || opts.contentType }; }
       const contentType = opts.contentType || file.type || "application/octet-stream";
       const r = await fetch("/api/upload-url", {
         method: "POST",

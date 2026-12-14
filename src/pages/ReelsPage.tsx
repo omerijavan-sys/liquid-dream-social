@@ -33,7 +33,8 @@ import { formatCount, ReelProgress, ReelCaption } from "@/features/reels/ReelBit
 import { runInBackground } from "@/utils/backgroundUpload";
 import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
-import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
+import { bakeVideoFilter } from "@/utils/bakeVideo";
+import { compressVideo } from "@/lib/mediaCompress";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
@@ -297,7 +298,7 @@ const ReelsPage = () => {
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
     runInBackground("Uploading your reel", async (progress) => {
       if (snap.filter !== "none") { progress("Applying filter…"); snap.file = await bakeVideoFilter(snap.file, snap.filter, (p) => progress(`Applying filter… ${p}%`)); }
-      progress("Optimizing video…"); snap.file = await compressVideo(snap.file, (p) => progress(`Optimizing video… ${p}%`));
+      progress("Optimizing video…"); snap.file = await compressVideo(snap.file, (p) => progress(`Optimizing video… ${p}%`, p));
       const verdict = await checkUploadable(snap.file);
       if (verdict.error) throw new Error(verdict.error);
       if (verdict.warn) toast.info(verdict.warn);
@@ -306,7 +307,7 @@ const ReelsPage = () => {
       progress("Uploading reel…");
       const ext = snap.file.name.split(".").pop();
       const path = `${snap.uid}/reel_${Date.now()}.${ext}`;
-      const { error: uploadErr } = await mediaStorage.upload(path, snap.file, { cacheControl: UPLOAD_CACHE });
+      const { error: uploadErr } = await mediaStorage.upload(path, snap.file, { cacheControl: UPLOAD_CACHE, skipCompression: true });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
       const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts } as any);
