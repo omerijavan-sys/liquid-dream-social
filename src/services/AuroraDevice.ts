@@ -31,6 +31,9 @@ interface AuroraDevicePlugin {
   listenStart(o: { lang?: string }): Promise<void>;
   /** Opens Google's voice-input screen and resolves with what was said ("" if cancelled). */
   googleListen(o: { lang?: string }): Promise<{ text: string }>;
+  /** "Hey Aurora" while the app is open, on Aurora's own offline keyword spotter. Repeat calls are cheap. */
+  wakeStart(): Promise<{ listening: boolean; downloading: boolean }>;
+  wakeStop(): Promise<void>;
   /** Back to normal playback volume/routing after the mic was used. */
   audioReset(): Promise<void>;
   overlayStatus(): Promise<{ granted: boolean }>;
@@ -40,6 +43,8 @@ interface AuroraDevicePlugin {
   batteryStatus(): Promise<{ unrestricted: boolean }>;
   batteryRequest(): Promise<void>;
   addListener(event: "auroraBarge", fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: "auroraWake", fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: "auroraWakeStatus", fn: (e: { status: string }) => void): Promise<PluginListenerHandle>;
   listenStop(): Promise<void>;
   listenCancel(): Promise<void>;
   addListener(event: "auroraListen", fn: (e: { type: "ready" | "begin" | "level" | "partial" | "final" | "error"; text?: string; code?: string; value?: number }) => void): Promise<PluginListenerHandle>;

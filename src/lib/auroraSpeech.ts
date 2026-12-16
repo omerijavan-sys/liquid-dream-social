@@ -2,13 +2,11 @@ import { magicOn, quack } from "@/lib/magicMode";
 import { Capacitor } from "@capacitor/core";
 
 /**
- * Aurora's ears and voice. In the Android app it uses the phone's native speech recognition and text-to-speech
- * (the WebView has neither); in a browser it uses the Web Speech API. The voice is always a woman's.
+ * Aurora's ears and voice. Her ears are her own: speech is recorded and transcribed by Primegram's speech service,
+ * never Google's recognizer. Her voice uses the phone's text-to-speech (or the browser's). The voice is always a woman's.
  */
 const native = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
-const nativeSR = () => native() && Capacitor.isPluginAvailable("SpeechRecognition");
 const nativeTTS = () => native() && Capacitor.isPluginAvailable("TextToSpeech");
-const webSR = () => !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 const FEMALE = /female|woman|natural|samantha|karen|moira|tessa|serena|ava\b|allison|susan|zira|hazel|aria|jenny|libby|sonia|google uk english female|google us english|-x-(tpf|iob|iog|sfg|iol|enb|ene|afs|tpc)/i;
 /**
  * Higher = better. Natural-sounding voices that live ON the device win: cloud voices ("network", "Online") sound good
@@ -28,7 +26,7 @@ const score = (name: string, local?: boolean): number => {
 const MALE = /\bmale\b|daniel|david|mark|george|alex\b|fred|-x-(tpd|iom|rjs|gba)/i;
 
 const canRecord = () => typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
-export const canListen = () => nativeSR() || webSR() || native() || canRecord();
+export const canListen = () => canRecord();
 
 /* ---------------- voice ---------------- */
 let webVoice: SpeechSynthesisVoice | null | undefined;
@@ -300,196 +298,29 @@ export interface ListenOpts {
 
 /** Which listener the last request used (shown with errors, to diagnose phones). */
 export let earsUsed = "none";
-let deaf = 0; // runs in a row where the phone heard you but returned no words
-let ownEars: boolean | undefined; // undefined = not tried yet; false = this app version doesn't have them
-/** Listens with Aurora's own native recognizer (accurate "ready" signal and real error codes). Null if this app lacks it. */
-async function ownListen(o: ListenOpts): Promise<Listener | null> {
-  if (ownEars === false) return null;
-  const { AuroraDevice, deviceAvailable } = await import("@/services/AuroraDevice");
-  if (!deviceAvailable()) { ownEars = false; return null; }
-  let last = "", ended = false, tries = 0, peak = 0;
-  const finish = () => {
-    if (ended) return; ended = true;
-    void handle.then((h) => h.remove()).catch(() => undefined);
-    if (last.trim()) { deaf = 0; o.onFinal(last.trim()); }
-    else if (peak > 0.45) {
-      // the mic clearly heard loud sound, yet the phone's recognizer returned no words: after two such runs
-      // (e.g. no Google speech service on this phone) switch to Primegram's own cloud transcription
-      if (++deaf >= (peak > 0.6 ? 1 : 2)) { cloudMode = true; ownEars = false; void AuroraDevice.listenCancel().catch(() => undefined); }
-    }
-    o.onEnd?.();
-  };
-  const start = () => AuroraDevice.listenStart({ lang: "en-US" });
-  const handle = AuroraDevice.addListener("auroraListen", (e) => {
-    if (ended) return;
-    if (e.type === "ready") o.onReady?.();
-    else if (e.type === "level") { peak = Math.max(peak, e.value ?? 0); o.onLevel?.(e.value ?? 0); }
-    else if (e.type === "partial") { last = e.text ?? last; o.onPartial?.(last); }
-    else if (e.type === "final") { last = e.text || last; finish(); }
-    else if (e.type === "error") {
-      const code = e.code ?? "error";
-      // the mic is still being handed over (from "Hey Aurora" or the last turn): try again quietly
-      if ((code === "busy" || code === "client" || code === "audio-capture") && tries < 3 && !last) { tries++; setTimeout(() => { if (!ended) void start().catch(() => undefined); }, 400 * tries); return; }
-      if (code !== "no-match" && code !== "speech-timeout") o.onError?.(code === "server" || code.startsWith("error-") ? "start-failed" : code);
-      finish();
-    }
-  });
-  await handle;
-  try { await start(); }
-  catch (err) {
-    const msg = String((err as { message?: string })?.message ?? err);
-    if (/not implemented|unimplemented/i.test(msg)) { ownEars = false; void handle.then((h) => h.remove()); return null; }
-    o.onError?.(msg === "not-allowed" || msg === "no-service" ? msg : "start-failed"); finish();
-  }
-  ownEars = true;
-  return { stop: () => { void AuroraDevice.listenStop().catch(() => undefined); setTimeout(finish, 1500); } };
-}
 
-let srReady = false;
-
-/** The exact reason of the last listening failure (for the status line and logs), e.g. "not-allowed · own · cloud:NotAllowedError". */
+/** The exact reason of the last listening failure (for the status line and logs). */
 export let lastErrorDetail = "";
-const RECOVERABLE = new Set(["not-allowed", "service-not-allowed", "audio-capture", "start-failed", "no-start", "no-service"]);
 
 /**
- * Starts one recognition run. If the phone's own recognizer or the WebView mic is refused or unavailable, the same request
- * is retried straight away through Primegram's cloud transcription, so the person only ever sees an error when both fail,
- * and then the status carries the exact reasons.
+ * Starts one recognition run with Aurora's own ears: the request is recorded on the device and transcribed by
+ * Primegram's speech service (aurora-stt). Google's speech recognition (the phone's recognizer, Google's voice-input
+ * screen and the browser's Web Speech API) is no longer used. The "Hey Aurora" wake word runs separately, on the
+ * phone's offline keyword spotter (see AuroraWake), so `noCloud` listeners get nothing here.
  */
 export async function listen(o: ListenOpts): Promise<Listener> {
-  const trail: string[] = [];
-  let fellBack = false, googleTried = false, inner: Listener | null = null;
-  const fail = (code: string) => {
-    lastErrorDetail = `${code} · ${earsUsed || "none"}${trail.length ? ` · ${trail.join(" · ")}` : ""}`;
-    console.warn("[aurora] mic error:", lastErrorDetail);
-    o.onError?.(code);
-  };
-  const first: ListenOpts = {
+  if (o.noCloud || !canRecord()) {
+    lastErrorDetail = o.noCloud ? "unsupported · wake word runs on the keyword spotter" : "unsupported · no recorder";
+    o.onError?.("unsupported"); o.onEnd?.(); return { stop() {} };
+  }
+  earsUsed = "aurora";
+  return cloudListen({
     ...o,
-    onError: (code) => {
-      trail.push(code);
-      if (!fellBack && !googleTried && native() && RECOVERABLE.has(code)) {
-        // first choice after a refusal: Google's own voice-input screen, which uses Google's microphone permission
-        googleTried = true; fellBack = true; earsUsed = "google";
-        void (async () => {
-          try {
-            const { AuroraDevice } = await import("@/services/AuroraDevice");
-            o.onReady?.();
-            const r = await AuroraDevice.googleListen({ lang: "en-US" });
-            if (r.text?.trim()) { o.onPartial?.(r.text.trim()); o.onFinal(r.text.trim()); o.onEnd?.(); return; }
-            trail.push("google:cancelled"); o.onEnd?.();
-          } catch (e) {
-            trail.push(`google:${String((e as { message?: string })?.message ?? e)}`);
-            fellBack = false; first.onError?.(code);
-          }
-        })();
-        return;
-      }
-      if (!fellBack && !o.noCloud && native() && canRecord() && RECOVERABLE.has(code)) {
-        fellBack = true; cloudMode = true; ownEars = false; earsUsed = "cloud";
-        void cloudListen({ ...o, onError: (c2) => { trail.push(`cloud:${c2}`); fail(c2); } }).then((l) => { inner = l; });
-        return;
-      }
-      fail(code);
-    },
-    onEnd: () => { if (!fellBack) o.onEnd?.(); },
-  };
-  const h = await listenOnce(first);
-  return { stop: () => { if (inner) inner.stop(); else h.stop(); } };
+    onError: (code) => { lastErrorDetail = `${code} · aurora`; console.warn("[aurora] mic error:", lastErrorDetail); o.onError?.(code); },
+  });
 }
 
-async function listenOnce(o: ListenOpts): Promise<Listener> {
-  if (native() && !nativeSR() && !webSR()) { o.onError?.("update-app"); o.onEnd?.(); return { stop() {} }; }
-  if (native() && cloudMode && canRecord()) { earsUsed = "cloud"; return cloudListen(o); }
-  if (native()) {
-    // ask for the microphone once (the older plugin still owns the permission prompt), then use Aurora's own ears
-    if (!srReady && nativeSR()) {
-      try {
-        const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-        // only ask; never block here. The plugin can report "denied" for the speech alias even when the
-        // microphone itself is granted, so Aurora's own ears (which check RECORD_AUDIO directly) decide.
-        const perm = await SpeechRecognition.checkPermissions();
-        if (perm.speechRecognition !== "granted") await SpeechRecognition.requestPermissions();
-      } catch { /* let Android decide */ }
-    }
-    const own = await ownListen(o);
-    if (own) { srReady = true; earsUsed = "own"; return own; }
-  }
-  if (nativeSR()) {
-    earsUsed = "plugin";
-    const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
-    if (!srReady) {
-      try {
-        const av = await SpeechRecognition.available();
-        if (!av.available) { o.onError?.("no-service"); o.onEnd?.(); return { stop() {} }; }
-      } catch (e) { o.onError?.(`plugin: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
-      try {
-        const perm = await SpeechRecognition.checkPermissions();
-        if (perm.speechRecognition !== "granted") await SpeechRecognition.requestPermissions();
-        // a "denied" answer is not trusted on its own: start() below fails with a real error if the mic is blocked
-      } catch (e) { o.onError?.(`permission: ${(e as Error)?.message ?? e}`); o.onEnd?.(); return { stop() {} }; }
-      srReady = true; // checked once per app run, so every later turn starts listening straight away
-    }
-    let last = ""; let ended = false;
-    const finish = async () => {
-      if (ended) return; ended = true;
-      await SpeechRecognition.removeAllListeners().catch(() => undefined);
-      if (last.trim()) o.onFinal(last.trim());
-      o.onEnd?.();
-    };
-    await SpeechRecognition.addListener("partialResults", (d: { matches?: string[] }) => { last = d.matches?.[0] ?? last; o.onPartial?.(last); });
-    await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "stopped") void finish(); });
-    let started = false;
-    await SpeechRecognition.addListener("listeningState", (d: { status: string }) => { if (d.status === "started") started = true; });
-    const opts = { language: "en-US", maxResults: 1, partialResults: true, popup: false };
-    // the mic can still be held for a moment by "Hey Aurora" or the last turn: retry quietly before giving up
-    const tryStart = async (n: number): Promise<void> => {
-      try { await SpeechRecognition.start(opts); }
-      catch (e) {
-        if (n < 2 && !ended) { await new Promise((r) => setTimeout(r, 600)); await SpeechRecognition.stop().catch(() => undefined); return tryStart(n + 1); }
-        o.onError?.(`start-failed: ${(e as Error)?.message ?? e}`); void finish();
-      }
-    };
-    void tryStart(0);
-    // this plugin only says "started" once you begin talking, and swallows errors after silence:
-    // if nothing happens for a while, end this run quietly so the conversation starts a fresh one
-    setTimeout(() => { if (!started && !ended) { void SpeechRecognition.stop().catch(() => undefined); void finish(); } }, 9000);
-    return { stop: () => { void SpeechRecognition.stop().catch(() => undefined); void finish(); } };
-  }
-  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-  if (!SR || cloudMode) {
-    if (o.noCloud || !canRecord()) { o.onError?.("unsupported"); o.onEnd?.(); return { stop() {} }; }
-    return cloudListen(o);
-  }
-  // If the browser's speech service fails (Brave, Firefox flags, offline Google service), switch to cloud
-  // transcription for the rest of the visit and carry on with this same request.
-  let inner: Listener | null = null; let switched = false;
-  const outer: Listener = { stop: () => { if (inner) inner.stop(); else { try { rec.abort(); } catch { /* ignore */ } } } };
-  const rec = new SR();
-  rec.continuous = !!o.continuous; rec.interimResults = true; rec.lang = "en-US";
-  rec.onresult = (e: any) => {
-    let interim = "", fin = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript; }
-    if (interim || fin) o.onPartial?.((fin || interim).trim());
-    if (fin.trim()) o.onFinal(fin.trim());
-  };
-  rec.onerror = (e: any) => {
-    const code = e?.error ?? "error";
-    if ((code === "network" || code === "service-not-allowed" || code === "language-not-supported") && !o.noCloud && canRecord()) {
-      cloudMode = true; switched = true;
-      void cloudListen(o).then((l) => { inner = l; });
-      return;
-    }
-    o.onError?.(code);
-  };
-  rec.onend = () => { if (!switched) o.onEnd?.(); };
-  try { rec.start(); } catch { o.onError?.("start-failed"); }
-  return outer;
-}
-
-/* ---------------- cloud ears: record one request, transcribe on Primegram's server (works in every browser) ---------------- */
-// Brave exposes the Speech API but its Google service never answers, so go straight to cloud there.
-let cloudMode = typeof navigator !== "undefined" && !!(navigator as unknown as { brave?: unknown }).brave;
+/* ---------------- Aurora's ears: record one request, transcribe on Primegram's server (works in every browser and the app) ---------------- */
 const GHOST = /^(thank you\.?|thanks for watching!?|you\.?|bye\.?)$/i;
 
 async function cloudListen(o: ListenOpts): Promise<Listener> {
@@ -529,12 +360,14 @@ async function cloudListen(o: ListenOpts): Promise<Listener> {
     finish();
   };
   rec.start(250);
+  o.onReady?.();
   // simple voice-activity detection: learn the room's noise, then stop ~1s after you finish speaking
   const t0 = Date.now(); let floor = 0, samples = 0, lastVoice = 0;
   tick = window.setInterval(() => {
     an.getFloatTimeDomainData(buf);
     let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
     const rms = Math.sqrt(sum / buf.length), now = Date.now();
+    o.onLevel?.(Math.min(1, rms * 8));
     if (samples < 4) { floor = (floor * samples + rms) / (samples + 1); samples++; return; }
     const loud = rms > Math.max(0.018, floor * 3);
     if (loud) { if (!spoke) o.onPartial?.("…"); spoke = true; lastVoice = now; }

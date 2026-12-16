@@ -24,9 +24,11 @@ public class NotifyService extends MessagingService {
     public void onMessageReceived(@NonNull RemoteMessage msg) {
         Map<String, String> d = msg.getData();
         String type = d.get("type");
-        boolean ours = d.get("body") != null && d.get("title") != null && ("message".equals(type) || "group".equals(type) || "call".equals(type));
+        boolean ours = d.get("body") != null && d.get("title") != null && ("message".equals(type) || "group".equals(type) || "call".equals(type) || "activity".equals(type));
         if (!ours || MainActivity.isForeground()) { super.onMessageReceived(msg); return; }
-        if ("call".equals(type)) showCall(this, d); else show(this, d);
+        if ("call".equals(type)) showCall(this, d);
+        else if ("activity".equals(type)) showActivity(this, d);
+        else show(this, d);
     }
 
     static void ensureChannel(Context c) {
@@ -38,6 +40,37 @@ public class NotifyService extends MessagingService {
                 nm.createNotificationChannel(ch);
             }
         }
+    }
+
+    /** Opens Primegram on a page (the web app reads it through consumeAssist). */
+    static Intent openAt(Context c, String path) {
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (path != null && path.startsWith("/")) open.putExtra("aurora_path", path);
+        return open;
+    }
+
+    /** Likes, comments, follows, mentions and wallet alerts: shown even when Primegram is completely closed. */
+    static void showActivity(Context c, Map<String, String> d) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm.getNotificationChannel("activity") == null) {
+                NotificationChannel ch = new NotificationChannel("activity", "Likes, comments and follows", NotificationManager.IMPORTANCE_DEFAULT);
+                ch.setDescription("Activity on your posts and account");
+                nm.createNotificationChannel(ch);
+            }
+        }
+        int nid = idFor(d);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, "activity")
+            .setSmallIcon(R.drawable.ic_stat_primegram)
+            .setContentTitle(d.get("title"))
+            .setContentText(d.get("body"))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(d.get("body")))
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(c, nid, openAt(c, d.get("url")), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(nid, b.build());
     }
 
     /** Frosted "liquid glass" card shown in place of the stock notification body. */
@@ -107,7 +140,7 @@ public class NotifyService extends MessagingService {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true);
-        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent open = openAt(c, "group".equals(d.get("type")) ? "/messages" : d.get("sender") != null ? "/messages?to=" + d.get("sender") : "/messages");
         b.setContentIntent(PendingIntent.getActivity(c, nid, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         RemoteInput ri = new RemoteInput.Builder("reply_text").setLabel("Reply…").build();

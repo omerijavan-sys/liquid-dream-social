@@ -1,3 +1,4 @@
+import { canListen, listen, type Listener } from "@/lib/auroraSpeech";
 import { mediaStorage } from "@/lib/mediaStorage";
 import InboxNotes from "@/features/messages/InboxNotes";
 import { motion, AnimatePresence } from "framer-motion";
@@ -28,22 +29,6 @@ import { chatWallpaperCss, getChatWallpaper, onChatWallpaper } from "@/lib/chatW
 import { usePremium } from "@/lib/premium";
 import GifPicker, { type Gif } from "@/features/gifs/GifPicker";
 import { Ghost, Inbox } from "lucide-react";
-
-type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type SpeechRecognitionLike = {
-  lang: string;
-  interimResults: boolean;
-  onresult: ((event: SpeechResultEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-
-const speechRecognitionWindow = window as Window & {
-  SpeechRecognition?: new () => SpeechRecognitionLike;
-  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-};
 
 interface ChatUser {
   user_id: string;
@@ -128,7 +113,7 @@ const MessagesPage = () => {
   const bottomRef = useRef<HTMLDivElement>(null);
   const preserveScrollRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const speechRecognitionRef = useRef<Listener | null>(null);
   const [voiceSearch, setVoiceSearch] = useState(false);
   const handledAiReplyRef = useRef<string | null>(null);
 
@@ -188,40 +173,22 @@ const MessagesPage = () => {
     return () => { cancelled = true; };
   }, [user]);
 
+  // Voice search uses Aurora's own ears (Primegram's speech service), not Google's recognizer.
   const toggleVoiceSearch = () => {
     if (voiceSearch) {
       speechRecognitionRef.current?.stop();
       return;
     }
-    const Recognition = speechRecognitionWindow.SpeechRecognition || speechRecognitionWindow.webkitSpeechRecognition;
-    if (!Recognition) {
-      toast.error("Voice search is not supported in this browser.");
+    if (!canListen()) {
+      toast.error("Voice search is not supported here.");
       return;
     }
-    const recognition = new Recognition();
-    recognition.lang = navigator.language || "en-US";
-    recognition.interimResults = false;
-    recognition.onresult = event => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      if (transcript) setSearchUser(transcript);
-    };
-    recognition.onerror = () => {
-      setVoiceSearch(false);
-      toast.error("Voice search could not recognize that. Try again.");
-    };
-    recognition.onend = () => {
-      setVoiceSearch(false);
-      speechRecognitionRef.current = null;
-    };
-    speechRecognitionRef.current = recognition;
     setVoiceSearch(true);
-    try {
-      recognition.start();
-    } catch (error) {
-      speechRecognitionRef.current = null;
-      setVoiceSearch(false);
-      toast.error(error instanceof Error ? error.message : "Voice search could not start.");
-    }
+    void listen({
+      onFinal: (t) => { if (t.trim()) setSearchUser(t.trim()); },
+      onError: (e) => { if (e !== "no-speech" && e !== "aborted") toast.error("Voice search could not recognize that. Try again."); },
+      onEnd: () => { setVoiceSearch(false); speechRecognitionRef.current = null; },
+    }).then((l) => { speechRecognitionRef.current = l; });
   };
 
   const toggleAiMode = (chatId: string) => {
