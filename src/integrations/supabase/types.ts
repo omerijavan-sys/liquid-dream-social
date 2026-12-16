@@ -978,6 +978,18 @@ export type Database = {
         Update: { id?: string; user_a?: string; user_b?: string; invited_by?: string; status?: string; created_at?: string; answered_at?: string | null }
         Relationships: []
       }
+      fundraisers: {
+        Row: { id: string; organizer_id: string; title: string; story: string; goal_kes: number; ends_at: string; status: string; raised_kes: number; donors_count: number; created_at: string }
+        Insert: { id?: string; organizer_id: string; title: string; story: string; goal_kes: number; ends_at: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
+        Update: { id?: string; organizer_id?: string; title?: string; story?: string; goal_kes?: number; ends_at?: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
+        Relationships: []
+      }
+      fundraiser_donations: {
+        Row: { id: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous: boolean; message: string | null; created_at: string }
+        Insert: { id?: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous?: boolean; message?: string | null; created_at?: string }
+        Update: { id?: string; fundraiser_id?: string; donor_id?: string; reference?: string; amount_kes?: number; anonymous?: boolean; message?: string | null; created_at?: string }
+        Relationships: []
+      }
       map_sharing: {
         Row: { user_id: string; enabled: boolean; ghost: boolean; expires_at: string | null; lat: number | null; lng: number | null; updated_at: string }
         Insert: { user_id: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
@@ -3000,6 +3012,12 @@ export type Database = {
       answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
       leave_blend: { Args: { _id: string }; Returns: undefined }
       blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
+      my_fundraiser_eligibility: { Args: Record<PropertyKey, never>; Returns: string | null }
+      create_fundraiser: { Args: { _title: string; _story: string; _goal: number; _days: number }; Returns: string }
+      update_fundraiser: { Args: { _id: string; _title: string | null; _story: string | null; _goal: number | null }; Returns: undefined }
+      end_fundraiser: { Args: { _id: string }; Returns: undefined }
+      admin_set_fundraiser_status: { Args: { _id: string; _status: string }; Returns: undefined }
+      fundraiser_donors: { Args: { _id: string; _limit?: number }; Returns: { donor_id: string | null; amount_kes: number; message: string | null; created_at: string }[] }
       memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
       create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
       accept_parent_invite: { Args: { _code: string }; Returns: string }

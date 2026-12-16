@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type CheckoutBody = {
-  payment_type: "tip" | "subscription" | "topup" | "group_verify" | "premium" | "gift";
+  payment_type: "tip" | "subscription" | "topup" | "group_verify" | "premium" | "gift" | "fundraiser";
   amount_kes?: number;
   creator_id?: string;
   track_id?: string;
@@ -9,6 +9,9 @@ export type CheckoutBody = {
   method?: "mpesa" | "card";
   add_card?: boolean;
   stream_id?: string;
+  fundraiser_id?: string;
+  anonymous?: boolean;
+  message?: string;
   gift?: string;
   /** Premium for accounts linked to yours (one month each). */
   for_ids?: string[];

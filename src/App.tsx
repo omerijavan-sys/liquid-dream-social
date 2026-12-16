@@ -17,6 +17,9 @@ import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 const LivePage = lazy(() => import("@/pages/LivePage"));
+const FundraisersPage = lazy(() => import("@/features/fundraisers/FundraisersPage"));
+const StartFundraiserPage = lazy(() => import("@/features/fundraisers/StartFundraiserPage"));
+const FundraiserPage = lazy(() => import("@/features/fundraisers/FundraiserPage"));
 const BlendsPage = lazy(() => import("@/features/blend/BlendsPage"));
 const BlendFeedPage = lazy(() => import("@/features/blend/BlendFeedPage"));
 const FriendMapPage = lazy(() => import("@/features/friendmap/FriendMapPage"));
@@ -184,6 +187,9 @@ const MainApp = () => (
             <Route path="/help" element={<LegalPage kind="help" />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
+            <Route path="/fundraisers" element={<ProtectedRoute><FundraisersPage /></ProtectedRoute>} />
+            <Route path="/fundraisers/new" element={<ProtectedRoute><StartFundraiserPage /></ProtectedRoute>} />
+            <Route path="/fundraisers/:id" element={<ProtectedRoute><FundraiserPage /></ProtectedRoute>} />
             <Route path="/blend" element={<ProtectedRoute><BlendsPage /></ProtectedRoute>} />
             <Route path="/blend/:id" element={<ProtectedRoute><BlendFeedPage /></ProtectedRoute>} />
             <Route path="/friend-map" element={<ProtectedRoute><FriendMapPage /></ProtectedRoute>} />

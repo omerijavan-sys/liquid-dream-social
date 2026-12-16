@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 const REASONS = ["Spam", "Nudity or sexual content", "Harassment or bullying", "Violence or threats", "Scam or fraud", "Hate speech", "Underage user", "Something else"];
 
 /** Report a post / reel / user with a reason and an optional comment (500 characters). */
-const ReportDialog = ({ open, onClose, targetType, targetId }: { open: boolean; onClose: () => void; targetType: "post" | "reel" | "user" | "comment"; targetId: string | undefined }) => {
+const ReportDialog = ({ open, onClose, targetType, targetId, context }: { open: boolean; onClose: () => void; targetType: "post" | "reel" | "user" | "comment"; targetId: string | undefined; context?: string }) => {
   const { user } = useAuth();
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
@@ -19,7 +19,7 @@ const ReportDialog = ({ open, onClose, targetType, targetId }: { open: boolean; 
     if (!user || !targetId) { toast.error("Sign in to report"); return; }
     if (!reason) { toast.error("Pick a reason"); return; }
     setBusy(true);
-    const { error } = await supabase.from("reports").insert({ reporter_id: user.id, target_type: targetType, target_id: targetId, reason, details: details.trim() || null } as never);
+    const { error } = await supabase.from("reports").insert({ reporter_id: user.id, target_type: targetType, target_id: targetId, reason, details: [context, details.trim()].filter(Boolean).join(" · ") || null } as never);
     setBusy(false);
     if (error) { toast.error("Couldn't send the report"); return; }
     toast.success("Thanks — the Primegram team will review it");
