@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Disc3, Globe, Loader2, Music, Search, TrendingUp, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { searchGlobalMusic, getGlobalTrendingMusic } from "@/services/GlobalMusicService";
+import { resolveSongSource } from "@/services/SongSource";
+import { toast } from "sonner";
 
 export interface PickedTrack {
   title: string;
@@ -26,6 +28,17 @@ const MusicPicker = ({
   const [results, setResults] = useState<PickedTrack[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [picking, setPicking] = useState<number | null>(null);
+  // Find where the song plays from before handing it over, so the post saves it and the song starts on time.
+  const pick = async (t: PickedTrack, i: number) => {
+    setPicking(i);
+    try {
+      const src = await resolveSongSource(t);
+      if (!src) { toast.error("This song can't be played right now. Try another one."); return; }
+      onPick({ ...t, streamUrl: src });
+      onClose();
+    } finally { setPicking(null); }
+  };
 
   useEffect(() => {
     if (!open) {
@@ -167,11 +180,9 @@ const MusicPicker = ({
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: Math.min(i * 0.02, 0.3) }}
-                    onClick={() => {
-                      onPick(t);
-                      onClose();
-                    }}
-                    className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-secondary/60 text-left"
+                    onClick={() => void pick(t, i)}
+                    disabled={picking !== null}
+                    className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-secondary/60 text-left disabled:opacity-60"
                   >
                     {t.artUrl ? (
                       <img src={t.artUrl} alt="" className="w-11 h-11 rounded-xl object-cover bg-secondary" />
@@ -183,6 +194,7 @@ const MusicPicker = ({
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-foreground truncate">{t.title}</p>
                       <p className="text-caption text-muted-foreground truncate">{t.artist}</p>
+                      {picking === i && <p className="text-caption text-primary">Getting the song ready…</p>}
                     </div>
                     <span className="text-xs text-muted-foreground shrink-0">Add</span>
                   </motion.button>

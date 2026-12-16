@@ -47,7 +47,8 @@ const loadMeta = <T extends HTMLMediaElement>(el: T) => new Promise<T>((res, rej
  * in which case the caller keeps the song as a separate track.
  */
 export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMix, onProgress?: (pct: number) => void, opts: { css?: string; maxSide?: number; bitrate?: number } = {}): Promise<File | null> {
-  if (typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined" || !mix.url) return null;
+  // Only a direct audio link can be mixed in; YouTube-only songs ("yt:…") play alongside the post instead.
+  if (typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined" || !mix.url || !/^https?:\/\//i.test(mix.url)) return null;
   const css = opts.css && opts.css !== "none" ? opts.css : "none";
   const maxSide = opts.maxSide ?? 1280;
   const srcUrl = URL.createObjectURL(src);

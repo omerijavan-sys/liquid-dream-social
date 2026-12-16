@@ -1245,6 +1245,7 @@ export type Database = {
           likes_count: number
           location: string | null
           story_sticker: Json | null
+          music_sticker: Json | null
           link_url: string | null
           media_items: Json | null
           media_type: string | null
@@ -1277,6 +1278,7 @@ export type Database = {
           likes_count?: number
           location?: string | null
           story_sticker?: Json | null
+          music_sticker?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
@@ -1309,6 +1311,7 @@ export type Database = {
           likes_count?: number
           location?: string | null
           story_sticker?: Json | null
+          music_sticker?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
@@ -2902,6 +2905,13 @@ export type Database = {
       }
       prime_cancel: { Args: never; Returns: undefined }
       prime_subscribe: { Args: { _tier: string }; Returns: string }
+      prime_subscribe_for: { Args: { _tier: string; _for: string }; Returns: string }
+      prime_subscribe_many: { Args: { _tier: string; _for: string[] }; Returns: string }
+      account_link_code: { Args: never; Returns: string }
+      account_link_accept: { Args: { _code: string }; Returns: string }
+      account_unlink: { Args: { _other: string }; Returns: undefined }
+      is_linked_account: { Args: { _a: string; _b: string }; Returns: boolean }
+      my_linked_accounts: { Args: never; Returns: { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; premium_tier: string | null; premium_until: string | null }[] }
       prime_tier: { Args: { _user_id: string }; Returns: string }
       prime_tip: {
         Args: { _amount: number; _recipient: string }

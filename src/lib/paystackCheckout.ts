@@ -10,6 +10,8 @@ export type CheckoutBody = {
   add_card?: boolean;
   stream_id?: string;
   gift?: string;
+  /** Premium for accounts linked to yours (one month each). */
+  for_ids?: string[];
 };
 
 /** Error text from a failed edge function call. */

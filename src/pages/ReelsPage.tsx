@@ -136,6 +136,13 @@ const ReelsPage = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Map<number, HTMLVideoElement>>(new Map());
+  // Stable ref per reel for its song, so a song that plays alongside the video starts and stays in step with it.
+  const reelRefObjs = useRef(new Map<number, { readonly current: HTMLVideoElement | null }>());
+  const reelVideoRef = (i: number) => {
+    let o = reelRefObjs.current.get(i);
+    if (!o) { o = { get current() { return videoRefs.current.get(i) ?? null; } }; reelRefObjs.current.set(i, o); }
+    return o;
+  };
   const pageRef = useRef(0);
   const startIdRef = useRef<string | null>(new URLSearchParams(window.location.search).get("id"));
   const loadingRef = useRef(false);
@@ -746,7 +753,7 @@ const ReelsPage = () => {
                 </div>
                 {reel.caption && <div className="pointer-events-auto"><ReelCaption text={reel.caption} /></div>}
                 {reel.location && <p className="mt-1 flex items-center gap-1 text-[11px] text-white/75"><MapPin className="h-3 w-3" />{reel.location}</p>}
-                {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} /></div>}
+                {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} videoRef={reelVideoRef(i)} /></div>}
               </div>
 
               {/* Action rail, right: Instagram-sized icons; Tip and Aurora live in the ⋯ menu. */}
