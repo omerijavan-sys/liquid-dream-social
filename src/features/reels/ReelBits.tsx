@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import RichText from "@/components/RichText";
+import { activeCaption, type Caption } from "@/features/reels/captions";
 
 /** 1234 → "1.2K", 2500000 → "2.5M", like Instagram's counters. */
 export const formatCount = (n: number | null | undefined): string => {
@@ -64,6 +65,25 @@ export const ReelCaption = ({ text }: { text: string }) => {
     <div onClick={(e) => { e.stopPropagation(); if (long) setOpen((o) => !o); }} className="mt-1 text-xs text-white/90">
       <div className={open ? "max-h-40 overflow-y-auto" : "line-clamp-2"}><RichText text={text} /></div>
       {long && <button type="button" className="font-semibold text-white/70">{open ? "less" : "more"}</button>}
+    </div>
+  );
+};
+
+/** Subtitles for the active reel. Follows the video directly so playback doesn't re-render the whole feed. */
+export const ReelSubtitles = ({ video, captions }: { video: HTMLVideoElement | null; captions: Caption[] }) => {
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    if (!video) return;
+    const update = () => { const c = activeCaption(captions, video.currentTime); setLine(prev => (prev === (c?.text ?? null) ? prev : c?.text ?? null)); };
+    update();
+    video.addEventListener("timeupdate", update);
+    video.addEventListener("seeked", update);
+    return () => { video.removeEventListener("timeupdate", update); video.removeEventListener("seeked", update); };
+  }, [video, captions]);
+  if (!line) return null;
+  return (
+    <div aria-live="off" data-testid="reel-subtitle" className="pointer-events-none absolute inset-x-0 bottom-40 z-10 flex justify-center px-6">
+      <span className="max-w-[85%] rounded-lg bg-black/65 px-3 py-1.5 text-center text-sm font-semibold leading-snug text-white">{line}</span>
     </div>
   );
 };

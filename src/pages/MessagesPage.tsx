@@ -1,3 +1,4 @@
+import BlendButton from "@/features/blend/BlendButton";
 import { canListen, listen, type Listener } from "@/lib/auroraSpeech";
 import { mediaStorage } from "@/lib/mediaStorage";
 import InboxNotes from "@/features/messages/InboxNotes";
@@ -49,7 +50,7 @@ interface Message {
   created_at: string;
   read?: boolean;
   media_url?: string | null;
-  media_type?: "image" | "video" | "audio" | "post" | "reel" | "ppv" | "gif" | null;
+  media_type?: "image" | "video" | "audio" | "post" | "reel" | "ppv" | "gif" | "story_reply" | null;
   vanish?: boolean;
   ppv_item_id?: string | null;
   shared_ref?: string | null;
@@ -551,7 +552,7 @@ const MessagesPage = () => {
       vanish: vanishOn,
       ...(reply ? { reply_to: reply.id } : {}),
     } as never).select(MSG_COLS).single();
-    if (error) { setMsg(content); setReplyTo(reply); toast.error("Message not sent. Try again."); return; }
+    if (error) { setMsg(content); setReplyTo(reply); toast.error(/only gets messages from people they follow/i.test(error.message ?? "") ? "This person only gets messages from people they follow." : "Message not sent. Try again."); return; }
     if (data) setMessages(prev => prev.some(m => m.id === (data as Message).id) ? prev : [...prev, data as unknown as Message]);
   };
 
@@ -623,6 +624,7 @@ const MessagesPage = () => {
                     <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-primary/20 text-primary">AI ON</span>
                   )}
                 </button>
+                <BlendButton otherId={activeChat.user_id} />
                 <button onClick={() => void toggleVanish()} aria-label={vanishOn ? "Turn off vanish mode" : "Turn on vanish mode"} title="Vanish mode" className={`depth-press w-8 h-8 rounded-full flex items-center justify-center ${vanishOn ? "bg-violet-500 text-white" : "liquid-glass-subtle text-foreground"}`}>
                   <Ghost className="w-4 h-4" />
                 </button>
@@ -692,6 +694,16 @@ const MessagesPage = () => {
                     {m.media_type === "gif" && m.media_url && <img src={m.media_url} alt="GIF" loading="lazy" className="mb-1 max-h-56 rounded-xl" />}
                     {m.media_type === "video" && m.media_url && <video src={m.media_url} controls playsInline preload="none" className="mb-1 max-h-64 rounded-xl" />}
                     {m.media_type === "audio" && m.media_url && <><audio src={m.media_url} controls className="h-10 max-w-full" /><VoiceNoteText url={m.media_url} /></>}
+                    {m.media_type === "story_reply" && (
+                      <div className="mb-1 flex items-center gap-2 text-[11px] text-white/70">
+                        <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black/30" data-testid="story-reply-preview">
+                          {m.media_url && (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(m.media_url)
+                            ? <VideoThumb src={m.media_url} className="h-full w-full object-cover" />
+                            : <img src={m.media_url} alt="Story" loading="lazy" className="h-full w-full object-cover" />)}
+                        </div>
+                        <span>{m.sender_id === user?.id ? "You replied to their story" : "Replied to your story"}</span>
+                      </div>
+                    )}
                     {(m.media_type === "post" || m.media_type === "reel") && (
                       <button
                         onClick={() => navigate(m.media_type === "reel" ? `/reels?r=${m.shared_ref}` : `/?post=${m.shared_ref}`)}

@@ -972,6 +972,36 @@ export type Database = {
         }
         Relationships: []
       }
+      blends: {
+        Row: { id: string; user_a: string; user_b: string; invited_by: string; status: string; created_at: string; answered_at: string | null }
+        Insert: { id?: string; user_a: string; user_b: string; invited_by: string; status?: string; created_at?: string; answered_at?: string | null }
+        Update: { id?: string; user_a?: string; user_b?: string; invited_by?: string; status?: string; created_at?: string; answered_at?: string | null }
+        Relationships: []
+      }
+      fundraisers: {
+        Row: { id: string; organizer_id: string; title: string; story: string; goal_kes: number; ends_at: string; status: string; raised_kes: number; donors_count: number; created_at: string }
+        Insert: { id?: string; organizer_id: string; title: string; story: string; goal_kes: number; ends_at: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
+        Update: { id?: string; organizer_id?: string; title?: string; story?: string; goal_kes?: number; ends_at?: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
+        Relationships: []
+      }
+      fundraiser_donations: {
+        Row: { id: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous: boolean; message: string | null; created_at: string }
+        Insert: { id?: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous?: boolean; message?: string | null; created_at?: string }
+        Update: { id?: string; fundraiser_id?: string; donor_id?: string; reference?: string; amount_kes?: number; anonymous?: boolean; message?: string | null; created_at?: string }
+        Relationships: []
+      }
+      map_sharing: {
+        Row: { user_id: string; enabled: boolean; ghost: boolean; expires_at: string | null; lat: number | null; lng: number | null; updated_at: string }
+        Insert: { user_id: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
+        Update: { user_id?: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
+        Relationships: []
+      }
+      map_viewers: {
+        Row: { owner_id: string; viewer_id: string; created_at: string }
+        Insert: { owner_id: string; viewer_id: string; created_at?: string }
+        Update: { owner_id?: string; viewer_id?: string; created_at?: string }
+        Relationships: []
+      }
       notifications: {
         Row: {
           actor_id: string | null
@@ -1232,6 +1262,8 @@ export type Database = {
       }
       posts: {
         Row: {
+          grid_order: number | null
+          sensitivity: number
           alt_text: string | null
           archived_at: string | null
           pinned_at: string | null
@@ -1266,6 +1298,8 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          grid_order?: number | null
+          sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
           pinned_at?: string | null
@@ -1300,6 +1334,8 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          grid_order?: number | null
+          sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
           pinned_at?: string | null
@@ -1774,7 +1810,15 @@ export type Database = {
       }
       reels: {
         Row: {
+          is_trial: boolean
+          trial_shared_at: string | null
+          sensitivity: number
           allow_comments: boolean
+          allow_remix: boolean
+          captions: Json | null
+          remix_credit_user: string | null
+          remix_mode: string | null
+          remix_of: string | null
           allow_download: boolean
           caption: string | null
           created_at: string
@@ -1798,7 +1842,15 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          is_trial?: boolean
+          trial_shared_at?: string | null
+          sensitivity?: number
           allow_comments?: boolean
+          allow_remix?: boolean
+          captions?: Json | null
+          remix_credit_user?: string | null
+          remix_mode?: string | null
+          remix_of?: string | null
           allow_download?: boolean
           caption?: string | null
           created_at?: string
@@ -1822,7 +1874,15 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          is_trial?: boolean
+          trial_shared_at?: string | null
+          sensitivity?: number
           allow_comments?: boolean
+          allow_remix?: boolean
+          captions?: Json | null
+          remix_credit_user?: string | null
+          remix_mode?: string | null
+          remix_of?: string | null
           allow_download?: boolean
           caption?: string | null
           created_at?: string
@@ -2256,6 +2316,18 @@ export type Database = {
           reason?: string | null
           user_id?: string
         }
+        Relationships: []
+      }
+      teen_controls: {
+        Row: { content_level: string; daily_limit_minutes: number; dm_policy: string; quiet_from: string; quiet_on: boolean; quiet_to: string; teen_id: string; updated_at: string; updated_by: string | null }
+        Insert: { content_level?: string; daily_limit_minutes?: number; dm_policy?: string; quiet_from?: string; quiet_on?: boolean; quiet_to?: string; teen_id: string; updated_at?: string; updated_by?: string | null }
+        Update: { content_level?: string; daily_limit_minutes?: number; dm_policy?: string; quiet_from?: string; quiet_on?: boolean; quiet_to?: string; teen_id?: string; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
+      parent_links: {
+        Row: { created_at: string; parent_id: string; teen_id: string }
+        Insert: { created_at?: string; parent_id: string; teen_id: string }
+        Update: { created_at?: string; parent_id?: string; teen_id?: string }
         Relationships: []
       }
       user_blocks: {
@@ -2928,6 +3000,32 @@ export type Database = {
         }[]
       }
       remove_follower: { Args: { p_follower: string }; Returns: undefined }
+      set_grid_order: { Args: { _ids: string[] }; Returns: undefined }
+      start_map_sharing: { Args: { _hours: number }; Returns: string }
+      update_my_location: { Args: { _lat: number; _lng: number }; Returns: undefined }
+      set_map_ghost: { Args: { _on: boolean }; Returns: undefined }
+      stop_map_sharing: { Args: Record<PropertyKey, never>; Returns: undefined }
+      set_map_viewers: { Args: { _viewers: string[] }; Returns: undefined }
+      my_map_state: { Args: Record<PropertyKey, never>; Returns: { enabled: boolean; ghost: boolean; expires_at: string | null; viewers: string[] }[] }
+      friend_map_feed: { Args: Record<PropertyKey, never>; Returns: { user_id: string; lat: number; lng: number; updated_at: string; expires_at: string }[] }
+      invite_blend: { Args: { _user: string }; Returns: string }
+      answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
+      leave_blend: { Args: { _id: string }; Returns: undefined }
+      blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
+      my_fundraiser_eligibility: { Args: Record<PropertyKey, never>; Returns: string | null }
+      create_fundraiser: { Args: { _title: string; _story: string; _goal: number; _days: number }; Returns: string }
+      update_fundraiser: { Args: { _id: string; _title: string | null; _story: string | null; _goal: number | null }; Returns: undefined }
+      end_fundraiser: { Args: { _id: string }; Returns: undefined }
+      admin_set_fundraiser_status: { Args: { _id: string; _status: string }; Returns: undefined }
+      fundraiser_donors: { Args: { _id: string; _limit?: number }; Returns: { donor_id: string | null; amount_kes: number; message: string | null; created_at: string }[] }
+      memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
+      create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
+      accept_parent_invite: { Args: { _code: string }; Returns: string | null }
+      end_supervision: { Args: { _teen: string }; Returns: undefined }
+      set_my_date_of_birth: { Args: { _dob: string }; Returns: undefined }
+      my_age_status: { Args: Record<PropertyKey, never>; Returns: { has_dob: boolean; is_teen: boolean; is_adult: boolean }[] }
+      set_teen_controls: { Args: { _teen: string; _daily_limit: number; _quiet_on: boolean; _quiet_from: string; _quiet_to: string; _dm_policy: string; _content_level: string }; Returns: undefined }
+      teen_follow_overview: { Args: { _teen: string }; Returns: { kind: string; user_id: string; username: string | null; display_name: string | null; avatar_url: string | null }[] }
       set_comment_pin: { Args: { p_comment: string; p_pinned: boolean }; Returns: undefined }
       is_private_account: { Args: { p_user: string }; Returns: boolean }
       register_post_view: { Args: { _post_id: string }; Returns: number }

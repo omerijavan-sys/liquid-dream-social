@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { readTeenState } from "@/features/teen/teen";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Loader2, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { Download, Loader2, Lock, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { LIST_LABEL, listPeople, personName, searchPeople, setOnList, type Perso
 import { getStoryArchive, type StoryItem } from "@/features/stories/storyData";
 import { isVideoMedia } from "@/utils/media";
 import { readPreference, savePreference } from "@/utils/preferences";
-import { TIME_PREFS_KEY, readTimePrefs, todayMinutes, type TimePrefs } from "@/features/settings/timeManagement";
+import { TIME_PREFS_KEY, readRawTimePrefs, readTimePrefs, todayMinutes, type TimePrefs } from "@/features/settings/timeManagement";
 
 const card = "liquid-glass relative z-10 rounded-2xl p-4";
 const errText = (e: unknown, fallback: string) => (e as { message?: string })?.message || fallback;
@@ -316,7 +317,8 @@ export const YourActivityPanel = () => {
 
 /** Daily limit and quiet mode. Kept on this device, like Instagram's time management. */
 export const TimeManagementPanel = () => {
-  const [prefs, setPrefs] = useState<TimePrefs>(readTimePrefs);
+  const [prefs, setPrefs] = useState<TimePrefs>(readRawTimePrefs);
+  const parent = readTeenState()?.controls;
   const update = (patch: Partial<TimePrefs>) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
@@ -325,6 +327,12 @@ export const TimeManagementPanel = () => {
   };
   return (
     <div className="space-y-3">
+      {parent && (parent.daily_limit_minutes > 0 || parent.quiet_on) && (
+        <div className={`${card} flex items-start gap-2`} role="note">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">Set by your parent: {parent.daily_limit_minutes > 0 ? `daily limit ${parent.daily_limit_minutes} min` : "no daily limit"}{parent.quiet_on ? `, quiet hours ${parent.quiet_from} to ${parent.quiet_to}` : ""}. You can set stricter limits for yourself below.</p>
+        </div>
+      )}
       <div className={card}>
         <p className="text-sm font-semibold text-foreground">Daily limit</p>
         <p className="mb-3 text-xs text-muted-foreground">Get a reminder to close Primegram once you've spent this long today. Today: {todayMinutes()} min.</p>

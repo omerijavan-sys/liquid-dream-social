@@ -1,4 +1,5 @@
 import VerifiedBadge from "@/components/VerifiedBadge";
+import { readSensitiveLevel, syncSensitiveLevelFromAccount, withSensitivityLimit } from "@/features/settings/sensitiveContent";
 import { useState, useEffect } from "react";
 import { levelOfProfile } from "@/lib/premium";
 import { askAurora } from "@/services/auroraChatAi";
@@ -47,11 +48,14 @@ const SearchPage = () => {
   const [postResults, setPostResults] = useState<any[]>([]);
 
   useEffect(() => {
-    let qb = supabase.from("posts").select("*").neq("media_type", "story");
-    if (readContentPrefs().safeSearch) qb = qb.eq("is_adult", false);
-    qb.order("created_at", { ascending: false }).limit(60)
-      .then(async ({ data }) => setPostResults(await dropDeadMedia(data || [], postMediaUrls)));
-  }, []);
+    void (async () => {
+      const level = user ? await syncSensitiveLevelFromAccount(user.id) : readSensitiveLevel();
+      let qb = supabase.from("posts").select("*").neq("media_type", "story");
+      if (readContentPrefs().safeSearch) qb = qb.eq("is_adult", false);
+      const { data } = await withSensitivityLimit(qb, level).order("created_at", { ascending: false }).limit(60);
+      setPostResults(await dropDeadMedia(data || [], postMediaUrls));
+    })();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Suggestions while typing: people whose username or name starts with (or contains) what was typed.
   type Sug = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified?: boolean | null; is_official?: boolean | null; badge?: string | null; premium_tier?: string | null; premium_until?: string | null };
@@ -87,9 +91,9 @@ const SearchPage = () => {
     }
     const [{ data }, { data: posts }] = await Promise.all([
       supabase.from("profiles").select("*").or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).limit(20),
-      (readContentPrefs().safeSearch
+      withSensitivityLimit(readContentPrefs().safeSearch
         ? supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false)
-        : supabase.from("posts").select("*").neq("media_type", "story")
+        : supabase.from("posts").select("*").neq("media_type", "story"), readSensitiveLevel()
       ).ilike("caption", `%${q}%`).order("created_at", { ascending: false }).limit(60),
     ]);
     setResults(featureUltra(data || []));
@@ -104,7 +108,7 @@ const SearchPage = () => {
           setAiTerms(terms);
           let qb = supabase.from("posts").select("*").neq("media_type", "story");
           if (readContentPrefs().safeSearch) qb = qb.eq("is_adult", false);
-          const { data: more } = await qb.or(terms.map((t) => `caption.ilike.%${t}%`).join(",")).order("created_at", { ascending: false }).limit(60);
+          const { data: more } = await withSensitivityLimit(qb, readSensitiveLevel()).or(terms.map((t) => `caption.ilike.%${t}%`).join(",")).order("created_at", { ascending: false }).limit(60);
           const seen = new Set(found.map((x) => x.id));
           found = [...found, ...(more ?? []).filter((x) => !seen.has(x.id))];
           if (!(data || []).length) setMode("posts");

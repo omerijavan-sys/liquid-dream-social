@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { clampTeenLevel, readTeenState } from "@/features/teen/teen";
+import { SENSITIVE_LEVELS, type SensitiveLevel } from "@/features/settings/sensitiveContent";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -329,22 +331,28 @@ export const WalletShortcut = () => {
 };
 
 // ---------- Content, captions & search ----------
-export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; shakeToReport: boolean; doubleTapLike: boolean };
-export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, shakeToReport: true, doubleTapLike: true };
+export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; memoriesOn: boolean; sensitiveContent: SensitiveLevel; shakeToReport: boolean; doubleTapLike: boolean };
+export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, memoriesOn: true, sensitiveContent: "standard", shakeToReport: true, doubleTapLike: true };
 export const readContentPrefs = (): ContentPrefs => {
   try { return { ...CONTENT_DEFAULTS, ...JSON.parse(localStorage.getItem("primegram-content-prefs") || "{}") }; } catch { return CONTENT_DEFAULTS; }
+};
+
+/** Save a change to the content preferences (this device, and the account when signed in). Returns the full prefs. */
+export const saveContentPrefs = (patch: Partial<ContentPrefs>, userId?: string): ContentPrefs => {
+  const next = { ...readContentPrefs(), ...patch };
+  localStorage.setItem("primegram-content-prefs", JSON.stringify(next));
+  window.dispatchEvent(new Event("primegram:content-prefs"));
+  if (userId) void supabase.from("user_settings").upsert({ user_id: userId, prefs: next } as any).then(() => {});
+  return next;
 };
 
 export const ContentPanel = () => {
   const { user } = useAuth();
   const [prefs, setPrefs] = useState<ContentPrefs>(readContentPrefs);
-  const update = (patch: Partial<ContentPrefs>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    localStorage.setItem("primegram-content-prefs", JSON.stringify(next));
-    window.dispatchEvent(new Event("primegram:content-prefs"));
-    if (user) void supabase.from("user_settings").upsert({ user_id: user.id, prefs: next } as any).then(() => {});
-  };
+  const update = (patch: Partial<ContentPrefs>) => setPrefs(saveContentPrefs(patch, user?.id));
+  const teenLock = readTeenState();
+  const teenAllows = (l: SensitiveLevel) => l === "less" || (l === "standard" && teenLock?.controls?.content_level === "standard");
+  const shownLevel = clampTeenLevel(prefs.sensitiveContent);
   const Row = ({ title, desc, k }: { title: string; desc: string; k: keyof ContentPrefs }) => (
     <div className={`${card} flex items-center gap-3`}>
       <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-foreground">{title}</p><p className="text-caption text-muted-foreground">{desc}</p></div>
@@ -353,7 +361,25 @@ export const ContentPanel = () => {
   );
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Sensitive content control</p>
+      <div className={card}>
+        <p className="text-sm font-semibold text-foreground">What you see in Explore and Reels</p>
+        <p className="text-caption text-muted-foreground">Creators label posts and reels that may upset some people. Choose how much of that shows up in what Primegram recommends. People you follow aren't affected.</p>
+        <div role="radiogroup" aria-label="Sensitive content control" className="mt-3 grid grid-cols-3 gap-2">
+          {SENSITIVE_LEVELS.map(l => {
+            const locked = teenLock !== null && !teenAllows(l.value);
+            return (
+              <button key={l.value} type="button" role="radio" aria-checked={shownLevel === l.value} disabled={locked} onClick={() => update({ sensitiveContent: l.value })}
+                className={`rounded-xl border px-2 py-2 text-sm font-semibold disabled:opacity-50 ${shownLevel === l.value ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground"}`}>{l.label}</button>
+            );
+          })}
+        </div>
+        {teenLock !== null && <p className="mt-2 flex items-center gap-1.5 text-caption text-muted-foreground" role="note"><Lock className="h-3.5 w-3.5" />{teenLock.controls?.content_level === "standard" ? "Teen accounts can choose Less or Standard." : "Teen accounts see less sensitive content. A parent can change this."}</p>}
+        <p className="mt-2 text-caption text-muted-foreground" aria-live="polite">{SENSITIVE_LEVELS.find(l => l.value === shownLevel)?.desc}</p>
+      </div>
+      <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Memories</p>
+      <Row k="memoriesOn" title="Show memories" desc="On this day: your own posts, stories and reels from earlier years appear on Home. Only you see them" />
+      <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
       <Row k="aiCaptions" title="AI caption suggestions" desc="Show a ✨ Suggest caption button when you create a post" />
       <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Search</p>
       <Row k="safeSearch" title="Safe search" desc="Hide sensitive posts from search results" />
@@ -369,6 +395,8 @@ export const ContentPanel = () => {
       <Row k="shakeToReport" title="Shake to report" desc="Shake your phone while watching a reel to report it" />
       <Row k="reelDefaultComments" title="Allow comments by default" desc="Pre-selected when you post a reel" />
       <Row k="reelDefaultDownload" title="Allow downloads by default" desc="Pre-selected when you post a reel" />
+      <Row k="reelCaptions" title="Show captions on reels" desc="Subtitles from the creator's speech, when a reel has them" />
+      <Row k="reelDefaultRemix" title="Allow Remix by default" desc="Let others record new reels side by side with yours. You can turn it off per reel" />
     </div>
   );
 };

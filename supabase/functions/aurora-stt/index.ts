@@ -6,7 +6,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  */
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-want-segments",
 };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const hits = new Map<string, number[]>();
@@ -37,14 +37,24 @@ Deno.serve(async (req) => {
     const form = new FormData();
     form.append("file", new Blob([audio], { type }), `speech.${ext}`);
     form.append("model", "whisper-large-v3-turbo");
-    form.append("response_format", "json");
+    // Reel captions ask for timed lines (x-want-segments); everything else still gets plain text.
+    const wantSegments = req.headers.get("x-want-segments") === "1";
+    form.append("response_format", wantSegments ? "verbose_json" : "json");
     form.append("temperature", "0");
     const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     if (!r.ok) {
       console.error("stt failed", r.status, (await r.text()).slice(0, 200));
       return json({ error: r.status === 429 ? "Voice is busy. Try again in a moment." : "Couldn't understand the audio." }, r.status === 429 ? 429 : 502);
     }
-    const text = String((await r.json()).text ?? "").trim();
+    const body = await r.json();
+    const text = String(body.text ?? "").trim();
+    if (wantSegments) {
+      const segments = (Array.isArray(body.segments) ? body.segments : [])
+        .map((g: { start?: number; end?: number; text?: string; no_speech_prob?: number }) => ({ start: g.start, end: g.end, text: String(g.text ?? "").trim(), quiet: (g.no_speech_prob ?? 0) > 0.6 }))
+        .filter((g: { text: string; quiet: boolean }) => g.text && !g.quiet && !GHOSTS.test(g.text))
+        .map(({ start, end, text }: { start?: number; end?: number; text: string }) => ({ start, end, text }));
+      return json({ text: GHOSTS.test(text) ? "" : text, segments });
+    }
     return json({ text: GHOSTS.test(text) ? "" : text });
   } catch (e) {
     console.error("stt error", e);

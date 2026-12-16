@@ -11,6 +11,7 @@ import { listIds } from "@/lib/people";
 import { supabase as sb } from "@/integrations/supabase/client";
 import { useCoverBackfill } from "@/hooks/useCoverBackfill";
 import StoriesBar from "@/components/StoriesBar";
+import MemoriesCard from "@/features/memories/MemoriesCard";
 import UploadStrip from "@/components/UploadStrip";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import FloatingActions from "@/components/FloatingActions";
@@ -263,6 +264,7 @@ const Index = () => {
         <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
+        <MemoriesCard />
         <UploadStrip />
         {feedMode !== "for_you" && (
           <div className="flex items-center justify-between px-4 pb-2 pt-1">

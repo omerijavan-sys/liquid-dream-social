@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensitiveContent";
 import { AtSign, CalendarClock, ChevronDown, Lock, MapPin, Settings2, ShoppingBag, Type, Users, X } from "lucide-react";
 import { formatKes, myProducts, type Product } from "@/features/shop/shop";
 import { Switch } from "@/components/ui/switch";
 import { personName, searchPeople, type Person } from "@/lib/people";
 
-export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string; collabs: Person[]; products: string[] };
-export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false, scheduleAt: "", collabs: [], products: [] };
+export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string; collabs: Person[]; products: string[]; sensitivity: Sensitivity };
+export const EMPTY_EXTRAS: ComposerExtrasValue = { tags: [], location: "", altText: "", hideLikes: false, commentsOff: false, scheduleAt: "", collabs: [], products: [], sensitivity: 0 };
 
 /** datetime-local value for a Date, in local time. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -147,6 +148,12 @@ const ComposerExtras = ({ value, onChange, hasMedia, me, canSchedule = false, on
           <label className="flex items-center justify-between gap-3 text-sm text-foreground">
             <span>Hide like count<span className="block text-xs text-muted-foreground">Only you will see the number of likes.</span></span>
             <Switch checked={value.hideLikes} onCheckedChange={(v) => set({ hideLikes: v })} aria-label="Hide like count" />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+            <span>Sensitive content label<span className="block text-xs text-muted-foreground">{SENSITIVITY_LABELS[value.sensitivity].desc}. People who chose to see less sensitive content won't be shown this in Explore.</span></span>
+            <select value={value.sensitivity} onChange={(e) => set({ sensitivity: Number(e.target.value) as Sensitivity })} aria-label="Sensitive content label" className="rounded-lg bg-secondary/60 px-2 py-1 text-sm">
+              {SENSITIVITY_LABELS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
           </label>
           <label className="flex items-center justify-between gap-3 text-sm text-foreground">
             <span>Turn off commenting<span className="block text-xs text-muted-foreground">You can change this later from the post's ⋯ menu.</span></span>

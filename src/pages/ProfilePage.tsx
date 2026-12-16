@@ -23,6 +23,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import ListeningNow from "@/components/ListeningNow";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { orderProfilePosts, saveGridOrder, withGridOrder } from "@/features/profile/gridOrder";
+import ReorderGrid, { type ReorderItem } from "@/features/profile/ReorderGrid";
 import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import VerificationBadges from "@/components/VerificationBadges";
@@ -59,6 +61,19 @@ const ProfilePage = () => {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
+  // Reorder mode: the owner's unpinned posts in the order being arranged (null when not reordering).
+  const [arranging, setArranging] = useState<ReorderItem[] | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const startArranging = () => setArranging(posts.filter(p => !p.pinned_at).map(p => ({ id: p.id, media_url: p.media_url, media_type: p.media_type, thumbnail_url: p.thumbnail_url })));
+  const finishArranging = async (ids: string[]) => {
+    setSavingOrder(true);
+    const ok = await saveGridOrder(ids);
+    setSavingOrder(false);
+    if (!ok) { toast.error("Couldn't save the new order. Try again."); return; }
+    setPosts(prev => orderProfilePosts(ids.length ? withGridOrder(prev, ids) : prev.map(p => ({ ...p, grid_order: null }))));
+    setArranging(null);
+    toast.success(ids.length ? "Your grid is rearranged" : "Your grid is back to newest first");
+  };
   const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked" | "shop" | "aura">(() => {
     const t = new URLSearchParams(location.search).get("tab");
     return t === "reels" || t === "saved" || t === "tagged" || t === "shop" || t === "aura" ? t : "posts";
@@ -90,7 +105,7 @@ const ProfilePage = () => {
     const load = async () => {
       if (tab === "reels") {
         const tb = (n: string) => (supabase.from as unknown as (t: string) => any)(n); // eslint-disable-line @typescript-eslint/no-explicit-any
-        const cols = "id, video_url, caption, thumbnail_url, views_count";
+        const cols = "id, video_url, caption, thumbnail_url, views_count, is_trial";
         const [{ data }, { data: rp }] = await Promise.all([supabase.from("reels").select(cols).eq("user_id", user.id).order("created_at", { ascending: false }), tb("reel_reposts").select("reel_id").eq("user_id", user.id)]);
         const rids: string[] = (rp || []).map((r: { reel_id: string }) => r.reel_id);
         const { data: reposted } = rids.length ? await supabase.from("reels").select(cols).in("id", rids) : { data: [] as typeof data };
@@ -159,8 +174,7 @@ const ProfilePage = () => {
         .order("created_at", { ascending: false })
         .limit(300);
       // Archived posts live in Settings › Archive; pinned posts (up to 3) come first, like on Instagram.
-      const visible = (userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at)
-        .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
+      const visible = orderProfilePosts((userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at));
       setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(user.id).catch(() => []) as typeof visible), postMediaUrls));
       const { count } = await supabase.from("reels").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("source_post_id", null);
       setReelTotal(count ?? 0);
@@ -368,7 +382,21 @@ const ProfilePage = () => {
           </button>
           )}
         </div>
+      ) : tab === "posts" && arranging ? (
+        <div>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <p className="min-w-0 flex-1 text-xs text-white/70">Drag the handle on a post to move it, or use the arrow keys. Pinned posts stay first.</p>
+            <button type="button" disabled={savingOrder} onClick={() => setArranging(null)} className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white">Cancel</button>
+            <button type="button" disabled={savingOrder} onClick={() => void finishArranging(arranging.map(a => a.id))} className="rounded-full bg-amber-200 px-3 py-1 text-xs font-semibold text-black disabled:opacity-60">{savingOrder ? "Saving…" : "Done"}</button>
+          </div>
+          <ReorderGrid items={arranging} onChange={setArranging} />
+          <button type="button" disabled={savingOrder} onClick={() => void finishArranging([])} className="mx-auto my-3 block text-xs text-white/60 underline">Put newest first again</button>
+        </div>
       ) : (
+        <div>
+          {tab === "posts" && posts.filter(p => !p.pinned_at).length > 1 && (
+            <div className="flex justify-end px-3 pt-2"><button type="button" onClick={startArranging} className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white">Reorder posts</button></div>
+          )}
         <div className="prime-profile-grid grid grid-cols-3 gap-0.5 p-0.5">
           {shown.map((post, i) => (
             <motion.button type="button" key={post.id} onClick={() => (tab === "reels" ? setSelectedReelId(post.id) : tab === "posts" ? setSelectedPostId(post.id) : setSelectedMedia(post))} aria-label={`View ${post.media_type === "video" ? "reel" : "post"}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.05 }} className="aspect-square relative overflow-hidden">
@@ -378,10 +406,12 @@ const ProfilePage = () => {
                 <img src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
               )}
               {tab === "posts" && post.created_at && Date.parse(post.created_at) > Date.now() + 60_000 && <span className="absolute inset-x-0 top-0 bg-black/60 py-0.5 text-center text-[10px] font-semibold text-white">Scheduled · {new Date(post.created_at).toLocaleDateString()}</span>}
+              {tab === "reels" && post.is_trial && <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">Trial</span>}
               {tab === "posts" && post.pinned_at ? <Pin className="absolute right-2 top-2 h-4 w-4 rotate-45 fill-white text-white drop-shadow" aria-label="Pinned" /> : post.media_type === "video" && <Film className="absolute right-2 top-2 h-4 w-4 text-white drop-shadow" />}
               <span className="absolute bottom-1 left-1.5 flex items-center gap-1 text-[10px] font-semibold text-white drop-shadow"><Eye className="h-3 w-3" />{(post.views_count ?? 0).toLocaleString()}</span>
             </motion.button>
           ))}
+        </div>
         </div>
       )}
       <ProfileAvatarPreview open={avatarOpen} onOpenChange={setAvatarOpen} src={profile?.avatar_url} name={profile?.display_name || profile?.username} glowStyle={glow} />

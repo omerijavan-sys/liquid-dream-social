@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import DualCameraRecorder from "@/features/reels/DualCameraRecorder";
 import PostAsPicker from "@/components/PostAsPicker";
 import ComposerExtras, { EMPTY_EXTRAS, type ComposerExtrasValue } from "@/components/ComposerExtras";
 import { usePremium } from "@/lib/premium";
@@ -23,6 +24,7 @@ import {
   Zap,
   ZapOff,
   Grid3x3,
+  Columns2,
   Timer,
   SlidersHorizontal,
 } from "lucide-react";
@@ -94,6 +96,7 @@ const CreatePostPage = () => {
   const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [showStickers, setShowStickers] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
+  const [dualOpen, setDualOpen] = useState(false); // the page camera is released while Dual uses both cameras
   const [recording, setRecording] = useState(false);
   const [recordSecs, setRecordSecs] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -206,7 +209,7 @@ const CreatePostPage = () => {
 
   // Start/stop camera
   useEffect(() => {
-    if (mode !== "camera" || preview) return;
+    if (mode !== "camera" || preview || dualOpen) return;
     let cancelled = false;
 
     const start = async () => {
@@ -241,7 +244,7 @@ const CreatePostPage = () => {
       streamRef.current = null;
       if (recordingFrameRef.current) cancelAnimationFrame(recordingFrameRef.current);
     };
-  }, [mode, facing, preview]);
+  }, [mode, facing, preview, dualOpen]);
 
   // ---- Infinite live zoom (1x → 500x) ----
   const MAX_ZOOM = 500;
@@ -627,6 +630,7 @@ const CreatePostPage = () => {
         hide_likes: snap.extras.hideLikes,
         ...(snap.groupId ? { group_id: snap.groupId } : {}),
         allow_comments: !snap.extras.commentsOff,
+        sensitivity: snap.extras.sensitivity,
         ...(snap.file && snap.extras.altText.trim() ? { alt_text: snap.extras.altText.trim() } : {}),
         ...(snap.scheduledFor ? { created_at: snap.scheduledFor } : {}),
       } as any).select("id").single();
@@ -722,6 +726,11 @@ const CreatePostPage = () => {
       </div>
 
       <canvas ref={canvasRef} className="hidden" />
+      {dualOpen && (
+        <DualCameraRecorder onClose={() => setDualOpen(false)} onDone={(f) => {
+          setDualOpen(false); setFile(f); setPreview(URL.createObjectURL(f)); setMediaType("video");
+        }} />
+      )}
       <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} />
       {fullEditor && file && <MediaEditor files={[file]} mode="post" groupId={postAs} onClose={() => { setFullEditor(false); resetMedia(); }} />}
 
@@ -996,6 +1005,7 @@ const CreatePostPage = () => {
               <div className="absolute right-2 top-16 z-20 flex flex-col items-center gap-4 drop-shadow-[0_1px_3px_rgba(0,0,0,.9)]">
                 {([
                   { key: "flip", label: "Flip", icon: RotateCcw, on: false, onClick: () => setFacing((f) => (f === "user" ? "environment" : "user")), show: true },
+                  { key: "dual", label: "Dual", icon: Columns2, on: false, onClick: () => setDualOpen(true), show: !recording },
                   { key: "flash", label: "Flash", icon: flash ? Zap : ZapOff, on: flash, onClick: () => setFlash((v) => !v), show: torchOk },
                   { key: "timer", label: timerSecs ? `${timerSecs}s` : "Timer", icon: Timer, on: timerSecs > 0, onClick: () => setTimerSecs((t) => (t === 0 ? 3 : t === 3 ? 10 : 0)), show: !recording },
                   { key: "filters", label: "Filters", icon: Sparkles, on: showFilters, onClick: () => setShowFilters((v) => !v), show: true },

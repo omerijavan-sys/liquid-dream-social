@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { readPreference, savePreference } from "@/utils/preferences";
+import { applyTeenTimeLimits } from "@/features/teen/teen";
 
 /**
  * Time management, like Instagram's: counts the time the app is in the foreground on this device,
@@ -18,7 +19,10 @@ export type TimePrefs = {
 };
 const DEFAULTS: TimePrefs = { dailyLimit: 0, quietOn: false, quietFrom: "22:00", quietTo: "07:00", breakReminder: false, usage: {} };
 
-export const readTimePrefs = (): TimePrefs => ({ ...DEFAULTS, ...readPreference<Partial<TimePrefs>>(TIME_PREFS_KEY, {}) });
+/** What this person saved themselves. */
+export const readRawTimePrefs = (): TimePrefs => ({ ...DEFAULTS, ...readPreference<Partial<TimePrefs>>(TIME_PREFS_KEY, {}) });
+/** What applies: their own settings, tightened by a parent's limits on a teen account. */
+export const readTimePrefs = (): TimePrefs => applyTeenTimeLimits(readRawTimePrefs());
 const today = () => new Date().toISOString().slice(0, 10);
 export const todayMinutes = () => Math.round((readTimePrefs().usage[today()] ?? 0) / 60);
 
@@ -40,6 +44,7 @@ export const TimeManagementWatcher = () => {
     if (inQuietHours()) toast("Quiet mode is on", { description: "Notifications are muted until your quiet hours end." });
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") { streak = 0; return; }
+      const raw = readRawTimePrefs();
       const prefs = readTimePrefs();
       const day = today();
       const used = (prefs.usage[day] ?? 0) + TICK;
@@ -50,7 +55,7 @@ export const TimeManagementWatcher = () => {
         remindedOn = day;
         toast("You've reached your daily limit", { description: `You've spent ${prefs.dailyLimit} minutes on Primegram today. Time for a break?`, duration: 10000 });
       }
-      savePreference(TIME_PREFS_KEY, { ...prefs, usage, remindedOn });
+      savePreference(TIME_PREFS_KEY, { ...raw, usage, remindedOn }); // never save a parent's limits as the teen's own choice
       streak += TICK;
       if (prefs.breakReminder && streak >= 20 * 60) {
         streak = 0;

@@ -1,4 +1,5 @@
 import AdminUserSheet from "@/features/admin/AdminUserSheet";
+import { orderProfilePosts } from "@/features/profile/gridOrder";
 import { ProfileLinksView, asLinks } from "@/components/ProfileLinks";
 import PullToRefresh from "@/components/PullToRefresh";
 import { useRoles } from "@/hooks/useRole";
@@ -198,8 +199,7 @@ const PublicProfilePage = () => {
         void (supabase.from("profile_visits" as never) as any).upsert({ profile_id: userId, viewer_id: user.id }, { onConflict: "profile_id,viewer_id,day", ignoreDuplicates: true }).then(() => undefined, () => undefined);
       }
       // Archived posts are the owner's only; up to 3 pinned posts come first.
-      const visible = (postsRes.data ?? []).filter((p: { archived_at?: string | null }) => !p.archived_at)
-        .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));
+      const visible = orderProfilePosts((postsRes.data ?? []).filter((p: { archived_at?: string | null }) => !p.archived_at));
       setPosts(await dropDeadMedia(withCollabPosts(visible, await collabPostsOf(userId).catch(() => []) as typeof visible), postMediaUrls));
       setFollowsYou(!!followsYouRes.data);
       setFollowers(followersRes.count ?? 0);

@@ -4,12 +4,14 @@ import {
 } from "../_shared/paystack.ts";
 
 const GROUP_VERIFY_KES = 100;
-const TYPES = ["tip", "subscription", "topup", "group_verify", "premium", "gift"];
+const TYPES = ["tip", "subscription", "topup", "group_verify", "premium", "gift", "fundraiser"];
+const FUNDRAISER_MIN_KES = 50;
 
 /**
  * Starts a Paystack checkout.
  *  - gift: a live gift, split with the host's subaccount: 5% to Primegram (0% for founding creators).
  *  - tip / subscription: split with the creator's Paystack subaccount, so their share settles to their M-Pesa or bank.
+ *  - fundraiser: a donation, split with the organizer's subaccount like a tip (10% to Primegram). Only while the fundraiser is active.
  *  - topup: buys Prime Coins (whole coins, 1 coin = 50 KES), paid to Primegram's own account.
  *  - premium: a Premium tier or app icons. By card it becomes a monthly Paystack subscription on that card;
  *    by M-Pesa it is one month.
@@ -40,6 +42,9 @@ Deno.serve(async (req) => {
     let streamId: string | null = null;
     let giftRate = 0;
     let forIds: string[] | null = null;
+    let fundraiserId: string | null = null;
+    let anonymous = false;
+    let donorMessage: string | null = null;
 
     if (paymentType === "group_verify") {
       groupId = String(body.group_id ?? "");
@@ -51,7 +56,21 @@ Deno.serve(async (req) => {
       if (g.created_by !== buyerId && mem?.role !== "admin") return json({ error: "Only group admins can verify the group" }, 403);
       amount = GROUP_VERIFY_KES;
       item = "Group verification";
-    } else if (paymentType === "tip" || paymentType === "subscription" || paymentType === "gift") {
+    } else if (paymentType === "tip" || paymentType === "subscription" || paymentType === "gift" || paymentType === "fundraiser") {
+      if (paymentType === "fundraiser") {
+        fundraiserId = String(body.fundraiser_id ?? "");
+        if (!/^[0-9a-f-]{36}$/i.test(fundraiserId)) return json({ error: "fundraiser_id required" }, 400);
+        const { data: fr } = await admin.from("fundraisers").select("organizer_id, title, status, ends_at").eq("id", fundraiserId).maybeSingle();
+        if (!fr) return json({ error: "Fundraiser not found" }, 404);
+        if (fr.status !== "active" || new Date(fr.ends_at) <= new Date()) return json({ error: "This fundraiser is no longer taking donations" }, 409);
+        const { data: blocked } = await admin.from("user_blocks").select("blocker_id").or(`and(blocker_id.eq.${buyerId},blocked_id.eq.${fr.organizer_id}),and(blocker_id.eq.${fr.organizer_id},blocked_id.eq.${buyerId})`).limit(1);
+        if (blocked?.length) return json({ error: "You can't donate to this fundraiser" }, 403);
+        if (!Number.isFinite(amount) || amount < FUNDRAISER_MIN_KES) return json({ error: `The smallest donation is ${FUNDRAISER_MIN_KES} KES` }, 400);
+        body.creator_id = fr.organizer_id;
+        anonymous = body.anonymous === true;
+        donorMessage = typeof body.message === "string" ? [...body.message].map((ch: string) => (ch.charCodeAt(0) < 32 ? " " : ch)).join("").trim().slice(0, 200) || null : null;
+        item = `Fundraiser: ${String(fr.title).replace(/[^\p{L}\p{N} ]/gu, "").slice(0, 40)}`;
+      }
       if (paymentType === "gift") {
         streamId = String(body.stream_id ?? "");
         if (!/^[0-9a-f-]{36}$/i.test(streamId)) return json({ error: "stream_id required" }, 400);
@@ -103,7 +122,7 @@ Deno.serve(async (req) => {
 
     const platformFee = paymentType === "group_verify" || paymentType === "premium" ? amount
       : paymentType === "topup" ? 0
-      : Math.round(amount * (paymentType === "tip" ? TIP_PLATFORM_RATE : paymentType === "gift" ? giftRate : SUBSCRIPTION_PLATFORM_RATE) * 100) / 100;
+      : Math.round(amount * (paymentType === "tip" || paymentType === "fundraiser" ? TIP_PLATFORM_RATE : paymentType === "gift" ? giftRate : SUBSCRIPTION_PLATFORM_RATE) * 100) / 100;
     const creatorNet = creatorId ? Math.round((amount - platformFee) * 100) / 100 : 0;
     const reference = `pg_${crypto.randomUUID().replace(/-/g, "")}`;
     const origin = String(body.callback_url ?? "").startsWith("https://") ? String(body.callback_url) : undefined;
@@ -120,11 +139,12 @@ Deno.serve(async (req) => {
       metadata: {
         buyer_id: buyerId, creator_id: creatorId, payment_type: paymentType, amount_kes: amount, tier, item,
         platform_fee_kes: platformFee, creator_net_kes: creatorNet, track_id: body.track_id ?? null, group_id: groupId, stream_id: streamId, for_ids: forIds,
+        fundraiser_id: fundraiserId, anonymous, message: donorMessage,
       },
     };
     if (origin) payload.callback_url = origin;
     if (planCode) payload.plan = planCode;
-    if (subaccount && (paymentType === "tip" || paymentType === "gift")) {
+    if (subaccount && (paymentType === "tip" || paymentType === "gift" || paymentType === "fundraiser")) {
       // Flat cut to Primegram (tips 10%, gifts 5%); Primegram pays Paystack's fee, so the creator gets the exact rest.
       payload.subaccount = subaccount;
       // At least 1 subunit: Paystack would otherwise fall back to the subaccount's default percentage.
