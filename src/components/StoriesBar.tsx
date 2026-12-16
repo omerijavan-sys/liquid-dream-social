@@ -22,6 +22,7 @@ import { StoryTextsView, type StoryText } from "@/features/stories/StoryText";
 import { livePos, useMusic } from "@/services/MusicEngine";
 import { holdFeedMedia } from "@/lib/mediaHold";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
+import { MAX_STORY_REPLY, sendStoryReply } from "@/features/stories/storyReply";
 
 interface StoryBubbleProps {
   name: string;
@@ -464,10 +465,22 @@ const StoriesBar = () => {
     const { error } = await supabase.from("story_comments" as any).insert({ story_id: viewingStory.id, user_id: user.id, content: text } as any);
     if (error) { toast.error("Couldn't post your comment"); return; }
     setCommentText("");
-    if (viewingStory.user_id !== user.id) {
-      void supabase.from("messages").insert({ sender_id: user.id, receiver_id: viewingStory.user_id, content: `Commented on your story: ${text}` });
-    }
     void loadStoryComments(viewingStory.id);
+  };
+
+  // ---- Story replies (private DM with a preview of the story) ----
+  const [replyText, setReplyText] = useState("");
+  const [replySending, setReplySending] = useState(false);
+  useEffect(() => { setReplyText(""); }, [viewingStory?.id]);
+  const sendReply = async () => {
+    if (!viewingStory || !user) { toast.error("Sign in to reply to a story"); return; }
+    if (!replyText.trim() || replySending) return;
+    setReplySending(true);
+    const ok = await sendStoryReply(user.id, { id: viewingStory.id, user_id: viewingStory.user_id, preview_url: viewingStory.cover_url || viewingStory.image_url || null }, replyText);
+    setReplySending(false);
+    if (!ok) { toast.error("Couldn't send your reply"); return; }
+    setReplyText("");
+    toast.success(`Reply sent to ${viewingStory.display_name || "them"}`);
   };
 
   return (
@@ -589,9 +602,11 @@ const StoriesBar = () => {
               </div>
               )}
               <div className="flex items-center gap-2">
-                <input value={commentText} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)} onChange={e => setCommentText(e.target.value)} onKeyDown={e => e.key === "Enter" && void sendStoryComment()} placeholder="Add a comment…" maxLength={500} className="min-w-0 flex-1 rounded-full bg-background/80 px-4 py-2 text-sm text-foreground outline-none backdrop-blur-md" />
-                <button type="button" aria-label="Send comment" onClick={() => void sendStoryComment()} className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Send className="h-4 w-4" /></button>
-                <button type="button" aria-label="View comments" onClick={() => { setCommentsOpen(o => !o); setPaused(true); }} className="relative flex h-9 w-9 items-center justify-center rounded-full bg-background/80 text-foreground"><MessageCircle className="h-4 w-4" />{storyComments.length > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[10px] text-primary-foreground">{storyComments.length}</span>}</button>
+                {viewingStory.user_id !== user?.id && (<>
+                  <input value={replyText} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)} onChange={e => setReplyText(e.target.value)} onKeyDown={e => e.key === "Enter" && void sendReply()} placeholder={`Reply to ${viewingStory.display_name || "story"}…`} aria-label="Reply to story" maxLength={MAX_STORY_REPLY} className="min-w-0 flex-1 rounded-full bg-background/80 px-4 py-2 text-sm text-foreground outline-none backdrop-blur-md" />
+                  <button type="button" aria-label="Send reply" disabled={!replyText.trim() || replySending} onClick={() => void sendReply()} className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"><Send className="h-4 w-4" /></button>
+                </>)}
+                <button type="button" aria-label="View comments" onClick={() => { setCommentsOpen(o => !o); setPaused(true); }} className="relative ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-background/80 text-foreground"><MessageCircle className="h-4 w-4" />{storyComments.length > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[10px] text-primary-foreground">{storyComments.length}</span>}</button>
               </div>
             </div>
             {commentsOpen && (
@@ -602,6 +617,10 @@ const StoriesBar = () => {
                     {(c.user_id === user?.id || viewingStory.user_id === user?.id) && <button aria-label="Delete comment" onClick={async () => { await supabase.from("story_comments" as any).delete().eq("id", c.id); void loadStoryComments(viewingStory.id); }} className="text-xs text-muted-foreground">✕</button>}
                   </div>
                 ))}
+                <div className="sticky bottom-0 mt-2 flex items-center gap-2 bg-background/95 pt-2">
+                  <input value={commentText} onChange={e => setCommentText(e.target.value)} onKeyDown={e => e.key === "Enter" && void sendStoryComment()} placeholder="Add a public comment…" aria-label="Add a comment" maxLength={500} className="min-w-0 flex-1 rounded-full bg-muted px-4 py-2 text-sm text-foreground outline-none" />
+                  <button type="button" aria-label="Post comment" onClick={() => void sendStoryComment()} className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><Send className="h-4 w-4" /></button>
+                </div>
               </div>
             )}
             {viewersOpen && (
