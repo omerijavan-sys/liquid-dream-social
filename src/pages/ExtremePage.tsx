@@ -63,8 +63,8 @@ const PeoplePicker = ({ onPick, label }: { onPick: (p: Profile) => void; label: 
 
 type PayWay = { kind: "saved"; cardId: string } | { kind: "card" } | { kind: "mpesa" } | { kind: "coins" };
 
-/** Card and M-Pesa for linked accounts need the updated payment functions; until they are live, linked accounts pay with coins. */
-const LINKED_PAYSTACK = false;
+/** Card and M-Pesa for linked accounts (one month each); set false to limit linked accounts to Prime Coins. */
+const LINKED_PAYSTACK = true;
 
 /** Checkout sheet for one plan: saved card or new card (renews monthly), M-Pesa or Prime Coins (one month). */
 const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null; onClose: () => void; balance: number | null; onPaid: () => void }) => {
