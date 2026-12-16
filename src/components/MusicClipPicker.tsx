@@ -5,10 +5,13 @@ import { getMusicState, playSong, playUrl, seekMusic, stopMusic, toggleMusic, us
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const LENGTHS = [15, 30, 45, 60];
 
-/** Lets the poster choose which part of the song plays on the post (start point + length) and preview it. */
-const MusicClipPicker = ({ track, start, len, onChange }: {
+/**
+ * Lets the poster choose which part of the song plays on the post (start point + length) and preview it.
+ * With `slide` (stories), the length is fixed by the length buttons and one handle slides that window along the song, like Instagram.
+ */
+const MusicClipPicker = ({ track, start, len, onChange, slide = false }: {
   track: { title: string; artist: string; artUrl?: string | null; streamUrl?: string | null };
-  start: number; len: number; onChange: (start: number, len: number) => void;
+  start: number; len: number; onChange: (start: number, len: number) => void; slide?: boolean;
 }) => {
   const m = useMusic();
   const key = `clip|${track.title}|${track.artist}`;
@@ -29,6 +32,7 @@ const MusicClipPicker = ({ track, start, len, onChange }: {
 
   const end = Math.min(dur, start + len);
   const MIN = 5, MAX = 60;
+  const slideTo = (v: number) => onChange(Math.max(0, Math.min(Math.round(v), Math.max(0, Math.floor(dur - len)))), len);
   const setStart = (v: number) => { const ns = Math.max(0, Math.min(v, end - MIN)); onChange(ns, Math.min(MAX, end - ns)); };
   const setEnd = (v: number) => { const ne = Math.min(dur, Math.max(v, start + MIN)); onChange(start, Math.min(MAX, ne - start)); };
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / dur) * 100))}%`;
@@ -49,12 +53,26 @@ const MusicClipPicker = ({ track, start, len, onChange }: {
           <div className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 rounded bg-foreground/15" />
           <div className="absolute top-1/2 h-3 -translate-y-1/2 rounded bg-primary/60" style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }} />
           {mine && <div className="absolute top-1/2 h-5 w-0.5 -translate-y-1/2 bg-white" style={{ left: pct(m.pos) }} />}
-          <input type="range" min={0} max={dur} step={1} value={start} aria-label="Trim start" className={thumb}
-            onChange={(e) => setStart(Number(e.target.value))} onPointerUp={() => seekMusic(start)} onTouchEnd={() => seekMusic(start)} />
-          <input type="range" min={0} max={dur} step={1} value={end} aria-label="Trim end" className={thumb}
-            onChange={(e) => setEnd(Number(e.target.value))} onPointerUp={() => seekMusic(start)} onTouchEnd={() => seekMusic(start)} />
+          {slide ? (
+            <input type="range" min={0} max={Math.max(1, Math.floor(dur - len))} step={1} value={start} aria-label="Song part" className={thumb}
+              onChange={(e) => slideTo(Number(e.target.value))} onPointerUp={() => seekMusic(start)} onTouchEnd={() => seekMusic(start)} />
+          ) : (<>
+            <input type="range" min={0} max={dur} step={1} value={start} aria-label="Trim start" className={thumb}
+              onChange={(e) => setStart(Number(e.target.value))} onPointerUp={() => seekMusic(start)} onTouchEnd={() => seekMusic(start)} />
+            <input type="range" min={0} max={dur} step={1} value={end} aria-label="Trim end" className={thumb}
+              onChange={(e) => setEnd(Number(e.target.value))} onPointerUp={() => seekMusic(start)} onTouchEnd={() => seekMusic(start)} />
+          </>)}
         </div>
       </div>
+      {slide ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Move</span>
+          <button type="button" onClick={() => { slideTo(start - 5); seekMusic(Math.max(0, start - 5)); }} className="rounded-full bg-foreground/10 px-2 py-1">−5s</button>
+          <button type="button" onClick={() => { slideTo(start - 1); seekMusic(Math.max(0, start - 1)); }} className="rounded-full bg-foreground/10 px-2 py-1">−1s</button>
+          <button type="button" onClick={() => { slideTo(start + 1); seekMusic(start + 1); }} className="rounded-full bg-foreground/10 px-2 py-1">+1s</button>
+          <button type="button" onClick={() => { slideTo(start + 5); seekMusic(start + 5); }} className="rounded-full bg-foreground/10 px-2 py-1">+5s</button>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-muted-foreground">Start</span>
         <button type="button" onClick={() => nudge("s", -1)} className="rounded-full bg-foreground/10 px-2 py-1">−1s</button>
@@ -63,6 +81,7 @@ const MusicClipPicker = ({ track, start, len, onChange }: {
         <button type="button" onClick={() => nudge("e", -1)} className="rounded-full bg-foreground/10 px-2 py-1">−1s</button>
         <button type="button" onClick={() => nudge("e", 1)} className="rounded-full bg-foreground/10 px-2 py-1">+1s</button>
       </div>
+      )}
       <div className="flex gap-2">
         {LENGTHS.map((l) => (
           <button key={l} type="button" onClick={() => onChange(Math.min(start, Math.max(0, Math.floor(dur - l))), l)}

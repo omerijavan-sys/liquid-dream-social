@@ -6,18 +6,23 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { usePremium } from "@/lib/premium";
 import { searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
-import { playUrl, stopMusic } from "@/services/MusicEngine";
+import { getMusicState, playUrl, seekMusic, stopMusic, useMusic } from "@/services/MusicEngine";
+import MusicClipPicker from "@/components/MusicClipPicker";
 import { StickerComposer, cleanSticker, type StorySticker } from "@/features/stories/StorySticker";
 
 export type StoryDraft = {
   file: File;
   track: GlobalMusicTrack | null;
+  /** The part of the song that plays, in seconds. */
+  clip: { start: number; len: number };
   closeFriends: boolean;
   link: string | null;
   sticker: StorySticker | null;
 };
 
-type Panel = "music" | "sticker" | "link" | null;
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+type Panel = "music" | "trim" | "sticker" | "link" | null;
 
 /**
  * Instagram-style story editor: opens after a photo or video is picked, shows it full screen with
@@ -32,18 +37,28 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
 
   const [panel, setPanel] = useState<Panel>(initialSticker ? "sticker" : null);
   const [track, setTrack] = useState<GlobalMusicTrack | null>(null);
+  const [clip, setClip] = useState({ start: 0, len: 15 });
   const [sticker, setSticker] = useState<StorySticker | null>(initialSticker ?? null);
   const [link, setLink] = useState("");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GlobalMusicTrack[]>([]);
   const [searching, setSearching] = useState(false);
 
-  // Hear the chosen song while editing, like Instagram.
+  // Hear the chosen part of the song looping while editing, like Instagram (the trim sheet runs its own preview).
+  const m = useMusic();
+  const loopKey = track ? `clip|story|${track.id}` : "";
+  const looping = !!track?.streamUrl && panel !== "trim";
   useEffect(() => {
-    if (!track?.streamUrl) return;
-    void playUrl({ key: `clip|story|${track.id}`, title: track.title, artist: track.artist, artwork: track.artwork, url: track.streamUrl }).catch(() => undefined);
-    return () => stopMusic();
-  }, [track]);
+    if (!looping || !track?.streamUrl) return;
+    void (async () => {
+      await playUrl({ key: loopKey, title: track.title, artist: track.artist, artwork: track.artwork, url: track.streamUrl }).catch(() => undefined);
+      if (getMusicState().track?.key === loopKey) seekMusic(clip.start);
+    })();
+    return () => { if (getMusicState().track?.key === loopKey) stopMusic(); };
+  }, [looping, loopKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (looping && m.track?.key === loopKey && !m.paused && (m.pos >= clip.start + clip.len || m.pos < clip.start - 1)) seekMusic(clip.start);
+  }, [m.pos, m.paused, m.track?.key, looping, loopKey, clip.start, clip.len]);
   useEffect(() => () => stopMusic(), []);
   // Suggest something to start with, so the music tab is never empty.
   useEffect(() => {
@@ -67,7 +82,7 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
     const okLink = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(l) && l.length <= 300 ? l : null;
     if (l && !okLink) { toast.error("Links need to start with https://"); setPanel("link"); return; }
     stopMusic();
-    onShare({ file, track, closeFriends, link: okLink, sticker: checked.sticker ?? null });
+    onShare({ file, track, clip, closeFriends, link: okLink, sticker: checked.sticker ?? null });
   };
 
   const tool = (id: Exclude<Panel, null>, label: string, icon: JSX.Element, on: boolean, locked = false) => (
@@ -89,7 +104,7 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
         <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <button type="button" onClick={() => { stopMusic(); onClose(); }} aria-label="Discard story" className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-md"><X className="h-5 w-5" /></button>
           <div className="flex flex-col gap-3">
-            {tool("music", track ? "Music ✓" : "Music", <Music2 className="h-5 w-5" />, !!track)}
+            {tool(track ? "trim" : "music", track ? "Music ✓" : "Music", <Music2 className="h-5 w-5" />, !!track)}
             {tool("sticker", sticker ? "Sticker ✓" : "Sticker", <Sticker className="h-5 w-5" />, !!sticker)}
             {tool("link", link ? "Link ✓" : "Link", <Link2 className="h-5 w-5" />, !!link, premiumLevel < 2)}
           </div>
@@ -98,7 +113,7 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
         {track && (
           <div className="absolute left-1/2 top-[38%] flex max-w-[80%] -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 px-3 py-2 text-black shadow-lg">
             {track.artwork ? <img src={track.artwork} alt="" className="h-9 w-9 rounded-lg object-cover" /> : <Music2 className="h-5 w-5" />}
-            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="block truncate text-xs opacity-70">{track.artist}</span></span>
+            <button type="button" onClick={() => setPanel("trim")} aria-label="Choose the part of the song that plays" className="min-w-0 text-left"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="block truncate text-xs opacity-70">{track.artist} · {fmt(clip.start)}–{fmt(clip.start + clip.len)}</span></button>
             <button type="button" onClick={() => setTrack(null)} aria-label="Remove song" className="ml-1 rounded-full p-1 hover:bg-black/10"><X className="h-4 w-4" /></button>
           </div>
         )}
@@ -116,11 +131,23 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
                 {searching && <p role="status" className="mt-3 text-xs text-muted-foreground">Searching music…</p>}
                 <div className="mt-2 flex flex-col gap-1">
                   {results.map((t) => (
-                    <button key={t.id} type="button" onClick={() => { setTrack(t); setPanel(null); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
+                    <button key={t.id} type="button" onClick={() => { setTrack(t); setClip({ start: 0, len: 15 }); setPanel(t.streamUrl ? "trim" : null); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
                       {t.artwork ? <img src={t.artwork} alt="" className="size-9 rounded-lg object-cover" /> : <Music2 className="size-5 text-primary" />}
                       <span className="min-w-0"><span className="block truncate text-sm font-medium">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{t.artist}</span></span>
                     </button>
                   ))}
+                </div>
+              </>
+            )}
+            {panel === "trim" && track && (
+              <>
+                <p className="text-sm font-semibold">Choose the part that plays</p>
+                <p className="text-xs text-muted-foreground">Slide to pick the part, and the length buttons set how long it plays.</p>
+                <p className="truncate text-xs text-muted-foreground">{track.title} · {track.artist}</p>
+                <MusicClipPicker track={{ title: track.title, artist: track.artist, artUrl: track.artwork, streamUrl: track.streamUrl }} start={clip.start} len={clip.len} onChange={(start, len) => setClip({ start, len })} slide />
+                <div className="mt-3 flex gap-2">
+                  <Button type="button" variant="secondary" className="flex-1" onClick={() => setPanel("music")}>Change song</Button>
+                  <Button type="button" className="flex-1" onClick={() => setPanel(null)}>Done</Button>
                 </div>
               </>
             )}

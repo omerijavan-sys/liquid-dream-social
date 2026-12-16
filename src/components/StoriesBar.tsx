@@ -333,10 +333,10 @@ const StoriesBar = () => {
     runInBackground("Posting your story", async (progress) => {
       let file = d.file;
       let songBaked = false;
-      // Lock the song into the story itself (a photo with a song becomes a 15-second video, like Instagram).
+      // Lock the song into the story itself (a photo with a song becomes a video as long as the chosen part, like Instagram).
       if (track?.streamUrl) {
         progress("Adding your song…");
-        const withSong = await bakeMusic(file, isVideo ? "video" : "image", { url: track.streamUrl, start: 0, len: isVideo ? 60 : 15 }, (p) => progress(`Adding your song… ${p}%`));
+        const withSong = await bakeMusic(file, isVideo ? "video" : "image", { url: track.streamUrl, start: d.clip.start, len: d.clip.len }, (p) => progress(`Adding your song… ${p}%`));
         if (withSong) { file = withSong; isVideo = true; songBaked = true; }
       }
       progress("Uploading story…");
@@ -359,6 +359,7 @@ const StoriesBar = () => {
         music_art_url: track?.artwork ?? null,
         music_url: musicUrl,
         music_youtube_id: track?.id ?? null,
+        ...(track ? { music_start: d.clip.start, music_len: d.clip.len } : {}),
       } as any).select("id").single();
       if (error) throw error;
       return { id: post.id, publicUrl, musicUrl };
@@ -376,6 +377,8 @@ const StoriesBar = () => {
         music_art_url: track?.artwork,
         music_url: r.musicUrl,
         music_youtube_id: track?.id,
+        music_start: track ? d.clip.start : null,
+        music_len: track ? d.clip.len : null,
         close_friends: closeFriends,
         link_url: link,
         story_sticker: storySticker,
