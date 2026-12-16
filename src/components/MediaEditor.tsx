@@ -1,3 +1,4 @@
+import { useCanPostForSubscribers } from "@/features/creator/subscriberContent";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -55,6 +56,7 @@ const readMeta = (f: File, url: string) => new Promise<number>((res) => {
  */
 const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { files: File[]; mode: EditorMode; onClose: () => void; groupId?: string | null }) => {
   const { user } = useAuth();
+  const canSub = useCanPostForSubscribers(user?.id);
   const navigate = useNavigate();
   const [items, setItems] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
@@ -68,7 +70,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { fi
   const [tplId, setTplId] = useState<string | null>(null);
   const [cutting, setCutting] = useState(false);
   const [step, setStep] = useState<"edit" | "options">("edit");
-  const [opts, setOpts] = useState({ allow_comments: true, allow_download: true, hide_likes: false, visibility: "public" as "public" | "followers", location: "", link: "" });
+  const [opts, setOpts] = useState({ allow_comments: true, allow_download: true, hide_likes: false, visibility: "public" as "public" | "followers" | "subscribers", location: "", link: "" });
   const { level: premiumLevel } = usePremium();
   const [sticker, setSticker] = useState<StorySticker | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -346,7 +348,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { fi
             <div className="space-y-3.5 rounded-2xl bg-secondary/60 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Audience &amp; limits</p>
               <label className="flex items-center justify-between text-sm">Who can see this
-                <select value={opts.visibility} onChange={(e) => setOpts((o) => ({ ...o, visibility: e.target.value as "public" | "followers" }))} className="rounded-lg bg-background px-2 py-1.5 text-sm"><option value="public">Everyone</option><option value="followers">Followers only</option></select>
+                <select value={opts.visibility} onChange={(e) => setOpts((o) => ({ ...o, visibility: e.target.value as "public" | "followers" | "subscribers" }))} className="rounded-lg bg-background px-2 py-1.5 text-sm"><option value="public">Everyone</option><option value="followers">Followers only</option>{mode !== "story" && canSub && <option value="subscribers">Subscribers only</option>}</select>
               </label>
               {mode !== "story" && ([["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
                 <label key={k} className="flex items-center justify-between text-sm">{label}<input type="checkbox" checked={opts[k]} onChange={(e) => setOpts((o) => ({ ...o, [k]: e.target.checked }))} className="h-5 w-5 accent-[hsl(var(--primary))]" /></label>

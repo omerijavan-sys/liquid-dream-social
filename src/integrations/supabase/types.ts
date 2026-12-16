@@ -984,6 +984,12 @@ export type Database = {
         Update: { id?: string; organizer_id?: string; title?: string; story?: string; goal_kes?: number; ends_at?: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
         Relationships: []
       }
+      verification_requests: {
+        Row: { id: string; user_id: string; category: string; full_name: string; document_path: string | null; links: string[]; note: string | null; status: string; reason: string | null; reviewed_by: string | null; reviewed_at: string | null; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       fundraiser_donations: {
         Row: { id: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous: boolean; message: string | null; created_at: string }
         Insert: { id?: string; fundraiser_id: string; donor_id: string; reference: string; amount_kes: number; anonymous?: boolean; message?: string | null; created_at?: string }
@@ -3012,6 +3018,12 @@ export type Database = {
       answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
       leave_blend: { Args: { _id: string }; Returns: undefined }
       blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
+      creator_earnings: { Args: { _days?: number }; Returns: { day: string; kind: string; gross_kes: number; net_kes: number; fee_kes: number; n: number }[] }
+      my_verification_block: { Args: Record<PropertyKey, never>; Returns: string | null }
+      submit_verification_request: { Args: { _category: string; _full_name: string; _document_path: string; _links: string[]; _note: string | null }; Returns: string }
+      review_verification: { Args: { _id: string; _approve: boolean; _reason: string | null }; Returns: string | null }
+      is_active_subscriber: { Args: { _creator: string }; Returns: boolean }
+      subscriber_content_count: { Args: { _creator: string }; Returns: number }
       my_fundraiser_eligibility: { Args: Record<PropertyKey, never>; Returns: string | null }
       create_fundraiser: { Args: { _title: string; _story: string; _goal: number; _days: number }; Returns: string }
       update_fundraiser: { Args: { _id: string; _title: string | null; _story: string | null; _goal: number | null }; Returns: undefined }
