@@ -329,8 +329,8 @@ export const WalletShortcut = () => {
 };
 
 // ---------- Content, captions & search ----------
-export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; shakeToReport: boolean; doubleTapLike: boolean };
-export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, shakeToReport: true, doubleTapLike: true };
+export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; shakeToReport: boolean; doubleTapLike: boolean };
+export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, shakeToReport: true, doubleTapLike: true };
 export const readContentPrefs = (): ContentPrefs => {
   try { return { ...CONTENT_DEFAULTS, ...JSON.parse(localStorage.getItem("primegram-content-prefs") || "{}") }; } catch { return CONTENT_DEFAULTS; }
 };
@@ -369,6 +369,7 @@ export const ContentPanel = () => {
       <Row k="shakeToReport" title="Shake to report" desc="Shake your phone while watching a reel to report it" />
       <Row k="reelDefaultComments" title="Allow comments by default" desc="Pre-selected when you post a reel" />
       <Row k="reelDefaultDownload" title="Allow downloads by default" desc="Pre-selected when you post a reel" />
+      <Row k="reelDefaultRemix" title="Allow Remix by default" desc="Let others record new reels side by side with yours. You can turn it off per reel" />
     </div>
   );
 };

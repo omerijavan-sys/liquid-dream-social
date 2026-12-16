@@ -1775,6 +1775,10 @@ export type Database = {
       reels: {
         Row: {
           allow_comments: boolean
+          allow_remix: boolean
+          remix_credit_user: string | null
+          remix_mode: string | null
+          remix_of: string | null
           allow_download: boolean
           caption: string | null
           created_at: string
@@ -1799,6 +1803,10 @@ export type Database = {
         }
         Insert: {
           allow_comments?: boolean
+          allow_remix?: boolean
+          remix_credit_user?: string | null
+          remix_mode?: string | null
+          remix_of?: string | null
           allow_download?: boolean
           caption?: string | null
           created_at?: string
@@ -1823,6 +1831,10 @@ export type Database = {
         }
         Update: {
           allow_comments?: boolean
+          allow_remix?: boolean
+          remix_credit_user?: string | null
+          remix_mode?: string | null
+          remix_of?: string | null
           allow_download?: boolean
           caption?: string | null
           created_at?: string

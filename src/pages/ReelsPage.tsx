@@ -14,7 +14,9 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2 } from "lucide-react";
+import RemixRecorder, { type RemixSource } from "@/features/reels/RemixRecorder";
+import { canRemixReel, remixCreditLabel, type RemixMode } from "@/features/reels/remix";
 import { useRoles } from "@/hooks/useRole";
 import AdminUserSheet from "@/features/admin/AdminUserSheet";
 import { deleteContent } from "@/features/admin/adminActions";
@@ -86,7 +88,9 @@ const ReelsPage = () => {
   const [reelClip, setReelClip] = useState({ start: 0, len: 30 });
   const [reelPicker, setReelPicker] = useState(false);
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, hide_likes: false, visibility: "public" as "public" | "followers" }; });
+  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers" }; });
+  const [remixSource, setRemixSource] = useState<RemixSource | null>(null);
+  const [remixDraft, setRemixDraft] = useState<{ id: string; mode: RemixMode; username: string } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [heartBurst, setHeartBurst] = useState<{ id: string; k: number } | null>(null);
@@ -231,14 +235,14 @@ const ReelsPage = () => {
       const rawBatch = await dropDeadMedia((data ?? []) as Tables<"reels">[], r => [r.video_url]);
       const blockedIds = await getBlockedIds();
       const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id) && !mutedRef.current.has(r.user_id));
-      const userIds = [...new Set(batch.map(reel => reel.user_id))];
+      const userIds = [...new Set(batch.flatMap(reel => [reel.user_id, (reel as { remix_credit_user?: string | null }).remix_credit_user ?? ""]).filter(Boolean))];
       const { data: profiles, error: profileError } = userIds.length
         ? await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_tier, premium_until").in("user_id", userIds)
         : { data: [], error: null };
       if (profileError) throw profileError;
       const profileMap = new Map((profiles ?? []).map(profile => [profile.user_id, profile] as const));
       const affinity = readCreatorAffinity();
-      const withProfiles = batch.map(reel => ({ ...reel, profile: profileMap.get(reel.user_id) ?? null }));
+      const withProfiles = batch.map(reel => ({ ...reel, profile: profileMap.get(reel.user_id) ?? null, remix_credit_name: profileMap.get((reel as { remix_credit_user?: string | null }).remix_credit_user ?? "")?.username ?? null }));
       const mapped = modeRef.current === "following" ? withProfiles
         : shuffleReels(withProfiles).sort((a, b) => (affinity[b.user_id] ?? 0) - (affinity[a.user_id] ?? 0));
       let list = mapped;
@@ -304,7 +308,8 @@ const ReelsPage = () => {
 
   const handleCreateReel = () => {
     if (!user || !videoFile) { toast.error("Select a video"); return; }
-    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id };
+    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id, remix: remixDraft };
+    setRemixDraft(null);
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
     runInBackground("Uploading your reel", async (progress) => {
       let songBaked = false;
@@ -326,7 +331,7 @@ const ReelsPage = () => {
       const { error: uploadErr } = await mediaStorage.upload(path, snap.file, { cacheControl: UPLOAD_CACHE, onProgress: progress, compressed: true });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
-      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts } as any);
+      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts, ...(snap.remix ? { remix_of: snap.remix.id, remix_mode: snap.remix.mode } : {}) } as any);
       if (error) throw error;
     }, () => { void fetchReels(true); });
     toast.info("Uploading in the background — keep browsing");
@@ -534,6 +539,14 @@ const ReelsPage = () => {
   const shareReel = (reel: any) => { setShareReelTarget(reel); };
   return (
     <div className="min-h-screen overflow-hidden bg-[#080b14] text-white [background-image:radial-gradient(ellipse_at_24%_16%,rgba(168,85,247,.2),transparent_35%),radial-gradient(ellipse_at_88%_22%,rgba(34,211,238,.18),transparent_33%),radial-gradient(ellipse_at_73%_88%,rgba(212,175,55,.16),transparent_36%)]">
+      {remixSource && (
+        <RemixRecorder source={remixSource} onClose={() => setRemixSource(null)} onDone={(file, mode) => {
+          const src = remixSource; setRemixSource(null);
+          setVideoFile(file); setVideoPreview(URL.createObjectURL(file)); setRemixDraft({ id: src.id, mode, username: src.username });
+          setCreating(true);
+          toast.success("Remix recorded. Add a caption, then post it");
+        }} />
+      )}
       <ReportDialog open={!!reportReelId} onClose={() => setReportReelId(undefined)} targetType="reel" targetId={reportReelId} />
 
       {menuReel && createPortal(
@@ -548,10 +561,12 @@ const ReelsPage = () => {
             {([
               { k: "aurora", icon: Sparkles, label: "Ask Aurora about this reel", run: () => { const r = menuReel; setMenuReel(null); const idx = reels.findIndex(x => x.id === r.id); setAuroraReel({ reel: r, index: idx }); } },
               ...(menuReel.user_id !== user?.id ? [{ k: "tip", icon: HandCoins, label: `Tip ${menuReel.profile?.username || menuReel.profile?.display_name || "creator"}`, run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to tip creators"); return; } setTipReel(r); } }] : []),
+              ...(canRemixReel(menuReel as never, user?.id) ? [{ k: "remix", icon: Repeat, label: "Remix this reel", run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to remix"); return; } setRemixSource({ id: r.id, video_url: r.video_url as string, username: r.profile?.username || r.profile?.display_name || "creator" }); } }] : []),
               { k: "link", icon: Link2, label: "Copy link", run: () => { const r = menuReel; setMenuReel(null); void copyLink(r); } },
               ...(menuReel.music_title ? [{ k: "audio", icon: Music2, label: "Use this audio", run: () => { const r = menuReel; setMenuReel(null); pickAudio(r); } }] : []),
               { k: "about", icon: UserRound, label: "About this account", run: () => { const r = menuReel; setMenuReel(null); navigate(`/profile/${r.user_id}`); } },
               ...(menuReel.user_id === user?.id ? [
+                { k: "remixoff", icon: Columns2, label: menuReel.allow_remix === false ? "Turn on Remix" : "Turn off Remix", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { allow_remix: r.allow_remix === false }, r.allow_remix === false ? "Remix is on for this reel" : "Remix is off for this reel"); } },
                 { k: "edit", icon: Pencil, label: "Edit caption", run: () => { const r = menuReel; setMenuReel(null); editCaption(r); } },
                 { k: "likes", icon: HeartOff, label: menuReel.hide_likes ? "Show like count" : "Hide like count", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { hide_likes: !r.hide_likes }, r.hide_likes ? "Like count shown" : "Like count hidden"); } },
                 { k: "cmts", icon: MessageCircleOff, label: menuReel.allow_comments === false ? "Turn on commenting" : "Turn off commenting", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { allow_comments: r.allow_comments === false }, r.allow_comments === false ? "Commenting turned on" : "Commenting turned off"); } },
@@ -750,6 +765,9 @@ const ReelsPage = () => {
                     </div>
                   )}
                 </div>
+                {remixCreditLabel(reel as never, (reel as { remix_credit_name?: string | null }).remix_credit_name) && (
+                  <button type="button" onClick={e => { e.stopPropagation(); const id = (reel as { remix_credit_user?: string | null }).remix_credit_user; if (id) navigate(`/profile/${id}`); }} className="pointer-events-auto mt-1 flex items-center gap-1 text-[11px] font-medium text-white/85"><Repeat className="h-3 w-3" />{remixCreditLabel(reel as never, (reel as { remix_credit_name?: string | null }).remix_credit_name)}</button>
+                )}
                 {reel.caption && <div className="pointer-events-auto"><ReelCaption text={reel.caption} /></div>}
                 {reel.location && <p className="mt-1 flex items-center gap-1 text-[11px] text-white/75"><MapPin className="h-3 w-3" />{reel.location}</p>}
                 {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} videoRef={reelVideoRef(i)} /></div>}
@@ -806,7 +824,7 @@ const ReelsPage = () => {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background flex flex-col">
             <div className="liquid-glass-elevated safe-area-top">
               <div className="flex items-center gap-3 px-5 py-4 relative z-10">
-                <button onClick={() => { setCreating(false); setVideoFile(null); setVideoPreview(null); }} className="depth-press"><X className="w-5 h-5 text-foreground" /></button>
+                <button onClick={() => { setCreating(false); setVideoFile(null); setVideoPreview(null); setRemixDraft(null); }} className="depth-press"><X className="w-5 h-5 text-foreground" /></button>
                 <span className="text-headline text-foreground text-base flex-1">New Reel</span>
                 <button onClick={handleCreateReel} disabled={uploading || !videoFile} className="depth-press px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
                   Post
@@ -820,7 +838,7 @@ const ReelsPage = () => {
                   <div className="relative">
                     <video src={videoPreview} style={{ filter: reelFilter }} className="w-full rounded-xl max-h-[65vh] bg-black object-contain" controls playsInline />
                     <div className="mt-3"><FilterStrip value={reelFilter} onChange={setReelFilter} thumb={reelThumb} /></div>
-                    <button onClick={() => { setVideoFile(null); setVideoPreview(null); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 flex items-center justify-center"><X className="w-4 h-4 text-foreground" /></button>
+                    <button onClick={() => { setVideoFile(null); setVideoPreview(null); setRemixDraft(null); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 flex items-center justify-center"><X className="w-4 h-4 text-foreground" /></button>
                   </div>
                 ) : (
                   <button onClick={() => fileRef.current?.click()} className="depth-press w-full py-16 rounded-xl border-2 border-dashed border-border flex flex-col items-center gap-3">
@@ -840,8 +858,12 @@ const ReelsPage = () => {
                 </div>
               )}
               <div className="liquid-glass rounded-2xl p-4 relative z-10 space-y-3">
+                {remixDraft && (
+                  <p className="flex items-center gap-2 rounded-xl bg-secondary/60 px-3 py-2 text-xs text-foreground"><Repeat className="h-4 w-4" />Remix of @{remixDraft.username}. They'll be credited on your reel.
+                    <button type="button" onClick={() => setRemixDraft(null)} className="ml-auto text-muted-foreground" aria-label="Remove Remix credit"><X className="h-4 w-4" /></button></p>
+                )}
                 <p className="text-caption text-muted-foreground">Reel settings</p>
-                {([["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
+                {([["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["allow_remix", "Allow Remix"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
                   <label key={k} className="flex items-center justify-between text-sm text-foreground">{label}<input type="checkbox" checked={Boolean(opts[k])} onChange={e => setOpts(o => ({ ...o, [k]: e.target.checked }))} className="h-5 w-5 accent-[hsl(var(--primary))]" /></label>
                 ))}
                 <label className="flex items-center justify-between text-sm text-foreground">Who can watch
