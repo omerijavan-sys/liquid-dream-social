@@ -1232,6 +1232,7 @@ export type Database = {
       }
       posts: {
         Row: {
+          sensitivity: number
           alt_text: string | null
           archived_at: string | null
           pinned_at: string | null
@@ -1266,6 +1267,7 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
           pinned_at?: string | null
@@ -1300,6 +1302,7 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
           pinned_at?: string | null
@@ -1774,6 +1777,7 @@ export type Database = {
       }
       reels: {
         Row: {
+          sensitivity: number
           allow_comments: boolean
           allow_remix: boolean
           captions: Json | null
@@ -1803,6 +1807,7 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          sensitivity?: number
           allow_comments?: boolean
           allow_remix?: boolean
           captions?: Json | null
@@ -1832,6 +1837,7 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          sensitivity?: number
           allow_comments?: boolean
           allow_remix?: boolean
           captions?: Json | null

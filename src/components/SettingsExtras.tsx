@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { SENSITIVE_LEVELS, type SensitiveLevel } from "@/features/settings/sensitiveContent";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -329,8 +330,8 @@ export const WalletShortcut = () => {
 };
 
 // ---------- Content, captions & search ----------
-export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; shakeToReport: boolean; doubleTapLike: boolean };
-export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, shakeToReport: true, doubleTapLike: true };
+export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; sensitiveContent: SensitiveLevel; shakeToReport: boolean; doubleTapLike: boolean };
+export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, sensitiveContent: "standard", shakeToReport: true, doubleTapLike: true };
 export const readContentPrefs = (): ContentPrefs => {
   try { return { ...CONTENT_DEFAULTS, ...JSON.parse(localStorage.getItem("primegram-content-prefs") || "{}") }; } catch { return CONTENT_DEFAULTS; }
 };
@@ -356,7 +357,19 @@ export const ContentPanel = () => {
   );
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Sensitive content control</p>
+      <div className={card}>
+        <p className="text-sm font-semibold text-foreground">What you see in Explore and Reels</p>
+        <p className="text-caption text-muted-foreground">Creators label posts and reels that may upset some people. Choose how much of that shows up in what Primegram recommends. People you follow aren't affected.</p>
+        <div role="radiogroup" aria-label="Sensitive content control" className="mt-3 grid grid-cols-3 gap-2">
+          {SENSITIVE_LEVELS.map(l => (
+            <button key={l.value} type="button" role="radio" aria-checked={prefs.sensitiveContent === l.value} onClick={() => update({ sensitiveContent: l.value })}
+              className={`rounded-xl border px-2 py-2 text-sm font-semibold ${prefs.sensitiveContent === l.value ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground"}`}>{l.label}</button>
+          ))}
+        </div>
+        <p className="mt-2 text-caption text-muted-foreground" aria-live="polite">{SENSITIVE_LEVELS.find(l => l.value === prefs.sensitiveContent)?.desc}</p>
+      </div>
+      <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
       <Row k="aiCaptions" title="AI caption suggestions" desc="Show a ✨ Suggest caption button when you create a post" />
       <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Search</p>
       <Row k="safeSearch" title="Safe search" desc="Hide sensitive posts from search results" />

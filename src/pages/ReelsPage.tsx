@@ -41,6 +41,7 @@ import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
+import { readSensitiveLevel, syncSensitiveLevelFromAccount, withSensitivityLimit, SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensitiveContent";
 import { readContentPrefs, saveContentPrefs } from "@/components/SettingsExtras";
 import { generateCaptions, normalizeCaptions, type Caption } from "@/features/reels/captions";
 import ReelAurora from "@/features/reels/ReelAurora";
@@ -89,7 +90,7 @@ const ReelsPage = () => {
   const [reelClip, setReelClip] = useState({ start: 0, len: 30 });
   const [reelPicker, setReelPicker] = useState(false);
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers" }; });
+  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers", sensitivity: 0 as Sensitivity }; });
   const [remixSource, setRemixSource] = useState<RemixSource | null>(null);
   const [remixDraft, setRemixDraft] = useState<{ id: string; mode: RemixMode; username: string } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -221,6 +222,7 @@ const ReelsPage = () => {
     try {
       // Unwatched reels come first. The watched list is read once per refresh so paging order stays stable while you scroll.
       const me = userIdRef.current;
+      const level = me ? await syncSensitiveLevelFromAccount(me) : readSensitiveLevel();
       if (reset && me) {
         const [{ data: f }, req, muted] = await Promise.all([
           supabase.from("follows").select("following_id").eq("follower_id", me).limit(2000),
@@ -246,7 +248,7 @@ const ReelsPage = () => {
         }
         ({ data, error } = await (supabase.rpc as any)("reels_feed", { _seen: seenRef.current, _limit: REEL_BATCH_SIZE, _offset: page * REEL_BATCH_SIZE })); // eslint-disable-line @typescript-eslint/no-explicit-any
         if (error) { // feed function unavailable: fall back to plain newest-first
-          ({ data, error } = await supabase.from("reels").select("*").order("created_at", { ascending: false }).range(range[0], range[1]));
+          ({ data, error } = await withSensitivityLimit(supabase.from("reels").select("*"), level).order("created_at", { ascending: false }).range(range[0], range[1]));
         }
       }
       if (error) throw error;
@@ -909,6 +911,11 @@ const ReelsPage = () => {
                 {([["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["allow_remix", "Allow Remix"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
                   <label key={k} className="flex items-center justify-between text-sm text-foreground">{label}<input type="checkbox" checked={Boolean(opts[k])} onChange={e => setOpts(o => ({ ...o, [k]: e.target.checked }))} className="h-5 w-5 accent-[hsl(var(--primary))]" /></label>
                 ))}
+                <label className="flex items-center justify-between text-sm text-foreground">Sensitive content label
+                  <select value={opts.sensitivity} onChange={e => setOpts(o => ({ ...o, sensitivity: Number(e.target.value) as Sensitivity }))} aria-label="Sensitive content label" className="rounded-lg bg-secondary/60 px-2 py-1 text-sm">
+                    {SENSITIVITY_LABELS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                  </select>
+                </label>
                 <label className="flex items-center justify-between text-sm text-foreground">Who can watch
                   <select value={opts.visibility} onChange={e => setOpts(o => ({ ...o, visibility: e.target.value as "public" | "followers" }))} className="rounded-lg bg-secondary/60 px-2 py-1 text-sm"><option value="public">Everyone</option><option value="followers">Followers</option></select>
                 </label>

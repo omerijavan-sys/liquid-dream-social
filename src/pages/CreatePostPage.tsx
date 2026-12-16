@@ -627,6 +627,7 @@ const CreatePostPage = () => {
         hide_likes: snap.extras.hideLikes,
         ...(snap.groupId ? { group_id: snap.groupId } : {}),
         allow_comments: !snap.extras.commentsOff,
+        sensitivity: snap.extras.sensitivity,
         ...(snap.file && snap.extras.altText.trim() ? { alt_text: snap.extras.altText.trim() } : {}),
         ...(snap.scheduledFor ? { created_at: snap.scheduledFor } : {}),
       } as any).select("id").single();
