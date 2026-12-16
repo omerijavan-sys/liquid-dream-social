@@ -120,7 +120,7 @@ const ProfilePage = () => {
         ids = saved;
         setCollections(cols);
       } else if (tab === "tagged") {
-        const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200);
+        const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", user.id).eq("approved", true).order("created_at", { ascending: false }).limit(200);
         ids = (data || []).map(d => d.post_id);
       } else {
         const { data } = await supabase.from("post_likes").select("post_id").eq("user_id", user.id).order("created_at", { ascending: false });

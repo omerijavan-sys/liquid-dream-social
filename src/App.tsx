@@ -1,5 +1,6 @@
 import RouteSeo from "./components/RouteSeo";
 import ServiceStatusGate from "@/components/ServiceStatusGate";
+import AppealsPage from "./features/safety/AppealsPage";
 import BanGate from "./components/BanGate";
 import MfaGate from "./features/security/MfaGate";
 import LoginRecorder from "./features/security/LoginRecorder";
@@ -195,6 +196,7 @@ const MainApp = () => (
             <Route path="/about" element={<AboutPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/insights" element={<ProtectedRoute><InsightsPage /></ProtectedRoute>} />
+            <Route path="/appeals" element={<ProtectedRoute><AppealsPage /></ProtectedRoute>} />
             <Route path="/earnings" element={<ProtectedRoute><EarningsPage /></ProtectedRoute>} />
             <Route path="/get-verified" element={<ProtectedRoute><VerificationRequestPage /></ProtectedRoute>} />
             <Route path="/fundraisers" element={<ProtectedRoute><FundraisersPage /></ProtectedRoute>} />

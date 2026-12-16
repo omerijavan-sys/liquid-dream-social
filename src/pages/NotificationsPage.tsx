@@ -28,7 +28,7 @@ const TEXT: Record<string, string> = {
 };
 
 /** Notices from Primegram itself: the whole message is in the body, with no person in front of it. */
-const SELF_TYPES = new Set(["verification", "security"]);
+const SELF_TYPES = new Set(["verification", "security", "moderation"]);
 
 const sectionFor = (iso: string) => {
   const age = Date.now() - Date.parse(iso);
@@ -108,6 +108,7 @@ const NotificationsPage = () => {
 
   const open = (r: Row) => {
     if (r.type === "verification") { navigate("/get-verified"); return; }
+    if (r.type === "moderation") { navigate("/appeals"); return; }
     if (r.type === "security") { navigate("/settings"); return; }
     if (r.type === "map_share") { navigate("/friend-map"); return; }
     if (r.type === "blend_invite" || r.type === "blend_accept") { navigate("/blend"); return; }

@@ -93,7 +93,7 @@ const PublicProfilePage = () => {
   useEffect(() => {
     if (!userId || ptab !== "tagged") return;
     void (async () => {
-      const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", userId).order("created_at", { ascending: false }).limit(120);
+      const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", userId).eq("approved", true).order("created_at", { ascending: false }).limit(120);
       const ids = (data ?? []).map((t) => t.post_id);
       const { data: p } = ids.length ? await supabase.from("posts").select("*").in("id", ids) : { data: [] };
       setTagged(((p ?? []) as ProfilePost[]).filter((x) => !(x as { archived_at?: string | null }).archived_at));

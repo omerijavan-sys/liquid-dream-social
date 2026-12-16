@@ -18,6 +18,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { isActive, TIERS } from "@/lib/premium";
 import VerificationAdmin from "@/features/creator/VerificationAdmin";
+import AppealsAdmin from "@/features/safety/AppealsAdmin";
+import { removeContent } from "@/features/safety/appeals";
 import AdminReceipts from "@/components/admin/AdminReceipts";
 import AdminImpersonation from "@/components/admin/AdminImpersonation";
 import LiquidBackground from "@/components/LiquidBackground";
@@ -212,6 +214,15 @@ const AdminPage = () => {
     },
   });
 
+  const { data: openAppeals } = useQuery({
+    queryKey: ["admin", "appeal-count"],
+    enabled,
+    queryFn: async () => {
+      const { count } = await (supabase.from as unknown as (t: string) => any)("appeals").select("id", { count: "exact", head: true }).eq("status", "open"); // eslint-disable-line @typescript-eslint/no-explicit-any
+      return (count as number | null) ?? 0;
+    },
+  });
+
   const { data: pendingVerifications } = useQuery({
     queryKey: ["admin", "verification-count"],
     enabled: enabled && full,
@@ -330,6 +341,15 @@ const AdminPage = () => {
   }
 
   const deleteRow = async (table: "posts" | "reels" | "reports", id: string) => {
+    if (table === "posts" || table === "reels") {
+      // Removals keep a copy for appeals and tell the owner why, so a reason is required.
+      const reason = window.prompt("Why is this being removed? The owner will see this.")?.trim();
+      if (!reason) return;
+      try { await removeContent(table, id, reason); } catch (e) { return toast.error(e instanceof Error ? e.message : "Couldn't remove"); }
+      toast.success("Removed. The owner was told why");
+      qc.invalidateQueries({ queryKey: ["admin", table] });
+      return;
+    }
     const { error } = await supabase.from(table).delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Deleted");
@@ -445,6 +465,7 @@ const AdminPage = () => {
       { id: "reports", label: "Reports", count: openReports },
       { id: "chat", label: "Chat reports", count: openChat },
       { id: "content", label: "Content" },
+      { id: "appeals", label: "Appeals", count: openAppeals || undefined },
       { id: "verification", label: "Verification", count: pendingVerifications || undefined, show: full },
     ] },
     { id: "money", label: "Money", icon: Banknote, show: full, tabs: [
@@ -722,6 +743,7 @@ const AdminPage = () => {
               <p className="text-xs text-muted-foreground">To ban someone from anywhere, find them in the Users tab. Banned accounts are locked out on their next app load.</p>
             </TabsContent>
 
+            <TabsContent value="appeals" className="mt-4"><AppealsAdmin glass={glass} /></TabsContent>
             {full && <TabsContent value="verification" className="mt-4"><VerificationAdmin glass={glass} /></TabsContent>}
 
             {full && <TabsContent value="health" className="mt-4 space-y-3">

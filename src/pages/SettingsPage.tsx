@@ -716,6 +716,7 @@ const SettingsPage = () => {
                   { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
                   { key: "insights", icon: BarChart3, tint: "bg-violet-500/20 text-violet-300", label: "Insights", desc: "Reach, best times to post, top posts, audience and your schedule", onClick: () => navigate("/insights") },
                   { key: "earnings", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Earnings", desc: "What you earned from tips, subscriptions, gifts and fundraisers", onClick: () => navigate("/earnings") },
+                  { key: "appeals", icon: Shield, tint: "bg-rose-500/20 text-rose-300", label: "Appeals", desc: "See why something of yours was removed and ask for a second look", onClick: () => navigate("/appeals") },
                   { key: "getverified", icon: BadgeCheck, tint: "bg-sky-500/20 text-sky-300", label: "Get the blue tick", desc: "Apply with an ID. Admins review it and delete it after", onClick: () => navigate("/get-verified") },
                   { key: "fundraisers", icon: HeartHandshake, tint: "bg-emerald-500/20 text-emerald-300", label: "Fundraisers", desc: "Donate to a cause, or start your own (adults with payouts)", onClick: () => navigate("/fundraisers") },
                   { key: "blend", icon: Blend, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Blend", desc: "A shared reel feed with a friend. They must accept", onClick: () => navigate("/blend") },

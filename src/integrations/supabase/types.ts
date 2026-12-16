@@ -1229,18 +1229,21 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          approved: boolean
           post_id: string
           user_id: string
         }
         Insert: {
           created_at?: string
           id?: string
+          approved?: boolean
           post_id: string
           user_id: string
         }
         Update: {
           created_at?: string
           id?: string
+          approved?: boolean
           post_id?: string
           user_id?: string
         }
@@ -2481,6 +2484,7 @@ export type Database = {
         Row: {
           allow_dms: boolean
           allow_tags: boolean
+          approve_tags: boolean
           hidden_words: string[]
           is_private: boolean
           prefs: Json
@@ -2491,6 +2495,7 @@ export type Database = {
         Insert: {
           allow_dms?: boolean
           allow_tags?: boolean
+          approve_tags?: boolean
           hidden_words?: string[]
           is_private?: boolean
           prefs?: Json
@@ -2501,6 +2506,7 @@ export type Database = {
         Update: {
           allow_dms?: boolean
           allow_tags?: boolean
+          approve_tags?: boolean
           hidden_words?: string[]
           is_private?: boolean
           prefs?: Json
@@ -3030,6 +3036,10 @@ export type Database = {
       use_recovery_code: { Args: { _code: string }; Returns: boolean }
       record_login: { Args: { _device: string; _label: string }; Returns: boolean }
       my_devices: { Args: Record<PropertyKey, never>; Returns: { device_id: string; label: string; first_seen: string; last_seen: string }[] }
+      remove_content: { Args: { _table: string; _id: string; _reason: string }; Returns: string }
+      submit_appeal: { Args: { _kind: string; _action: string | null; _message: string }; Returns: string }
+      decide_appeal: { Args: { _id: string; _reverse: boolean; _reply: string }; Returns: string }
+      approve_tag: { Args: { _post: string }; Returns: undefined }
       creator_insights: { Args: { _days?: number; _tz?: string }; Returns: Json }
       creator_earnings: { Args: { _days?: number }; Returns: { day: string; kind: string; gross_kes: number; net_kes: number; fee_kes: number; n: number }[] }
       my_verification_block: { Args: Record<PropertyKey, never>; Returns: string | null }
