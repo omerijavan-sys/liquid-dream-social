@@ -75,6 +75,7 @@ const DUpdateChecker = deferred(() => import("@/components/UpdateChecker"));
 const DMiniPlayer = deferred(() => import("@/components/MiniPlayer"));
 const DInAppBrowser = deferred(() => import("@/components/InAppBrowser"));
 const DNowPlayingPublisher = deferred(() => import("@/components/NowPlayingPublisher"));
+const DTeenSync = deferred(() => import("@/features/teen/TeenSync"));
 const DTimeManagementWatcher = deferred(() => import("@/features/settings/timeManagement").then((m) => ({ default: m.TimeManagementWatcher })));
 const HashtagPage = lazy(() => import("./pages/HashtagPage"));
 
@@ -154,6 +155,7 @@ const MainApp = () => (
           <ConsentGate />
           <GlobalRealtimeListener />
           <PremiumSync />
+          <DTeenSync />
           <DNativePush />
           <DWebPushPrompt />
           <DDownloadAppPrompt />

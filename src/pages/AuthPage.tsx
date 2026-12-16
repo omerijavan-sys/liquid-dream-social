@@ -1,4 +1,5 @@
 import { readRef } from "@/features/referrals/referral";
+import { birthDateError } from "@/features/teen/teen";
 import { useState, useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { nativeGoogleSignIn } from "@/components/NativeAuthBridge";
@@ -75,9 +76,9 @@ const AuthPage = () => {
       toast.error("Please select your gender");
       return null;
     }
-    const parsedDob = new Date(`${dateOfBirth}T00:00:00Z`);
-    if (!dateOfBirth || Number.isNaN(parsedDob.getTime()) || parsedDob.toISOString().slice(0, 10) !== dateOfBirth || parsedDob > new Date()) {
-      toast.error("Please enter a valid date of birth");
+    const dobProblem = birthDateError(dateOfBirth);
+    if (dobProblem) {
+      toast.error(dobProblem);
       return null;
     }
     return { nickname: cleanNickname, gender, date_of_birth: dateOfBirth };

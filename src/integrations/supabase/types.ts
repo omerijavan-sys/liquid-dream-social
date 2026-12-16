@@ -2288,6 +2288,18 @@ export type Database = {
         }
         Relationships: []
       }
+      teen_controls: {
+        Row: { content_level: string; daily_limit_minutes: number; dm_policy: string; quiet_from: string; quiet_on: boolean; quiet_to: string; teen_id: string; updated_at: string; updated_by: string | null }
+        Insert: { content_level?: string; daily_limit_minutes?: number; dm_policy?: string; quiet_from?: string; quiet_on?: boolean; quiet_to?: string; teen_id: string; updated_at?: string; updated_by?: string | null }
+        Update: { content_level?: string; daily_limit_minutes?: number; dm_policy?: string; quiet_from?: string; quiet_on?: boolean; quiet_to?: string; teen_id?: string; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
+      parent_links: {
+        Row: { created_at: string; parent_id: string; teen_id: string }
+        Insert: { created_at?: string; parent_id: string; teen_id: string }
+        Update: { created_at?: string; parent_id?: string; teen_id?: string }
+        Relationships: []
+      }
       user_blocks: {
         Row: {
           blocked_id: string
@@ -2959,6 +2971,13 @@ export type Database = {
       }
       remove_follower: { Args: { p_follower: string }; Returns: undefined }
       set_grid_order: { Args: { _ids: string[] }; Returns: undefined }
+      create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
+      accept_parent_invite: { Args: { _code: string }; Returns: string }
+      end_supervision: { Args: { _teen: string }; Returns: undefined }
+      set_my_date_of_birth: { Args: { _dob: string }; Returns: undefined }
+      my_age_status: { Args: Record<PropertyKey, never>; Returns: { has_dob: boolean; is_teen: boolean; is_adult: boolean }[] }
+      set_teen_controls: { Args: { _teen: string; _daily_limit: number; _quiet_on: boolean; _quiet_from: string; _quiet_to: string; _dm_policy: string; _content_level: string }; Returns: undefined }
+      teen_follow_overview: { Args: { _teen: string }; Returns: { kind: string; user_id: string; username: string | null; display_name: string | null; avatar_url: string | null }[] }
       set_comment_pin: { Args: { p_comment: string; p_pinned: boolean }; Returns: undefined }
       is_private_account: { Args: { p_user: string }; Returns: boolean }
       register_post_view: { Args: { _post_id: string }; Returns: number }

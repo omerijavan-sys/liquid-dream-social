@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { clampTeenLevel, readTeenState } from "@/features/teen/teen";
 import { SENSITIVE_LEVELS, type SensitiveLevel } from "@/features/settings/sensitiveContent";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -349,6 +350,9 @@ export const ContentPanel = () => {
   const { user } = useAuth();
   const [prefs, setPrefs] = useState<ContentPrefs>(readContentPrefs);
   const update = (patch: Partial<ContentPrefs>) => setPrefs(saveContentPrefs(patch, user?.id));
+  const teenLock = readTeenState();
+  const teenAllows = (l: SensitiveLevel) => l === "less" || (l === "standard" && teenLock?.controls?.content_level === "standard");
+  const shownLevel = clampTeenLevel(prefs.sensitiveContent);
   const Row = ({ title, desc, k }: { title: string; desc: string; k: keyof ContentPrefs }) => (
     <div className={`${card} flex items-center gap-3`}>
       <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-foreground">{title}</p><p className="text-caption text-muted-foreground">{desc}</p></div>
@@ -362,12 +366,16 @@ export const ContentPanel = () => {
         <p className="text-sm font-semibold text-foreground">What you see in Explore and Reels</p>
         <p className="text-caption text-muted-foreground">Creators label posts and reels that may upset some people. Choose how much of that shows up in what Primegram recommends. People you follow aren't affected.</p>
         <div role="radiogroup" aria-label="Sensitive content control" className="mt-3 grid grid-cols-3 gap-2">
-          {SENSITIVE_LEVELS.map(l => (
-            <button key={l.value} type="button" role="radio" aria-checked={prefs.sensitiveContent === l.value} onClick={() => update({ sensitiveContent: l.value })}
-              className={`rounded-xl border px-2 py-2 text-sm font-semibold ${prefs.sensitiveContent === l.value ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground"}`}>{l.label}</button>
-          ))}
+          {SENSITIVE_LEVELS.map(l => {
+            const locked = teenLock !== null && !teenAllows(l.value);
+            return (
+              <button key={l.value} type="button" role="radio" aria-checked={shownLevel === l.value} disabled={locked} onClick={() => update({ sensitiveContent: l.value })}
+                className={`rounded-xl border px-2 py-2 text-sm font-semibold disabled:opacity-50 ${shownLevel === l.value ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground"}`}>{l.label}</button>
+            );
+          })}
         </div>
-        <p className="mt-2 text-caption text-muted-foreground" aria-live="polite">{SENSITIVE_LEVELS.find(l => l.value === prefs.sensitiveContent)?.desc}</p>
+        {teenLock !== null && <p className="mt-2 flex items-center gap-1.5 text-caption text-muted-foreground" role="note"><Lock className="h-3.5 w-3.5" />{teenLock.controls?.content_level === "standard" ? "Teen accounts can choose Less or Standard." : "Teen accounts see less sensitive content. A parent can change this."}</p>}
+        <p className="mt-2 text-caption text-muted-foreground" aria-live="polite">{SENSITIVE_LEVELS.find(l => l.value === shownLevel)?.desc}</p>
       </div>
       <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
       <Row k="aiCaptions" title="AI caption suggestions" desc="Show a ✨ Suggest caption button when you create a post" />

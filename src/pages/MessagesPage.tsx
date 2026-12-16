@@ -551,7 +551,7 @@ const MessagesPage = () => {
       vanish: vanishOn,
       ...(reply ? { reply_to: reply.id } : {}),
     } as never).select(MSG_COLS).single();
-    if (error) { setMsg(content); setReplyTo(reply); toast.error("Message not sent. Try again."); return; }
+    if (error) { setMsg(content); setReplyTo(reply); toast.error(/only gets messages from people they follow/i.test(error.message ?? "") ? "This person only gets messages from people they follow." : "Message not sent. Try again."); return; }
     if (data) setMessages(prev => prev.some(m => m.id === (data as Message).id) ? prev : [...prev, data as unknown as Message]);
   };
 

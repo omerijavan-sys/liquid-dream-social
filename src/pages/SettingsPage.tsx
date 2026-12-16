@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import SupervisionPanel from "@/features/teen/SupervisionPanel";
+import { ShieldCheck } from "lucide-react";
 import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/components/ProfileLinks";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
@@ -30,7 +32,7 @@ import { enablePush, disablePush, pushStatus, sendNativeTest } from "@/utils/pus
 import { PrivacyPanel, BlockedPanel, SecurityExtras, HelpPanel, WalletShortcut, ContentPanel, PrimeMembershipCard } from "@/components/SettingsExtras";
 
 type Panel = null | "profile" | "notifications" | "privacy" | "security" | "appearance" | "darkmode" | "help" | "accounts" | "creator" | "subscriptions" | "blocked" | "content" | "appicon"
-  | "aurora" | "music" | "verification" | "apps" | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data";
+  | "aurora" | "music" | "verification" | "apps" | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data" | "supervision";
 
 const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
   profile: "Edit profile", notifications: "Notifications", privacy: "Account privacy", security: "Password and security", appearance: "Appearance",
@@ -38,7 +40,7 @@ const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
   content: "Content preferences", appicon: "App icon", activity: "Your activity", archive: "Archive", time: "Time management",
   close_friends: "Close friends", restricted: "Restricted accounts", muted: "Muted accounts", favorites: "Favorites", hidden_words: "Hidden words",
   tags: "Tags and mentions", messages: "Messages and activity status", like_counts: "Like counts", download: "Download your information",
-  accessibility: "Accessibility", data: "Data usage and media quality",
+  accessibility: "Accessibility", data: "Data usage and media quality", supervision: "Supervision",
   aurora: "Aurora", music: "Music", verification: "Verification", apps: "Download Primegram",
 };
 const PANELS = Object.keys(PANEL_TITLE) as Exclude<Panel, null>[];
@@ -627,6 +629,8 @@ const SettingsPage = () => {
         );
       case "content":
         return <ContentPanel />;
+      case "supervision":
+        return <SupervisionPanel />;
       case "subscriptions":
         return (
           <div className="space-y-3">
@@ -709,6 +713,7 @@ const SettingsPage = () => {
                   { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username, bio and links", onClick: go("profile", () => void loadProfile()) },
                   { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
                   { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
+                  { key: "supervision", icon: ShieldCheck, tint: "bg-teal-500/20 text-teal-300", label: "Supervision", desc: "Teen protections and parent controls", onClick: go("supervision") },
                   { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },
                 ] },
                 { title: "Aurora", items: [

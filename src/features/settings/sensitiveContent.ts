@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { clampTeenLevel } from "@/features/teen/teen";
 
 /** How much sensitive content Explore and Reels may show this person. */
 export type SensitiveLevel = "less" | "standard" | "more";
@@ -38,7 +39,7 @@ const PREFS_KEY = "primegram-content-prefs";
 export const readSensitiveLevel = (): SensitiveLevel => {
   try {
     const v = (JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") as { sensitiveContent?: unknown }).sensitiveContent;
-    return isSensitiveLevel(v) ? v : "standard";
+    return clampTeenLevel(isSensitiveLevel(v) ? v : "standard");
   } catch { return "standard"; }
 };
 
