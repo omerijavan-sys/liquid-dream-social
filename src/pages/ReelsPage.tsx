@@ -14,7 +14,7 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions, Users } from "lucide-react";
 import RemixRecorder, { type RemixSource } from "@/features/reels/RemixRecorder";
 import { canRemixReel, remixCreditLabel, type RemixMode } from "@/features/reels/remix";
 import { useRoles } from "@/hooks/useRole";
@@ -90,7 +90,7 @@ const ReelsPage = () => {
   const [reelClip, setReelClip] = useState({ start: 0, len: 30 });
   const [reelPicker, setReelPicker] = useState(false);
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers", sensitivity: 0 as Sensitivity }; });
+  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers", sensitivity: 0 as Sensitivity, is_trial: false }; });
   const [remixSource, setRemixSource] = useState<RemixSource | null>(null);
   const [remixDraft, setRemixDraft] = useState<{ id: string; mode: RemixMode; username: string } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -590,6 +590,7 @@ const ReelsPage = () => {
               ...(menuReel.music_title ? [{ k: "audio", icon: Music2, label: "Use this audio", run: () => { const r = menuReel; setMenuReel(null); pickAudio(r); } }] : []),
               { k: "about", icon: UserRound, label: "About this account", run: () => { const r = menuReel; setMenuReel(null); navigate(`/profile/${r.user_id}`); } },
               ...(menuReel.user_id === user?.id ? [
+                ...(menuReel.is_trial ? [{ k: "sharetrial", icon: Users, label: "Share with followers", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { is_trial: false }, "Shared with your followers"); } }] : []),
                 { k: "remixoff", icon: Columns2, label: menuReel.allow_remix === false ? "Turn on Remix" : "Turn off Remix", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { allow_remix: r.allow_remix === false }, r.allow_remix === false ? "Remix is on for this reel" : "Remix is off for this reel"); } },
                 { k: "edit", icon: Pencil, label: "Edit caption", run: () => { const r = menuReel; setMenuReel(null); editCaption(r); } },
                 { k: "likes", icon: HeartOff, label: menuReel.hide_likes ? "Show like count" : "Hide like count", run: () => { const r = menuReel; setMenuReel(null); void updateOwnReel(r, { hide_likes: !r.hide_likes }, r.hide_likes ? "Like count shown" : "Like count hidden"); } },
@@ -799,6 +800,7 @@ const ReelsPage = () => {
 
               {/* Action rail, right: Instagram-sized icons; Tip and Aurora live in the ⋯ menu. */}
               <div className={`absolute bottom-[max(2.25rem,calc(env(safe-area-inset-bottom)+1.25rem))] right-2 z-20 flex flex-col items-center gap-3 transition-opacity ${fast && i === currentIndex ? "opacity-0" : ""}`}>
+                {reel.user_id === user?.id && reel.is_trial && <span className="reel-glass rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white">Trial</span>}
                 {reel.user_id === user?.id && (
                   <button onClick={(e) => { e.stopPropagation(); navigate("/profile?tab=reels"); }} className="reel-glass rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white">Insights</button>
                 )}
@@ -908,7 +910,7 @@ const ReelsPage = () => {
                     <button type="button" onClick={() => setRemixDraft(null)} className="ml-auto text-muted-foreground" aria-label="Remove Remix credit"><X className="h-4 w-4" /></button></p>
                 )}
                 <p className="text-caption text-muted-foreground">Reel settings</p>
-                {([["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["allow_remix", "Allow Remix"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
+                {([["is_trial", "Trial reel (non-followers first)"], ["allow_comments", "Allow comments"], ["allow_download", "Allow downloads"], ["allow_remix", "Allow Remix"], ["hide_likes", "Hide like count"]] as const).map(([k, label]) => (
                   <label key={k} className="flex items-center justify-between text-sm text-foreground">{label}<input type="checkbox" checked={Boolean(opts[k])} onChange={e => setOpts(o => ({ ...o, [k]: e.target.checked }))} className="h-5 w-5 accent-[hsl(var(--primary))]" /></label>
                 ))}
                 <label className="flex items-center justify-between text-sm text-foreground">Sensitive content label

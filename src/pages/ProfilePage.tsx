@@ -105,7 +105,7 @@ const ProfilePage = () => {
     const load = async () => {
       if (tab === "reels") {
         const tb = (n: string) => (supabase.from as unknown as (t: string) => any)(n); // eslint-disable-line @typescript-eslint/no-explicit-any
-        const cols = "id, video_url, caption, thumbnail_url, views_count";
+        const cols = "id, video_url, caption, thumbnail_url, views_count, is_trial";
         const [{ data }, { data: rp }] = await Promise.all([supabase.from("reels").select(cols).eq("user_id", user.id).order("created_at", { ascending: false }), tb("reel_reposts").select("reel_id").eq("user_id", user.id)]);
         const rids: string[] = (rp || []).map((r: { reel_id: string }) => r.reel_id);
         const { data: reposted } = rids.length ? await supabase.from("reels").select(cols).in("id", rids) : { data: [] as typeof data };
@@ -406,6 +406,7 @@ const ProfilePage = () => {
                 <img src={post.media_url} alt="" className="w-full h-full object-cover" loading="lazy" />
               )}
               {tab === "posts" && post.created_at && Date.parse(post.created_at) > Date.now() + 60_000 && <span className="absolute inset-x-0 top-0 bg-black/60 py-0.5 text-center text-[10px] font-semibold text-white">Scheduled · {new Date(post.created_at).toLocaleDateString()}</span>}
+              {tab === "reels" && post.is_trial && <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">Trial</span>}
               {tab === "posts" && post.pinned_at ? <Pin className="absolute right-2 top-2 h-4 w-4 rotate-45 fill-white text-white drop-shadow" aria-label="Pinned" /> : post.media_type === "video" && <Film className="absolute right-2 top-2 h-4 w-4 text-white drop-shadow" />}
               <span className="absolute bottom-1 left-1.5 flex items-center gap-1 text-[10px] font-semibold text-white drop-shadow"><Eye className="h-3 w-3" />{(post.views_count ?? 0).toLocaleString()}</span>
             </motion.button>

@@ -1780,6 +1780,8 @@ export type Database = {
       }
       reels: {
         Row: {
+          is_trial: boolean
+          trial_shared_at: string | null
           sensitivity: number
           allow_comments: boolean
           allow_remix: boolean
@@ -1810,6 +1812,8 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          is_trial?: boolean
+          trial_shared_at?: string | null
           sensitivity?: number
           allow_comments?: boolean
           allow_remix?: boolean
@@ -1840,6 +1844,8 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          is_trial?: boolean
+          trial_shared_at?: string | null
           sensitivity?: number
           allow_comments?: boolean
           allow_remix?: boolean
