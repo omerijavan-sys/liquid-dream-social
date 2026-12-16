@@ -1,5 +1,5 @@
 import { hdUploadsOn } from "@/lib/mediaCompress";
-import { pickVideoMime } from "@/utils/media";
+import { holdOffscreen, isHevcVideo, pickVideoMime, watchFrames } from "@/utils/media";
 /**
  * Burns a colour filter into a video by replaying it onto a canvas and recording the result (runs in real time).
  * Returns the original file if the browser can't do it or the clip is too long to wait for.
@@ -8,15 +8,19 @@ export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct:
   const compress = opts.onlyIfHeavy !== undefined;
   if ((css === "none" && !compress) || typeof MediaRecorder === "undefined") return src;
   const url = URL.createObjectURL(src);
+  let release = () => {};
   try {
     const video = document.createElement("video");
     video.src = url; video.playsInline = true; video.preload = "auto"; video.crossOrigin = "anonymous";
+    release = holdOffscreen(video);
     await new Promise<void>((res, rej) => { video.onloadedmetadata = () => res(); video.onerror = () => rej(new Error("load")); });
     const dur = video.duration;
     if (!Number.isFinite(dur) || dur > 180) return src;
-    const w = video.videoWidth || 720, h = video.videoHeight || 1280;
+    if (!video.videoWidth || !video.videoHeight) return src; // this device can't show the picture, so it can't re-encode it either
+    const w = video.videoWidth, h = video.videoHeight;
     const maxSide = opts.maxSide ?? 1280;
-    if (opts.onlyIfHeavy && src.size < 10_000_000 && Math.max(w, h) <= maxSide) return src; // already light
+    // already light, and in a format every phone can show
+    if (opts.onlyIfHeavy && src.size < 10_000_000 && Math.max(w, h) <= maxSide && !(await isHevcVideo(src))) return src;
     const scale = Math.min(1, maxSide / Math.max(w, h));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
@@ -47,12 +51,14 @@ export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct:
     };
     rec.start(500);
     await ac?.resume().catch(() => undefined);
+    const frames = watchFrames(video);
     await video.play();
     paint();
     await new Promise<void>((res) => { video.onended = () => res(); setTimeout(res, (dur + 5) * 1000); });
     cancelAnimationFrame(raf);
     rec.stop(); await done;
     void ac?.close();
+    if (!frames.healthy(video.currentTime || dur)) return src; // picture didn't come through: never upload sound over black
     const mp4 = !!mime?.startsWith("video/mp4");
     const blob = new Blob(chunks, { type: mp4 ? "video/mp4" : "video/webm" });
     if (blob.size < 1000 || (compress && blob.size >= src.size)) return src; // never make it bigger
@@ -60,6 +66,7 @@ export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct:
   } catch {
     return src;
   } finally {
+    release();
     URL.revokeObjectURL(url);
   }
 }

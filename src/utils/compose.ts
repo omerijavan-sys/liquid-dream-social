@@ -1,4 +1,4 @@
-import { pickVideoMime, videoExt } from "@/utils/media";
+import { holdOffscreen, pickVideoMime, videoExt, watchFrames } from "@/utils/media";
 /**
  * In-browser video composer: plays photos and videos one after another onto a canvas (with filters, trims and silent-part cuts)
  * and records the result as a single video. Runs in real time, so progress is reported while it works.
@@ -103,6 +103,10 @@ export async function composeVideo(segs: Seg[], opts: { width: number; height: n
         done += s.secs ?? 3;
       } else {
         const v = await loadVideo(urls[i]);
+        const release = holdOffscreen(v);
+        if (!v.videoWidth) { release(); throw new Error("This device can't show one of the videos, so it can't be edited here."); }
+        const frames = watchFrames(v);
+        let played = 0;
         try { const src = ac.createMediaElementSource(v); src.connect(dest); } catch { /* no audio */ }
         const ranges = s.ranges?.length ? s.ranges : [[0, v.duration] as [number, number]];
         for (const [a, b] of ranges) {
@@ -116,8 +120,10 @@ export async function composeVideo(segs: Seg[], opts: { width: number; height: n
             };
             tick();
           });
-          done += b - a;
+          done += b - a; played += Math.max(0, Math.min(b, v.currentTime) - a);
         }
+        release();
+        if (!frames.healthy(played)) throw new Error("The video picture didn't come through while editing. Keep the app open while it edits, then try again.");
       }
     }
     rec.stop(); await stopped;

@@ -95,7 +95,7 @@ const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File;
   );
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="New story" className="fixed inset-0 z-[101] flex flex-col bg-black text-white">
+    <div data-keep-playing role="dialog" aria-modal="true" aria-label="New story" className="fixed inset-0 z-[101] flex flex-col bg-black text-white">
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {isVideo
           ? <video src={url} autoPlay loop playsInline muted={!!track} className="absolute inset-0 h-full w-full object-cover" />

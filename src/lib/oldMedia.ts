@@ -29,7 +29,10 @@ export const oldMediaKnownWorking = () => okState === true;
 /** Drops rows whose media can't load. `urlOf` picks the media link(s) from a row. */
 export async function dropDeadMedia<T>(rows: T[], urlOf: (r: NoInfer<T>) => (string | null | undefined)[]): Promise<T[]> {
   if (!rows.some((r) => urlOf(r).some(isOldMedia))) return rows;
-  if (await oldMediaWorks()) return rows;
+  if (okState === true) return rows;
+  // Never make a screen wait on the old storage (its check can take 5 seconds): hide those items now,
+  // check in the background, and they come back on the next load once it answers.
+  void oldMediaWorks();
   return rows.filter((r) => !urlOf(r).some(isOldMedia));
 }
 

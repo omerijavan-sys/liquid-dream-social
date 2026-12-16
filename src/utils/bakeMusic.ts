@@ -1,4 +1,4 @@
-import { pickVideoMime, videoExt } from "@/utils/media";
+import { holdOffscreen, pickVideoMime, videoExt, watchFrames } from "@/utils/media";
 /**
  * Locks a chosen song into the media itself, like Instagram: the picture (photo or video) is replayed onto a canvas
  * while the song clip is mixed into the sound track, and the result is recorded as one video file. Once posted,
@@ -54,6 +54,7 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
   let songUrlObj = "";
   let ac: AudioContext | null = null;
   let timer = 0;
+  const releases: (() => void)[] = [];
   try {
     songUrlObj = await songObjectUrl(mix.url);
     const audio = await loadMeta(Object.assign(document.createElement("audio"), { src: songUrlObj, preload: "auto" }));
@@ -63,8 +64,9 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
     if (kind === "video") {
       const v = document.createElement("video");
       Object.assign(v, { src: srcUrl, playsInline: true, preload: "auto" });
+      releases.push(holdOffscreen(v));
       await loadMeta(v);
-      if (!Number.isFinite(v.duration) || v.duration > 180) return null;
+      if (!Number.isFinite(v.duration) || v.duration > 180 || !v.videoWidth) return null;
       picture = v; w = v.videoWidth || 720; h = v.videoHeight || 1280; dur = v.duration;
     } else {
       const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("photo")); i.src = srcUrl; });
@@ -114,6 +116,7 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
     rec.start(500);
     await audio.play();
     const t0 = performance.now();
+    const frames = picture instanceof HTMLVideoElement ? watchFrames(picture) : null;
     if (picture instanceof HTMLVideoElement) await picture.play();
     // A timer (not animation frames) keeps baking going even if the screen is switched off for a moment.
     timer = window.setInterval(() => {
@@ -131,6 +134,7 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
     window.clearInterval(timer); timer = 0;
     audio.pause();
     rec.stop(); await stopped;
+    if (frames && picture instanceof HTMLVideoElement && !frames.healthy(picture.currentTime || dur)) return null; // picture didn't come through
     const type = (rec.mimeType || mime || "video/webm").split(";")[0];
     const blob = new Blob(chunks, { type });
     if (blob.size < 1000) return null;
@@ -140,6 +144,7 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
     return null;
   } finally {
     if (timer) window.clearInterval(timer);
+    releases.forEach((r) => r());
     URL.revokeObjectURL(srcUrl);
     if (songUrlObj) URL.revokeObjectURL(songUrlObj);
     void ac?.close().catch(() => undefined);

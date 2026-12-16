@@ -52,6 +52,9 @@ const PostDeepLink = () => {
   return <MediaViewer post={post} onClose={() => { setPost(null); setParams({}, { replace: true }); }} />;
 };
 
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const feedCacheKey = (uid: string | undefined, mode: string) => `primegram:feed-cache:${uid ?? "guest"}:${mode}`;
+
 const Index = () => {
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
     const saved = localStorage.getItem(MODE_KEY);
@@ -85,52 +88,61 @@ const Index = () => {
     }
     const page = reset ? 0 : pageRef.current;
     try {
-      const reelsPromise = page === 0 && feedMode === "for_you"
-        ? supabase.from("reels").select("*").is("source_post_id", null).order("created_at", { ascending: false }).limit(15)
-        : Promise.resolve({ data: [] as any[] });
-      const [{ data: follows, error: followsError }, { data: reelRows }, muted, favorites] = await Promise.all([
+      const first = page === 0;
+      const db = supabase.from.bind(supabase) as unknown as (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      // Everything that doesn't depend on who you follow starts at once (it used to run one request after another).
+      const hashtagRowsPromise = (async (): Promise<Row[]> => {
+        if (!first || feedMode !== "for_you" || !currentUserId) return [];
+        try {
+          const { data: tagFollows } = await db("hashtag_follows").select("tag").eq("user_id", currentUserId).limit(10);
+          const tags = ((tagFollows ?? []) as { tag: string }[]).map(t => t.tag);
+          if (!tags.length) return [];
+          const { data: tagged } = await supabase.from("posts").select("*").or(tags.map(t => `caption.ilike.%#${t}%`).join(",")).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE);
+          return (tagged ?? []).filter(post => extractHashtags(post.caption ?? "").some(t => tags.includes(t)));
+        } catch { return []; /* hashtag posts are a bonus; the feed still loads without them */ }
+      })();
+      const pageRange = (q: any) => q.order("created_at", { ascending: false }).range(page * FEED_PAGE_SIZE, page * FEED_PAGE_SIZE + FEED_PAGE_SIZE - 1); // eslint-disable-line @typescript-eslint/no-explicit-any
+      const postsBase = () => supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false);
+      const [{ data: follows, error: followsError }, { data: reelRows }, muted, favorites, blockedIds, trendingResult, forYouResult] = await Promise.all([
         currentUserId
           ? supabase.from("follows").select("following_id").eq("follower_id", currentUserId)
           : Promise.resolve({ data: [], error: null }),
-        reelsPromise,
+        first && feedMode === "for_you"
+          ? supabase.from("reels").select("*").is("source_post_id", null).order("created_at", { ascending: false }).limit(15)
+          : Promise.resolve({ data: [] as Row[] }),
         currentUserId ? getMutedPostIds(currentUserId) : Promise.resolve(new Set<string>()),
         currentUserId && feedMode === "favorites" ? listIds(currentUserId, "user_favorites").catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
+        getBlockedIds(),
+        // Trending people: the most-liked posts of the last few days join For you (still placed by when they were posted).
+        first && feedMode === "for_you"
+          ? postsBase().gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).order("likes_count", { ascending: false }).limit(10)
+          : Promise.resolve({ data: [] as Row[], error: null }),
+        // For you needs nobody's list, so its page loads alongside everything else.
+        feedMode === "for_you" ? pageRange(postsBase()) : Promise.resolve(null),
       ]);
       if (followsError) throw followsError;
       const followedIds = [...new Set((follows ?? []).map(follow => follow.following_id))];
       // For you: newest first, mixing everyone, people you follow and what's trending. Following / Favorites: only those people, newest first.
       const onlyIds = feedMode === "following" ? [...followedIds, ...(currentUserId ? [currentUserId] : [])] : feedMode === "favorites" ? [...favorites] : null;
-      let base = supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false);
-      if (onlyIds) base = base.in("user_id", onlyIds.length ? onlyIds : ["00000000-0000-0000-0000-000000000000"]);
-      const { data, error } = await base.order("created_at", { ascending: false }).range(page * FEED_PAGE_SIZE, page * FEED_PAGE_SIZE + FEED_PAGE_SIZE - 1);
+      const [mainResult, followedPostResult, tagRows] = await Promise.all([
+        forYouResult ?? pageRange(postsBase().in("user_id", onlyIds?.length ? onlyIds : ["00000000-0000-0000-0000-000000000000"])),
+        first && !onlyIds && followedIds.length
+          ? postsBase().in("user_id", followedIds).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE)
+          : Promise.resolve({ data: [] as Row[], error: null }),
+        hashtagRowsPromise,
+      ]);
+      const { data, error } = mainResult as { data: any[] | null; error: Error | null }; // eslint-disable-line @typescript-eslint/no-explicit-any
       if (error) throw error;
-      const followedPostResult = page === 0 && !onlyIds && followedIds.length
-        ? await supabase.from("posts").select("*").in("user_id", followedIds).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE)
-        : { data: [] as typeof data, error: null };
       if (followedPostResult.error) throw followedPostResult.error;
-      // Trending people: the most-liked posts of the last few days join For you (still placed by when they were posted).
-      const trendingResult = page === 0 && !onlyIds
-        ? await supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false).gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).order("likes_count", { ascending: false }).limit(10)
-        : { data: [] as typeof data, error: null };
-      // Hashtags you follow add their recent posts to For you, like Instagram.
-      let tagRows: NonNullable<typeof data> = [];
-      if (page === 0 && !onlyIds && currentUserId) {
-        try {
-          const { data: tagFollows } = await (supabase.from as unknown as (t: string) => any)("hashtag_follows").select("tag").eq("user_id", currentUserId).limit(10); // eslint-disable-line @typescript-eslint/no-explicit-any
-          const tags = ((tagFollows ?? []) as { tag: string }[]).map(t => t.tag);
-          if (tags.length) {
-            const { data: tagged } = await supabase.from("posts").select("*").or(tags.map(t => `caption.ilike.%#${t}%`).join(",")).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE);
-            tagRows = (tagged ?? []).filter(post => extractHashtags(post.caption ?? "").some(t => tags.includes(t)));
-          }
-        } catch { /* hashtag posts are a bonus; the feed still loads without them */ }
-      }
-      const blockedIds = await getBlockedIds();
       const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? []), ...(trendingResult.data ?? []), ...tagRows].map(post => [post.id, post])).values()];
       // Archived posts stay on the owner's account only (the database already hides them from everyone else).
-      const postRows = await dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id) && !muted.has(post.user_id) && !(post as { archived_at?: string | null }).archived_at), postMediaUrls);
+      const [postRows, liveReels] = await Promise.all([
+        dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id) && !muted.has(post.user_id) && !(post as { archived_at?: string | null }).archived_at), postMediaUrls),
+        dropDeadMedia((reelRows ?? []) as Row[], (r: Row) => [r.video_url as string | null]),
+      ]);
       const rows = [
         ...postRows,
-        ...(await dropDeadMedia((reelRows ?? []) as any[], (r: any) => [r.video_url])).map(r => ({ ...r, _reel: true, media_url: r.video_url, media_type: "video" })),
+        ...liveReels.map(r => ({ ...r, _reel: true, media_url: r.video_url, media_type: "video" })),
       ].filter(r => !blockedIds.has(r.user_id) && !muted.has(r.user_id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       hasMoreRef.current = (data ?? []).length === FEED_PAGE_SIZE;
       setHasMore(hasMoreRef.current);
@@ -146,6 +158,8 @@ const Index = () => {
 
         const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
         const nextPosts = sorted.map(post => ({ ...post, profile: profileMap.get(post.user_id) || null }));
+        // Remember the top of the feed so the next app open shows it instantly while fresh posts load.
+        if (first) { try { localStorage.setItem(feedCacheKey(currentUserId, feedMode), JSON.stringify(nextPosts.slice(0, 12))); } catch { /* storage full: skip */ } }
         setPosts(current => {
           if (reset) return nextPosts;
           const known = new Set(current.map(post => post.id));
@@ -166,6 +180,14 @@ const Index = () => {
         void fetchPosts(true);
       }
     }
+  }, [currentUserId, feedMode]);
+
+  // Show the last feed straight away (from this device) while the network catches up.
+  useEffect(() => {
+    try {
+      const cached = JSON.parse(localStorage.getItem(feedCacheKey(currentUserId, feedMode)) || "null");
+      if (Array.isArray(cached) && cached.length) setPosts(current => (current.length ? current : cached));
+    } catch { /* bad cache: ignore */ }
   }, [currentUserId, feedMode]);
 
   useEffect(() => {

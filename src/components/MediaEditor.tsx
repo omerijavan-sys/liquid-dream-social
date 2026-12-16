@@ -13,6 +13,7 @@ import { runInBackground } from "@/utils/backgroundUpload";
 import { composeVideo, detectKeepRanges, type Seg } from "@/utils/compose";
 import { bakeImageFilter } from "@/utils/bakeVideo";
 import { bakeMusic, markBaked } from "@/utils/bakeMusic";
+import { getMusicState, stopMusic } from "@/services/MusicEngine";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import FilterStrip from "@/components/FilterStrip";
 import MusicPicker, { type PickedTrack } from "@/components/MusicPicker";
@@ -71,6 +72,12 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
   const { level: premiumLevel } = usePremium();
   const [sticker, setSticker] = useState<StorySticker | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // The caption/options screen sits on top of the editor: stop the video (and the song preview) behind it, resume when you go back.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (step === "options") { v?.pause(); if (getMusicState().track?.key.startsWith("clip|")) stopMusic(); }
+    else if (v?.paused) void v.play().catch(() => undefined);
+  }, [step]);
 
   useEffect(() => {
     let dead = false;

@@ -17,6 +17,7 @@ import { UPLOAD_CACHE } from "@/utils/media";
 import { StickerView, type StorySticker } from "@/features/stories/StorySticker";
 import StoryComposer, { type StoryDraft } from "@/features/stories/StoryComposer";
 import { bakeMusic, markBaked } from "@/utils/bakeMusic";
+import { holdFeedMedia } from "@/lib/mediaHold";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
 
 interface StoryBubbleProps {
@@ -88,6 +89,9 @@ const StoriesBar = () => {
   const [draftFile, setDraftFile] = useState<File | null>(null);
   // "Add Yours" from someone's story starts the editor with that sticker.
   const [pendingSticker, setPendingSticker] = useState<StorySticker | null>(null);
+  // Feed videos pause while a story or the story editor is open, and pick up again when it closes.
+  const storyOpen = !!viewingStory || !!draftFile;
+  useEffect(() => (storyOpen ? holdFeedMedia() : undefined), [storyOpen]);
   const barRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -447,7 +451,7 @@ const StoriesBar = () => {
 
       {createPortal(<AnimatePresence>
         {viewingStory && (
-          <motion.div role="dialog" aria-label="Story viewer" aria-modal="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-background flex flex-col">
+          <motion.div data-keep-playing role="dialog" aria-label="Story viewer" aria-modal="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] bg-background flex flex-col">
             {/* Progress bar */}
             <div className="absolute top-4 safe-area-top left-4 right-4 z-20 bg-background/70 rounded-lg p-3">
               <div className="flex gap-1">

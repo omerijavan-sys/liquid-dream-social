@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { feedMediaHeld, onFeedMediaResume } from "@/lib/mediaHold";
 import AiTranslate from "@/components/AiTranslate";
 import { useDataSaver } from "@/lib/dataSaver";
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
@@ -278,6 +279,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   const wrapRef = useRef<HTMLDivElement>(null);
   const recoverRef = useRef(false);
   const [near, setNear] = useState(false);
+  const [noPicture, setNoPicture] = useState(false);
   useEffect(() => {
     if (!isVideo || !wrapRef.current) return;
     const obs = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "75% 0px", threshold: 0 });
@@ -285,17 +287,21 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
     return () => obs.disconnect();
   }, [isVideo]);
   const saver = useDataSaver();
+  const visibleRef = useRef(false);
   useEffect(() => {
     if (!isVideo || !autoPlay || saver || !wrapRef.current) return;
     const obs = new IntersectionObserver(([entry]) => {
       const el = videoRef.current;
       const active = entry.isIntersecting && entry.intersectionRatio >= 0.65;
       setIsVisible(active);
+      visibleRef.current = active;
+      if (active && feedMediaHeld()) return; // a story or your music has the screen: stay paused
       if (active) { setVideoLoading(true); el?.play().catch(() => setVideoLoading(false)); }
       else { setVideoLoading(false); if (el) { el.pause(); el.preload = "none"; } }
     }, { threshold: [0, 0.65, 1] });
     obs.observe(wrapRef.current);
-    return () => obs.disconnect();
+    const off = onFeedMediaResume(() => { if (visibleRef.current) void videoRef.current?.play().catch(() => {}); });
+    return () => { obs.disconnect(); off(); };
   }, [isVideo, autoPlay, near, saver]);
 
   const togglePlayPause = () => {
@@ -434,12 +440,15 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 onStalled={() => { if (isVisible) { setVideoLoading(true); recoverRef.current = true; } }}
                 onCanPlay={e => { setVideoLoading(false); setVideoError(false); if (recoverRef.current) { recoverRef.current = false; void e.currentTarget.play().catch(() => {}); } }}
                 onLoadedData={() => setVideoLoading(false)}
+                onLoadedMetadata={e => setNoPicture(e.currentTarget.videoWidth === 0)}
                 onWaiting={() => { if (isVisible) { setVideoLoading(true); recoverRef.current = true; } }}
                 onPlaying={() => { setVideoLoading(false); setVideoError(false); }}
                 onTimeUpdate={() => { if (videoLoading) setVideoLoading(false); }}
                 onError={() => { setVideoLoading(false); setVideoError(true); }}
               />
               )}
+              {/* This phone can't show this video's picture (e.g. an H.265 upload): show the cover instead of a black box while the sound plays. */}
+              {near && noPicture && coverImg && <img src={coverImg} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-contain bg-background" />}
               {videoLoading && (
                 <div role="status" aria-label="Buffering video" className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden pointer-events-none">
                   <div className="h-full w-1/3 animate-[loadbar_1s_ease-in-out_infinite] bg-primary" />

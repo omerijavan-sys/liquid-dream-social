@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/components/ProfileLinks";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -98,6 +99,7 @@ const SettingsPage = () => {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");
+  const [links, setLinks] = useState<ProfileLink[]>([]);
   const [saving, setSaving] = useState(false);
 
   // Toggle states
@@ -140,14 +142,17 @@ const SettingsPage = () => {
 
   const loadProfile = async () => {
     if (!user) return;
-    const { data } = await supabase.from("profiles").select("display_name, username, bio").eq("user_id", user.id).single();
-    if (data) { setDisplayName(data.display_name || ""); setUsername(data.username || ""); setBio(data.bio || ""); }
+    const { data } = await supabase.from("profiles").select("display_name, username, bio, links" as "display_name, username, bio").eq("user_id", user.id).single();
+    if (data) { setDisplayName(data.display_name || ""); setUsername(data.username || ""); setBio(data.bio || ""); setLinks(asLinks((data as { links?: unknown }).links)); }
   };
 
   const saveProfile = async () => {
     if (!user) return;
     setSaving(true);
-    const { error } = await supabase.from("profiles").update({ display_name: displayName, username, bio }).eq("user_id", user.id);
+    const good = cleanLinks(links);
+    if (good.length < links.filter((l) => l.url.trim()).length) { setSaving(false); toast.error("One of your links isn't a valid web address"); return; }
+    const { error } = await supabase.from("profiles").update({ display_name: displayName, username, bio, links: good } as never).eq("user_id", user.id);
+    if (!error) setLinks(good);
     setSaving(false);
     if (error) toast.error("Failed to save"); else toast.success("Profile updated!");
   };
@@ -313,6 +318,10 @@ const SettingsPage = () => {
               <label className="text-caption text-muted-foreground block mb-1.5">Bio</label>
               <textarea value={bio} onChange={e => setBio(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm outline-none resize-none h-20" />
               <AiBioHelper name={displayName || username} current={bio} onPick={setBio} />
+            </div>
+            <div>
+              <label className="text-caption text-muted-foreground block mb-1.5">Links</label>
+              <ProfileLinksEditor links={links} onChange={setLinks} />
             </div>
             <button onClick={saveProfile} disabled={saving} className="depth-press w-full py-3 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
               {saving ? "Saving..." : "Save Changes"}
@@ -697,7 +706,7 @@ const SettingsPage = () => {
               type Item = RowProps & { key: string };
               const groups: { title: string; items: Item[] }[] = [
                 { title: "Your account", items: [
-                  { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username and bio", onClick: go("profile", () => void loadProfile()) },
+                  { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username, bio and links", onClick: go("profile", () => void loadProfile()) },
                   { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
                   { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
                   { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },

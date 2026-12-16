@@ -107,6 +107,8 @@ const ReelsPage = () => {
   const [hasMore, setHasMore] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [videoBuffering, setVideoBuffering] = useState(false);
+  // Reels whose picture this phone can't decode (e.g. H.265 uploads): show the cover instead of black while the sound plays.
+  const [noPicture, setNoPicture] = useState<Set<string>>(() => new Set());
   const [videoPaused, setVideoPaused] = useState(true);
   const [videoError, setVideoError] = useState(false);
   const lastIndex = useRef(0);
@@ -645,7 +647,7 @@ const ReelsPage = () => {
                   <video
                     ref={el => { if (el) { videoRefs.current.set(i, el); el.volume = Math.max(0, Math.min(1, (reel as { video_volume?: number }).video_volume ?? 1)); } else videoRefs.current.delete(i); }}
                     src={currentIndex >= 0 && (i === currentIndex || i === currentIndex + 1) ? reel.video_url : undefined}
-                    className="h-full w-full bg-black object-contain"
+                    className={`h-full w-full bg-black object-contain ${noPicture.has(reel.id) ? "opacity-0" : ""}`}
                     loop
                     {...INLINE_VIDEO_ATTRS}
                     muted={muted}
@@ -659,6 +661,7 @@ const ReelsPage = () => {
                       event.stopPropagation();
                       toggleReelPlayback(i);
                     }}
+                    onLoadedMetadata={e => { const none = e.currentTarget.videoWidth === 0; if (none !== noPicture.has(reel.id)) setNoPicture(prev => { const n = new Set(prev); if (none) n.add(reel.id); else n.delete(reel.id); return n; }); }}
                     onWaiting={() => { if (i === currentIndex) { setVideoBuffering(true); recover.current = true; } }}
                     onStalled={() => { if (i === currentIndex) { setVideoBuffering(true); recover.current = true; } }}
                     onCanPlay={e => { if (i !== currentIndex) return; setVideoBuffering(false); setVideoError(false); if (recover.current) { recover.current = false; void e.currentTarget.play().catch(() => {}); } }}
@@ -667,6 +670,7 @@ const ReelsPage = () => {
                     onError={() => { if (i === currentIndex) { setVideoBuffering(false); setVideoError(true); } }}
                   />
                 )}
+                {noPicture.has(reel.id) && reel.thumbnail_url && <img src={reel.thumbnail_url} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />}
                 {Math.abs(i - anchor) > 2 && reel.video_url && (
                   <img src={reel.thumbnail_url || BLANK_POSTER} alt="" loading="lazy" decoding="async" className="h-full w-full bg-black object-contain" />
                 )}

@@ -1,4 +1,7 @@
 import ShopTab from "@/features/shop/ShopTab";
+import AccountSwitcher from "@/components/AccountSwitcher";
+import { ProfileLinksView, asLinks } from "@/components/ProfileLinks";
+import PullToRefresh from "@/components/PullToRefresh";
 import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
@@ -12,7 +15,7 @@ import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { motion } from "framer-motion";
-import { ArrowLeft, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ChevronDown, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2, ShoppingBag } from "lucide-react";
 import ProfileMenuSheet from "@/components/ProfileMenuSheet";
 import { listCollections, listSavedPostIds, type SavedCollection } from "@/lib/saves";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -28,7 +31,7 @@ import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import StoryHighlights from "@/features/stories/StoryHighlights";
 import { PremiumRing, ProfileSongPill, accentOf, type ProfileSong } from "@/components/ProfilePerks";
 import { levelOfProfile } from "@/lib/premium";
-import { AuraDialog, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
+import { AuraDialog, AuraSection, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 
 interface Profile {
   display_name: string | null;
@@ -56,11 +59,12 @@ const ProfilePage = () => {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
-  const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked" | "shop">(() => {
+  const [tab, setTab] = useState<"posts" | "reels" | "tagged" | "saved" | "liked" | "shop" | "aura">(() => {
     const t = new URLSearchParams(location.search).get("tab");
-    return t === "reels" || t === "saved" || t === "tagged" || t === "shop" ? t : "posts";
+    return t === "reels" || t === "saved" || t === "tagged" || t === "shop" || t === "aura" ? t : "posts";
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [collections, setCollections] = useState<SavedCollection[]>([]);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
@@ -81,7 +85,7 @@ const ProfilePage = () => {
   const [selectedReelId, setSelectedReelId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || tab === "posts" || tab === "shop") return;
+    if (!user || tab === "posts" || tab === "shop" || tab === "aura") return;
     const load = async () => {
       if (tab === "reels") {
         const tb = (n: string) => (supabase.from as unknown as (t: string) => any)(n); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -127,7 +131,7 @@ const ProfilePage = () => {
     const fetchData = async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified, profile_accent, profile_ring, profile_song")
+        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified, profile_accent, profile_ring, profile_song, links" as "display_name")
         .eq("user_id", user.id)
         .single();
       if (data) setProfile(data as unknown as Profile);
@@ -227,7 +231,10 @@ const ProfilePage = () => {
       <div className="sticky top-0 z-30 border-b border-amber-200/20 bg-[#08090d]/85 backdrop-blur-xl safe-area-top">
         <div className="relative z-10 flex items-center gap-3 px-3 py-2.5">
           <button onClick={() => navigate(-1)} aria-label="Back" className="depth-press text-amber-100"><ArrowLeft className="h-4 w-4" /></button>
-          <span className="flex flex-1 items-center gap-1 text-sm font-bold text-white">{profile?.username || "Profile"}<VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /></span>
+          <span className="flex min-w-0 flex-1 items-center gap-1 text-sm font-bold text-white">
+            <button type="button" onClick={() => setSwitcherOpen(true)} aria-label="Switch account" className="depth-press flex min-w-0 items-center gap-0.5"><span className="truncate">{profile?.username || "Profile"}</span><ChevronDown className="h-4 w-4 shrink-0" /></button>
+            <VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} />
+          </span>
           <button onClick={() => setAuraOpen(true)} aria-label="Aura dashboard" className={`depth-press text-amber-200 ${Object.keys(glow).length ? "aura-glow-icon" : ""}`}><Sparkles className="h-5 w-5" /></button>
           <button onClick={() => setPlanOpen(true)} aria-label="Fan subscription price" className="depth-press text-amber-200"><BadgeDollarSign className="h-5 w-5" /></button>
           <button onClick={() => setAnalyticsOpen(true)} aria-label="Analytics dashboard" className="depth-press text-amber-200"><BarChart3 className="h-5 w-5" /></button>
@@ -235,6 +242,7 @@ const ProfilePage = () => {
         </div>
       </div>
 
+      <PullToRefresh onRefresh={() => { window.dispatchEvent(new Event("prime:posted")); window.dispatchEvent(new Event("prime:stories-changed")); return new Promise((r) => setTimeout(r, 700)); }}>
       <div className="prime-profile-header relative px-3 pb-3 pt-4 md:px-5" style={profile?.cover_url ? { paddingTop: 120 } : undefined}>
         <ProfileCover url={profile?.cover_url} onPick={uploadCover} />
         <div className="relative z-10">
@@ -266,6 +274,7 @@ const ProfilePage = () => {
         </div>
         <p className="text-sm font-bold text-white"><span style={{ color: accentOf(profile, myLevel) }}>{profile?.display_name || "User"}</span><VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>
         <p className="mt-1 text-xs text-white/60">{profile?.bio || "No bio yet"}</p>
+        <ProfileLinksView links={asLinks((profile as { links?: unknown } | null)?.links)} className="text-xs" />
         <ProfileSongPill song={profile?.profile_song} level={myLevel} />
         {user && <ListeningNow userId={user.id} />}
         {user && <PublicVibe userId={user.id} />}
@@ -301,6 +310,7 @@ const ProfilePage = () => {
         )}
         </div>
       </div>
+      <AccountSwitcher open={switcherOpen} onOpenChange={setSwitcherOpen} />
       <ProfileMenuSheet open={menuOpen} onOpenChange={setMenuOpen} onShowSaved={() => { setTab("saved"); setMenuOpen(false); }} />
       <CreatorPlanDialog open={planOpen} onOpenChange={setPlanOpen} />
       <AuraDialog userId={user.id} open={auraOpen} onOpenChange={setAuraOpen} />
@@ -315,6 +325,7 @@ const ProfilePage = () => {
           { id: "saved" as const, icon: Bookmark },
           { id: "liked" as const, icon: Heart },
           { id: "shop" as const, icon: ShoppingBag },
+          { id: "aura" as const, icon: Sparkles },
         ].map((t) => (
           <button
             key={t.id}
@@ -338,7 +349,7 @@ const ProfilePage = () => {
           ))}
         </div>
       )}
-      {tab === "shop" ? <ShopTab userId={user.id} isOwner /> : shown.length === 0 ? (
+      {tab === "aura" ? <AuraSection userId={user.id} /> : tab === "shop" ? <ShopTab userId={user.id} isOwner /> : shown.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center px-6">
           <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
             <Camera className="w-8 h-8 text-muted-foreground relative z-10" />
@@ -400,6 +411,7 @@ const ProfilePage = () => {
         caption: selectedMedia.caption, author: profile?.display_name || profile?.username, likes_count: selectedMedia.likes_count ?? 0, views_count: selectedMedia.views_count ?? 0,
         music: selectedMedia.music_title ? { title: selectedMedia.music_title, artist: selectedMedia.music_artist, art_url: selectedMedia.music_art_url, stream_url: selectedMedia.music_url, youtube_id: selectedMedia.music_youtube_id, start: selectedMedia.music_start, len: selectedMedia.music_len } : null,
       } : null} />
+      </PullToRefresh>
       <GlassTabBar />
     </div>
   );

@@ -330,3 +330,39 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
     </Dialog>
   );
 };
+
+/**
+ * The profile's Aura tab: just the person's aura points and aura score (0–100, from their rank among all creators),
+ * on a card that glows brighter and warmer the higher their aura level.
+ */
+export const AuraSection = ({ userId }: { userId: string }) => {
+  const r = useAuraRank(userId);
+  if (!r) return <p className="py-16 text-center text-sm text-muted-foreground">Reading aura…</p>;
+  const level = levelFor(r.aura);
+  const i = LEVELS.indexOf(level);
+  const next = LEVELS[i + 1];
+  const score = r.total > 1 ? Math.max(1, Math.round(100 * (1 - (r.rank - 1) / r.total))) : 100;
+  const toNext = next ? Math.min(100, Math.round(((r.aura - level.min) / (next.min - level.min)) * 100)) : 100;
+  return (
+    <div className="px-4 py-6">
+      <div style={auraGlowStyle(r.aura)} className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${level.color} p-6 text-white ${i > 0 ? "aura-glow" : ""}`}>
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/25 blur-3xl" style={{ opacity: 0.25 + i * 0.15 }} />
+        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest opacity-85"><Sparkles className="h-4 w-4" />{level.name}</p>
+        <div className="mt-4 grid grid-cols-2 gap-4">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider opacity-80">Aura points</p>
+            <p className="text-4xl font-extrabold tabular-nums drop-shadow">{r.aura.toLocaleString()}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] uppercase tracking-wider opacity-80">Aura score</p>
+            <p className="text-4xl font-extrabold tabular-nums drop-shadow">{score}<span className="text-lg opacity-80">/100</span></p>
+          </div>
+        </div>
+        <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/25" role="progressbar" aria-valuenow={toNext} aria-valuemin={0} aria-valuemax={100} aria-label={next ? `Progress to ${next.name}` : "Max level"}>
+          <div className="h-full rounded-full bg-white" style={{ width: `${toNext}%` }} />
+        </div>
+        <p className="mt-2 text-xs opacity-85">{next ? `${(next.min - r.aura).toLocaleString()} points to ${next.name}` : "Max level reached"}</p>
+      </div>
+    </div>
+  );
+};
