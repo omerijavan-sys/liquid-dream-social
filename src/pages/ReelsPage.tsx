@@ -34,6 +34,7 @@ import { runInBackground } from "@/utils/backgroundUpload";
 import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
 import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
+import { bakeMusic, markBaked, songUrl } from "@/utils/bakeMusic";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
@@ -296,6 +297,12 @@ const ReelsPage = () => {
     const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id };
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
     runInBackground("Uploading your reel", async (progress) => {
+      let songBaked = false;
+      if (snap.track?.streamUrl) {
+        progress("Adding your song…");
+        const withSong = await bakeMusic(snap.file, "video", { url: snap.track.streamUrl, start: snap.clip.start, len: snap.clip.len }, (p) => progress(`Adding your song… ${p}%`), { css: snap.filter });
+        if (withSong) { snap.file = withSong; snap.filter = "none"; songBaked = true; }
+      }
       if (snap.filter !== "none") { progress("Applying filter…"); snap.file = await bakeVideoFilter(snap.file, snap.filter, (p) => progress(`Applying filter… ${p}%`)); }
       progress("Optimizing video…"); snap.file = await compressVideo(snap.file, (p) => progress(`Optimizing video… ${p}%`));
       const verdict = await checkUploadable(snap.file);
@@ -309,7 +316,7 @@ const ReelsPage = () => {
       const { error: uploadErr } = await mediaStorage.upload(path, snap.file, { cacheControl: UPLOAD_CACHE, onProgress: progress, compressed: true });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
-      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts } as any);
+      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts } as any);
       if (error) throw error;
     }, () => { void fetchReels(true); });
     toast.info("Uploading in the background — keep browsing");
@@ -494,7 +501,7 @@ const ReelsPage = () => {
   const railCount = "text-[10px] font-semibold text-white drop-shadow";
   const [tipReel, setTipReel] = useState<ReelItem | null>(null);
   const pickAudio = (reel: ReelItem) => {
-    setReelTrack({ title: reel.music_title, artist: reel.music_artist || "", artUrl: reel.music_art_url, streamUrl: reel.music_url });
+    setReelTrack({ title: reel.music_title, artist: reel.music_artist || "", artUrl: reel.music_art_url, streamUrl: songUrl(reel.music_url) });
     setMusicTitle(reel.music_title); setReelClip({ start: reel.music_start ?? 0, len: reel.music_len ?? 30 });
     setCreating(true);
     toast.success(`Using "${reel.music_title}". Pick a video to go with it`);

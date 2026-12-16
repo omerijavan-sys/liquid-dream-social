@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import { ChevronRight, Link2, Lock, Music2, Search, Star, Sticker, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { usePremium } from "@/lib/premium";
+import { searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
+import { playUrl, stopMusic } from "@/services/MusicEngine";
+import { StickerComposer, cleanSticker, type StorySticker } from "@/features/stories/StorySticker";
+
+export type StoryDraft = {
+  file: File;
+  track: GlobalMusicTrack | null;
+  closeFriends: boolean;
+  link: string | null;
+  sticker: StorySticker | null;
+};
+
+type Panel = "music" | "sticker" | "link" | null;
+
+/**
+ * Instagram-style story editor: opens after a photo or video is picked, shows it full screen with
+ * the story tools (music, sticker, link) down the side, and shares to Your story or Close friends.
+ */
+const StoryComposer = ({ file, initialSticker, onShare, onClose }: { file: File; initialSticker?: StorySticker | null; onShare: (d: StoryDraft) => void; onClose: () => void }) => {
+  const navigate = useNavigate();
+  const { level: premiumLevel } = usePremium();
+  const url = useMemo(() => URL.createObjectURL(file), [file]);
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const isVideo = file.type.startsWith("video/");
+
+  const [panel, setPanel] = useState<Panel>(initialSticker ? "sticker" : null);
+  const [track, setTrack] = useState<GlobalMusicTrack | null>(null);
+  const [sticker, setSticker] = useState<StorySticker | null>(initialSticker ?? null);
+  const [link, setLink] = useState("");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<GlobalMusicTrack[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Hear the chosen song while editing, like Instagram.
+  useEffect(() => {
+    if (!track?.streamUrl) return;
+    void playUrl({ key: `clip|story|${track.id}`, title: track.title, artist: track.artist, artwork: track.artwork, url: track.streamUrl }).catch(() => undefined);
+    return () => stopMusic();
+  }, [track]);
+  useEffect(() => () => stopMusic(), []);
+  // Suggest something to start with, so the music tab is never empty.
+  useEffect(() => {
+    if (panel !== "music" || results.length) return;
+    void searchGlobalMusic("trending", 8).then(setResults).catch(() => undefined);
+  }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const search = async () => {
+    const q = query.trim();
+    if (q.length < 2) { toast.error("Enter at least two letters to search for a song."); return; }
+    setSearching(true);
+    try { setResults(await searchGlobalMusic(q, 8)); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Music search is unavailable."); }
+    finally { setSearching(false); }
+  };
+
+  const share = (closeFriends: boolean) => {
+    const checked = cleanSticker(sticker);
+    if (checked.error) { toast.error(checked.error); setPanel("sticker"); return; }
+    const l = link.trim();
+    const okLink = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(l) && l.length <= 300 ? l : null;
+    if (l && !okLink) { toast.error("Links need to start with https://"); setPanel("link"); return; }
+    stopMusic();
+    onShare({ file, track, closeFriends, link: okLink, sticker: checked.sticker ?? null });
+  };
+
+  const tool = (id: Exclude<Panel, null>, label: string, icon: JSX.Element, on: boolean, locked = false) => (
+    <button type="button" aria-label={label} aria-pressed={panel === id}
+      onClick={() => (locked ? navigate("/extreme?tab=verified") : setPanel((p) => (p === id ? null : id)))}
+      className="flex items-center gap-2 self-end">
+      <span className="rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-semibold text-white opacity-90">{label}</span>
+      <span className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-md ${on ? "bg-white text-black" : "bg-black/45 text-white"}`}>{locked ? <Lock className="h-4 w-4" /> : icon}</span>
+    </button>
+  );
+
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="New story" className="fixed inset-0 z-[101] flex flex-col bg-black text-white">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {isVideo
+          ? <video src={url} autoPlay loop playsInline muted={!!track} className="absolute inset-0 h-full w-full object-cover" />
+          : <img src={url} alt="Your story" className="absolute inset-0 h-full w-full object-cover" />}
+
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <button type="button" onClick={() => { stopMusic(); onClose(); }} aria-label="Discard story" className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-md"><X className="h-5 w-5" /></button>
+          <div className="flex flex-col gap-3">
+            {tool("music", track ? "Music ✓" : "Music", <Music2 className="h-5 w-5" />, !!track)}
+            {tool("sticker", sticker ? "Sticker ✓" : "Sticker", <Sticker className="h-5 w-5" />, !!sticker)}
+            {tool("link", link ? "Link ✓" : "Link", <Link2 className="h-5 w-5" />, !!link, premiumLevel < 2)}
+          </div>
+        </div>
+
+        {track && (
+          <div className="absolute left-1/2 top-[38%] flex max-w-[80%] -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 px-3 py-2 text-black shadow-lg">
+            {track.artwork ? <img src={track.artwork} alt="" className="h-9 w-9 rounded-lg object-cover" /> : <Music2 className="h-5 w-5" />}
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{track.title}</span><span className="block truncate text-xs opacity-70">{track.artist}</span></span>
+            <button type="button" onClick={() => setTrack(null)} aria-label="Remove song" className="ml-1 rounded-full p-1 hover:bg-black/10"><X className="h-4 w-4" /></button>
+          </div>
+        )}
+
+        {panel && (
+          <div className="absolute inset-x-0 bottom-0 max-h-[60%] overflow-y-auto rounded-t-3xl bg-card p-4 text-foreground shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted" />
+            {panel === "music" && (
+              <>
+                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+                  <label className="sr-only" htmlFor="story-music-search">Search songs</label>
+                  <input id="story-music-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search songs or artists" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary" />
+                  <Button type="submit" size="icon" aria-label="Search music" disabled={searching}><Search /></Button>
+                </form>
+                {searching && <p role="status" className="mt-3 text-xs text-muted-foreground">Searching music…</p>}
+                <div className="mt-2 flex flex-col gap-1">
+                  {results.map((t) => (
+                    <button key={t.id} type="button" onClick={() => { setTrack(t); setPanel(null); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
+                      {t.artwork ? <img src={t.artwork} alt="" className="size-9 rounded-lg object-cover" /> : <Music2 className="size-5 text-primary" />}
+                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{t.artist}</span></span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {panel === "sticker" && <StickerComposer value={sticker} onChange={setSticker} />}
+            {panel === "link" && (
+              <div className="flex gap-2">
+                <input autoFocus value={link} onChange={(e) => setLink(e.target.value.slice(0, 300))} placeholder="https://your-link" inputMode="url" aria-label="Story link"
+                  className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary" />
+                <Button type="button" onClick={() => setPanel(null)}>Done</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button type="button" onClick={() => share(false)} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-white/15 py-3 text-sm font-semibold">
+          Your story
+        </button>
+        <button type="button" onClick={() => share(true)} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-green-600 py-3 text-sm font-semibold">
+          <Star className="h-4 w-4 fill-white" />Close friends
+        </button>
+        <button type="button" onClick={() => share(false)} aria-label="Share story" className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-black"><ChevronRight className="h-5 w-5" /></button>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+export default StoryComposer;

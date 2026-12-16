@@ -98,7 +98,7 @@ const Index = () => {
       ]);
       if (followsError) throw followsError;
       const followedIds = [...new Set((follows ?? []).map(follow => follow.following_id))];
-      // For you: everything, people you follow first. Following / Favorites: only those people, newest first.
+      // For you: newest first, mixing everyone, people you follow and what's trending. Following / Favorites: only those people, newest first.
       const onlyIds = feedMode === "following" ? [...followedIds, ...(currentUserId ? [currentUserId] : [])] : feedMode === "favorites" ? [...favorites] : null;
       let base = supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false);
       if (onlyIds) base = base.in("user_id", onlyIds.length ? onlyIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -108,6 +108,10 @@ const Index = () => {
         ? await supabase.from("posts").select("*").in("user_id", followedIds).neq("media_type", "story").eq("is_adult", false).order("created_at", { ascending: false }).limit(FEED_PAGE_SIZE)
         : { data: [] as typeof data, error: null };
       if (followedPostResult.error) throw followedPostResult.error;
+      // Trending people: the most-liked posts of the last few days join For you (still placed by when they were posted).
+      const trendingResult = page === 0 && !onlyIds
+        ? await supabase.from("posts").select("*").neq("media_type", "story").eq("is_adult", false).gte("created_at", new Date(Date.now() - 3 * 86400000).toISOString()).order("likes_count", { ascending: false }).limit(10)
+        : { data: [] as typeof data, error: null };
       // Hashtags you follow add their recent posts to For you, like Instagram.
       let tagRows: NonNullable<typeof data> = [];
       if (page === 0 && !onlyIds && currentUserId) {
@@ -121,7 +125,7 @@ const Index = () => {
         } catch { /* hashtag posts are a bonus; the feed still loads without them */ }
       }
       const blockedIds = await getBlockedIds();
-      const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? []), ...tagRows].map(post => [post.id, post])).values()];
+      const uniquePostRows = [...new Map([...(data ?? []), ...(followedPostResult.data ?? []), ...(trendingResult.data ?? []), ...tagRows].map(post => [post.id, post])).values()];
       // Archived posts stay on the owner's account only (the database already hides them from everyone else).
       const postRows = await dropDeadMedia(uniquePostRows.filter(post => !blockedIds.has(post.user_id) && !muted.has(post.user_id) && !(post as { archived_at?: string | null }).archived_at), postMediaUrls);
       const rows = [
@@ -132,11 +136,8 @@ const Index = () => {
       setHasMore(hasMoreRef.current);
       pageRef.current = page + 1;
       if (rows.length) {
-        const followed = new Set((follows || []).map(f => f.following_id));
-        const sorted = onlyIds ? rows : [...rows].sort((a, b) => {
-          const followedDifference = Number(!followed.has(a.user_id)) - Number(!followed.has(b.user_id));
-          return followedDifference || Date.parse(b.created_at) - Date.parse(a.created_at);
-        });
+        // Newest first everywhere: a new post always lands at the top of the feed.
+        const sorted = rows;
         const userIds = [...new Set(sorted.map(p => p.user_id))];
         const { data: profiles } = await supabase
           .from("profiles")
@@ -148,7 +149,8 @@ const Index = () => {
         setPosts(current => {
           if (reset) return nextPosts;
           const known = new Set(current.map(post => post.id));
-          return [...current, ...nextPosts.filter(post => !known.has(post.id))];
+          // keep the whole feed newest first as older pages arrive
+          return [...current, ...nextPosts.filter(post => !known.has(post.id))].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
         });
       } else if (reset) {
         setPosts([]);
