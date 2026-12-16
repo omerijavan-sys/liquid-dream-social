@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { Music2, Volume2, VolumeX } from "lucide-react";
 import { searchGlobalMusic } from "@/services/GlobalMusicService";
+import { isBaked } from "@/utils/bakeMusic";
 import { getMusicState, livePos, setMusicVolume, playSong, playUrl, seekMusic, stopMusic, toggleMusic, useMusic } from "@/services/MusicEngine";
 
 export interface PostMusic {
@@ -14,8 +15,19 @@ export interface PostMusic {
   volume?: number | null;
 }
 
-/** Instagram-style music line shown under the profile name, with a small play/pause button. */
-const PostMusicPlayer = ({ music, autoStart = false, videoRef, paused = false }: { music: PostMusic; autoStart?: boolean; videoRef?: RefObject<HTMLVideoElement | null>; paused?: boolean }) => {
+type Props = { music: PostMusic; autoStart?: boolean; videoRef?: RefObject<HTMLVideoElement | null>; paused?: boolean };
+
+/** Instagram-style music line shown under the profile name. When the song is baked into the media, it only names the song. */
+const PostMusicPlayer = (props: Props) =>
+  isBaked(props.music.stream_url) ? (
+    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <Music2 className="h-3 w-3 shrink-0" />
+      <span className="min-w-0 truncate">{props.music.title}{props.music.artist ? ` · ${props.music.artist}` : ""}</span>
+    </div>
+  ) : <LivePostMusic {...props} />;
+
+/** Older posts: the song is a separate stream, played in step with the picture, with a small play/pause button. */
+const LivePostMusic = ({ music, autoStart = false, videoRef, paused = false }: { music: PostMusic; autoStart?: boolean; videoRef?: RefObject<HTMLVideoElement | null>; paused?: boolean }) => {
   const m = useMusic();
   // Unique per player: the same song in a story and a feed post must not share one key, or one player's off-screen check silences the other.
   const uid = useId();

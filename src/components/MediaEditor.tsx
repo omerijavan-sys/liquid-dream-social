@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { composeVideo, detectKeepRanges, type Seg } from "@/utils/compose";
 import { bakeImageFilter } from "@/utils/bakeVideo";
+import { bakeMusic, markBaked } from "@/utils/bakeMusic";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import FilterStrip from "@/components/FilterStrip";
 import MusicPicker, { type PickedTrack } from "@/components/MusicPicker";
@@ -149,28 +150,39 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
         if (x.kind === "image") return bakeImageFilter(x.file, adjustCss(x));
         return composeVideo([{ file: x.file, kind: "video", css: adjustCss(x), ranges: rangesOf(x) }], { width: 720, height: 1280, onProgress: (p) => progress(`Editing ${n + 1} of ${list.length}… ${p}%`) }).catch(() => x.file);
       };
+      // Lock the song into the media itself, like Instagram (a photo with a song becomes a short video).
+      const withSong = async (f: File, kind: "image" | "video"): Promise<File | null> => {
+        if (!t?.streamUrl) return null;
+        progress("Adding your song…");
+        return bakeMusic(f, kind, { url: t.streamUrl, start: c.start, len: c.len, musicVol: vl.music, videoVol: vl.video }, (p) => progress(`Adding your song… ${p}%`));
+      };
+      const musicFor = (baked: boolean) => (t ? { ...music, music_url: baked ? markBaked(t.streamUrl) : t.streamUrl } : {});
       const music = t ? { music_title: t.title, music_artist: t.artist, music_art_url: t.artUrl, music_url: t.streamUrl, music_youtube_id: t.youtubeId, music_start: c.start, music_len: c.len, music_volume: vl.music } : {};
 
       if (m === "reel") {
         const segs: Seg[] = list.map((x) => ({ file: x.file, kind: x.kind, css: adjustCss(x), ranges: x.kind === "video" ? rangesOf(x) : undefined, secs: x.secs }));
         progress("Joining your clips…");
-        const video = list.length === 1 && !needsBake(list[0]) && list[0].kind === "video" ? list[0].file : await composeVideo(segs, { width: 720, height: 1280, onProgress: (p) => progress(`Joining your clips… ${p}%`) });
+        const joined = list.length === 1 && !needsBake(list[0]) && list[0].kind === "video" ? list[0].file : await composeVideo(segs, { width: 720, height: 1280, onProgress: (p) => progress(`Joining your clips… ${p}%`) });
+        const songIn = await withSong(joined, "video");
+        const video = songIn ?? joined;
         progress("Uploading reel…");
         const thumbnail_url = await uploadVideoCover(uid, video);
         const video_url = await upload(video, "reel");
-        const { error } = await supabase.from("reels").insert({ user_id: uid, caption: cap || null, video_url, thumbnail_url, music_title: t?.title ?? null, music_artist: t?.artist ?? null, music_art_url: t?.artUrl ?? null, music_url: t?.streamUrl ?? null, ...(t ? { music_start: c.start, music_len: c.len } : {}), music_volume: vl.music, video_volume: vl.video, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc } as never);
+        const { error } = await supabase.from("reels").insert({ user_id: uid, caption: cap || null, video_url, thumbnail_url, music_title: t?.title ?? null, music_artist: t?.artist ?? null, music_art_url: t?.artUrl ?? null, music_url: songIn ? markBaked(t?.streamUrl) : t?.streamUrl ?? null, ...(t ? { music_start: c.start, music_len: c.len } : {}), music_volume: vl.music, video_volume: vl.video, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc } as never);
         if (error) throw error;
         window.dispatchEvent(new Event("prime:posted"));
         return;
       }
       if (m === "story") {
         for (let n = 0; n < list.length; n++) {
-          const f = await finalOf(list[n], n);
+          const edited = await finalOf(list[n], n);
+          const songIn = await withSong(edited, list[n].kind);
+          const f = songIn ?? edited;
           progress(`Uploading story ${n + 1} of ${list.length}…`);
-          const thumbnail_url = list[n].kind === "video" ? await uploadVideoCover(uid, f) : null;
+          const thumbnail_url = list[n].kind === "video" || songIn ? await uploadVideoCover(uid, f) : null;
           const media_url = await upload(f, "story");
           const link = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(o.link.trim()) && o.link.trim().length <= 300 ? o.link.trim() : null;
-          const { error } = await supabase.from("posts").insert({ user_id: uid, media_url, media_type: "story", caption: cap || "Story", thumbnail_url, visibility: o.visibility, link_url: link, story_sticker: stk, ...music } as never);
+          const { error } = await supabase.from("posts").insert({ user_id: uid, media_url, media_type: "story", caption: cap || "Story", thumbnail_url, visibility: o.visibility, link_url: link, story_sticker: stk, ...musicFor(!!songIn) } as never);
           if (error) throw error;
         }
         window.dispatchEvent(new CustomEvent("prime:stories-changed"));
@@ -178,13 +190,17 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
       }
       // post: every photo/video stays separate inside one swipeable post
       const media: { url: string; type: string; thumb: string | null }[] = [];
+      let songBaked = false;
       for (let n = 0; n < list.length; n++) {
-        const f = await finalOf(list[n], n);
+        let f = await finalOf(list[n], n);
+        let kind: string = list[n].kind;
+        // single photo/video: the song goes inside it; a swipeable post keeps one song over all of its slides
+        if (list.length === 1) { const songIn = await withSong(f, list[n].kind); if (songIn) { f = songIn; kind = "video"; songBaked = true; } }
         progress(`Uploading ${n + 1} of ${list.length}…`);
-        const thumb = list[n].kind === "video" ? await uploadVideoCover(uid, f) : null;
-        media.push({ url: await upload(f, "post"), type: list[n].kind, thumb });
+        const thumb = kind === "video" ? await uploadVideoCover(uid, f) : null;
+        media.push({ url: await upload(f, "post"), type: kind, thumb });
       }
-      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...music } as never);
+      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked) } as never);
       if (error) throw error;
       window.dispatchEvent(new Event("prime:posted"));
     });

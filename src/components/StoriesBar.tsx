@@ -2,9 +2,8 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Music2, Search, Eye, Star, Link2, Lock, Sticker } from "lucide-react";
+import { Plus, X, ChevronLeft, ChevronRight, Play, MessageCircle, Send, Eye, Star, Link2 } from "lucide-react";
 import { openLink } from "@/utils/openLink";
-import { usePremium } from "@/lib/premium";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,10 +12,11 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { isVideoMedia } from "@/utils/media";
 import { useNavigate } from "react-router-dom";
-import { searchGlobalMusic, type GlobalMusicTrack } from "@/services/GlobalMusicService";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import { UPLOAD_CACHE } from "@/utils/media";
-import { StickerComposer, StickerView, cleanSticker, type StorySticker } from "@/features/stories/StorySticker";
+import { StickerView, type StorySticker } from "@/features/stories/StorySticker";
+import StoryComposer, { type StoryDraft } from "@/features/stories/StoryComposer";
+import { bakeMusic, markBaked } from "@/utils/bakeMusic";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
 
 interface StoryBubbleProps {
@@ -84,20 +84,10 @@ const StoriesBar = () => {
   const [stories, setStories] = useState<StoryView[]>([]);
   const [viewingStory, setViewingStory] = useState<StoryView | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [storyTrack, setStoryTrack] = useState<GlobalMusicTrack | null>(null);
-  // Story audience, like Instagram: everyone who can see your stories, or only your Close friends list.
-  const [audience, setAudience] = useState<"everyone" | "close_friends">("everyone");
-  // Story link sticker (Premium Pro and up).
-  const { level: premiumLevel } = usePremium();
-  const [storyLink, setStoryLink] = useState("");
-  const [linkOpen, setLinkOpen] = useState(false);
-  // Interactive sticker: poll, quiz, question, slider, countdown or Add Yours.
-  const [sticker, setSticker] = useState<StorySticker | null>(null);
-  const [stickerOpen, setStickerOpen] = useState(false);
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [musicQuery, setMusicQuery] = useState("");
-  const [musicResults, setMusicResults] = useState<GlobalMusicTrack[]>([]);
-  const [searchingMusic, setSearchingMusic] = useState(false);
+  // The picked photo/video waits in the story editor (music, sticker, link, Close friends) until it's shared.
+  const [draftFile, setDraftFile] = useState<File | null>(null);
+  // "Add Yours" from someone's story starts the editor with that sticker.
+  const [pendingSticker, setPendingSticker] = useState<StorySticker | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -306,19 +296,6 @@ const StoriesBar = () => {
 
   const handleAddStory = () => fileRef.current?.click();
 
-  const searchStoryMusic = async () => {
-    const query = musicQuery.trim();
-    if (query.length < 2) { toast.error("Enter at least two letters to search for a song."); return; }
-    setSearchingMusic(true);
-    try {
-      setMusicResults(await searchGlobalMusic(query, 8));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Music search is unavailable.");
-    } finally {
-      setSearchingMusic(false);
-    }
-  };
-
   const handleReaction = async (emoji: string) => {
     if (!viewingStory || !user) {
       toast.error("Sign in to react to a story");
@@ -341,23 +318,34 @@ const StoriesBar = () => {
     const file = e.target.files?.[0];
     if (fileRef.current) fileRef.current.value = "";
     if (!file || !user) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) { toast.error("Pick a photo or video"); return; }
+    setDraftFile(file);
+  };
+
+  const shareStory = (d: StoryDraft) => {
+    if (!user) return;
+    setDraftFile(null); setPendingSticker(null);
     const uid = user.id;
     const name = user.user_metadata?.full_name || "You";
-    const track = storyTrack;
-    const closeFriends = audience === "close_friends";
-    const isVideo = file.type.startsWith("video/");
-    const link = premiumLevel >= 2 && /^https:\/\/\S{3,}$/.test(storyLink.trim()) && storyLink.trim().length <= 300 ? storyLink.trim() : null;
-    const checked = sticker ? cleanSticker(sticker) : { sticker: null as StorySticker | null };
-    if (checked.error) { toast.error(checked.error); setStickerOpen(true); return; }
-    const storySticker = checked.sticker ?? null;
+    const { track, closeFriends, link, sticker: storySticker } = d;
+    let isVideo = d.file.type.startsWith("video/");
     setUploading(true);
     runInBackground("Posting your story", async (progress) => {
+      let file = d.file;
+      let songBaked = false;
+      // Lock the song into the story itself (a photo with a song becomes a 15-second video, like Instagram).
+      if (track?.streamUrl) {
+        progress("Adding your song…");
+        const withSong = await bakeMusic(file, isVideo ? "video" : "image", { url: track.streamUrl, start: 0, len: isVideo ? 60 : 15 }, (p) => progress(`Adding your song… ${p}%`));
+        if (withSong) { file = withSong; isVideo = true; songBaked = true; }
+      }
       progress("Uploading story…");
       const ext = file.name.split(".").pop();
       const path = `${uid}/story_${Date.now()}.${ext}`;
       const { error: uploadErr } = await mediaStorage.upload(path, file, { cacheControl: UPLOAD_CACHE, onProgress: progress });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
+      const musicUrl = songBaked ? markBaked(track?.streamUrl) : track?.streamUrl ?? null;
       const { data: post, error } = await supabase.from("posts").insert({
         user_id: uid,
         media_url: publicUrl,
@@ -369,11 +357,11 @@ const StoriesBar = () => {
         music_title: track?.title ?? null,
         music_artist: track?.artist ?? null,
         music_art_url: track?.artwork ?? null,
-        music_url: track?.streamUrl ?? null,
+        music_url: musicUrl,
         music_youtube_id: track?.id ?? null,
       } as any).select("id").single();
       if (error) throw error;
-      return { id: post.id, publicUrl };
+      return { id: post.id, publicUrl, musicUrl };
     }, (r) => {
       setUploading(false);
       setStories(prev => [{
@@ -386,16 +374,14 @@ const StoriesBar = () => {
         music_title: track?.title,
         music_artist: track?.artist,
         music_art_url: track?.artwork,
-        music_url: track?.streamUrl,
+        music_url: r.musicUrl,
         music_youtube_id: track?.id,
         close_friends: closeFriends,
         link_url: link,
         story_sticker: storySticker,
       }, ...prev]);
-      setStoryLink("");
-      setSticker(null);
-      setStickerOpen(false);
     }, () => setUploading(false));
+    toast.info("Posting your story in the background");
   };
 
   // ---- Story comments ----
@@ -451,58 +437,10 @@ const StoriesBar = () => {
             </div>
           ))}
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <button type="button" onClick={() => setMusicOpen(open => !open)} className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-medium text-foreground">
-            <Music2 className="h-4 w-4 text-primary" />
-            {storyTrack ? `Story music: ${storyTrack.title}` : "Add music to your story"}
-          </button>
-          {storyTrack && <button type="button" onClick={() => setStoryTrack(null)} className="text-xs text-muted-foreground">Remove</button>}
-          <button type="button" onClick={() => premiumLevel >= 2 ? setLinkOpen(o => !o) : navigate("/extreme?tab=verified")} aria-label="Add a link"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${storyLink ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
-            {premiumLevel >= 2 ? <Link2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}Link
-          </button>
-          <button type="button" onClick={() => setStickerOpen(o => !o)} aria-label="Add a sticker"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${sticker ? "bg-primary text-primary-foreground" : "border border-border bg-secondary/60 text-foreground"}`}>
-            <Sticker className="h-3.5 w-3.5" />Sticker
-          </button>
-          <button type="button" aria-pressed={audience === "close_friends"} onClick={() => setAudience(a => (a === "close_friends" ? "everyone" : "close_friends"))}
-            className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${audience === "close_friends" ? "bg-green-600 text-white" : "border border-border bg-secondary/60 text-foreground"}`}>
-            <Star className={`h-3.5 w-3.5 ${audience === "close_friends" ? "fill-white" : ""}`} />Close friends
-          </button>
-        </div>
-        {stickerOpen && (
-          <div className="mt-3 rounded-2xl border border-border bg-card p-3">
-            <StickerComposer value={sticker} onChange={setSticker} />
-          </div>
-        )}
-        {linkOpen && premiumLevel >= 2 && (
-          <div className="mt-3 flex gap-2">
-            <input value={storyLink} onChange={e => setStoryLink(e.target.value.slice(0, 300))} placeholder="https://your-link" inputMode="url" aria-label="Story link"
-              className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />
-            {storyLink && <button type="button" onClick={() => setStoryLink("")} className="text-xs text-muted-foreground">Clear</button>}
-          </div>
-        )}
-        {musicOpen && (
-          <div className="mt-3 rounded-2xl border border-border bg-card p-3">
-            <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void searchStoryMusic(); }}>
-              <label className="sr-only" htmlFor="story-music-search">Search songs</label>
-              <input id="story-music-search" value={musicQuery} onChange={event => setMusicQuery(event.target.value)} placeholder="Search songs or artists" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary" />
-              <Button type="submit" size="icon" aria-label="Search music" disabled={searchingMusic}><Search /></Button>
-            </form>
-            {storyTrack && <p className="mt-2 text-xs text-muted-foreground">Selected: {storyTrack.title} · {storyTrack.artist}</p>}
-            {searchingMusic && <p role="status" className="mt-3 text-xs text-muted-foreground">Searching music…</p>}
-            <div className="mt-2 flex max-h-48 flex-col gap-1 overflow-y-auto">
-              {musicResults.map(track => (
-                <button key={track.id} type="button" onClick={() => { setStoryTrack(track); setMusicOpen(false); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
-                  {track.artwork ? <img src={track.artwork} alt="" className="size-9 rounded-lg object-cover" /> : <Music2 className="size-5 text-primary" />}
-                  <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{track.title}</span><span className="block truncate text-xs text-muted-foreground">{track.artist}</span></span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         {uploading && <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" role="status"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />Your story is posting in the background. You can keep browsing.</div>}
       </div>
+
+      {draftFile && <StoryComposer file={draftFile} initialSticker={pendingSticker} onShare={shareStory} onClose={() => { setDraftFile(null); setPendingSticker(null); }} />}
 
       {createPortal(<AnimatePresence>
         {viewingStory && (
@@ -577,7 +515,7 @@ const StoriesBar = () => {
             )}
             {viewingStory.story_sticker && (
               <StickerView postId={viewingStory.id} sticker={viewingStory.story_sticker} mine={viewingStory.user_id === user?.id} onPause={setPaused}
-                onAddYours={(s) => { setViewingStory(null); setSticker(s); setStickerOpen(true); toast("Add yours: pick a photo or video"); fileRef.current?.click(); }} />
+                onAddYours={(s) => { setViewingStory(null); setPendingSticker(s); toast("Add yours: pick a photo or video"); fileRef.current?.click(); }} />
             )}
             <div className="absolute bottom-4 left-4 right-28 z-20 flex flex-col gap-2">
               {viewingStory.user_id === user?.id ? (

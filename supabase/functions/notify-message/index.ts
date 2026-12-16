@@ -1,4 +1,5 @@
-// Sends Android pushes (Firebase Cloud Messaging v1): new direct messages, group messages and incoming calls.
+// Sends Android pushes (Firebase Cloud Messaging v1): direct and group messages, incoming calls, activity (likes, comments,
+// follows, mentions) and wallet alerts, so they arrive even when the app is completely closed.
 // Secret needed: FCM_SERVICE_ACCOUNT (the full Firebase service-account JSON).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const ok = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
   try {
-    const input = await req.json().catch(() => ({})) as { id?: string; call?: string; group_msg?: string; test?: string };
+    const input = await req.json().catch(() => ({})) as { id?: string; call?: string; group_msg?: string; test?: string; notification?: string; alert?: { user?: string; title?: string; body?: string; url?: string } };
     const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
     if (!raw) return ok({ skipped: "FCM_SERVICE_ACCOUNT not set" });
     const sa = JSON.parse(raw);
@@ -112,6 +113,28 @@ Deno.serve(async (req) => {
         data: { type: "call", title: `Incoming ${c.audio ? "voice" : "video"} call`, body: `${name} is calling you`, tag: `call-${c.id}`, call_id: c.id, sender: c.caller_id, audio: c.audio ? "1" : "0", tok },
         android: { priority: "HIGH", ttl: "45s" },
       });
+    } else if (typeof input.notification === "string" && fromDb) {
+      // Likes, comments, follows, mentions…: the same alerts as the in-app Notifications page, delivered with the app closed.
+      const { data: n } = await db.from("notifications").select("id,user_id,actor_id,type,post_id,reel_id,body").eq("id", input.notification).maybeSingle();
+      if (!n || n.type === "message" || !n.actor_id || n.actor_id === n.user_id) return ok({ skipped: "not pushed" });
+      const TEXT: Record<string, string> = {
+        follow: "started following you", follow_request: "asked to follow you", follow_accept: "accepted your follow request",
+        like: "liked your post", reel_like: "liked your reel", comment: "commented on your post", reel_comment: "commented on your reel",
+        mention: "mentioned you", tag: "tagged you in a post", collab: "invited you to collaborate on a post", collab_accept: "accepted your collab invite",
+      };
+      const name = await nameOf(n.actor_id);
+      const what = TEXT[n.type] ?? "sent you a notification";
+      const extra = (n.type === "comment" || n.type === "reel_comment") && n.body ? `: ${String(n.body).slice(0, 100)}` : "";
+      const url = n.type.startsWith("follow") ? `/profile/${n.actor_id}` : n.reel_id ? `/reels?r=${n.reel_id}` : "/notifications";
+      targets = [n.user_id];
+      // one notification per post and kind, so a burst of likes updates a single line instead of stacking up
+      const tag = `act-${n.type}-${n.post_id ?? n.reel_id ?? n.actor_id}`;
+      build = (tok) => ({ data: { type: "activity", title: "Primegram", body: `${name} ${what}${extra}`, url, tag, tok }, android: { priority: "HIGH" } });
+    } else if (input.alert && typeof input.alert.user === "string" && fromDb) {
+      // Other alerts from the database (wallet top-ups and money received).
+      const a = input.alert;
+      targets = [a.user!];
+      build = (tok) => ({ data: { type: "activity", title: String(a.title ?? "Primegram").slice(0, 80), body: String(a.body ?? "").slice(0, 160), url: String(a.url ?? "/"), tag: `alert-${Date.now()}`, tok }, android: { priority: "HIGH" } });
     } else if (typeof input.test === "string") {
       targets = [input.test];
       build = (tok) => ({ data: { type: "message", title: "Primegram", body: "Test notification ✅", tag: "test", suggestions: JSON.stringify(["Nice!", "Got it", "👍"]), tok }, android: { priority: "HIGH" } });

@@ -38,6 +38,7 @@ import { CAMERA_CONSTRAINTS, VIDEO_BITRATE, pickVideoMime, videoExt, UPLOAD_CACH
 import MediaEditor from "@/components/MediaEditor";
 import FilterStrip from "@/components/FilterStrip";
 import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
+import { bakeMusic, markBaked } from "@/utils/bakeMusic";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import MusicClipPicker from "@/components/MusicClipPicker";
 import { playSong, seekMusic, stopMusic } from "@/services/MusicEngine";
@@ -569,14 +570,21 @@ const CreatePostPage = () => {
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType, uid: user.id, filter: filterCss, extras, scheduledFor };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType: mediaType as "image" | "video", uid: user.id, filter: filterCss, extras, scheduledFor };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
       let publicUrl: string | null = null;
       let thumbnailUrl: string | null = null;
+      let songBaked = false;
       if (snap.file) {
         let finalFile = await bakeImage(snap.file);
+        // Lock the song into the post itself (a photo with a song becomes a short video, like Instagram).
+        if (snap.track?.streamUrl) {
+          progress("Adding your song…");
+          const withSong = await bakeMusic(finalFile, snap.mediaType, { url: snap.track.streamUrl, start: snap.clip.start, len: snap.clip.len }, (p) => progress(`Adding your song… ${p}%`), { css: snap.mediaType === "video" ? snap.filter : "none" });
+          if (withSong) { finalFile = withSong; snap.mediaType = "video"; snap.filter = "none"; songBaked = true; }
+        }
         if (snap.mediaType === "video" && snap.filter !== "none") {
           progress("Applying filter…");
           finalFile = await bakeVideoFilter(finalFile, snap.filter, (p) => progress(`Applying filter… ${p}%`));
@@ -607,7 +615,7 @@ const CreatePostPage = () => {
         music_title: snap.track?.title ?? null,
         music_artist: snap.track?.artist ?? null,
         music_art_url: snap.track?.artUrl ?? null,
-        music_url: snap.track?.streamUrl ?? null,
+        music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null,
         music_youtube_id: snap.track?.youtubeId ?? null,
         ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}),
         is_adult: snap.isAdult,

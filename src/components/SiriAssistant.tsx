@@ -322,7 +322,7 @@ const SiriAssistant = ({ open, onClose, onOpenTextChat, overlay, externalNavigat
           "not-allowed": "Mic blocked · Tap to retry", "service-not-allowed": "Mic blocked · Tap to retry",
           "audio-capture": "Mic unavailable · Tap to retry", "no-start": "Mic unavailable · Tap to retry", "start-failed": "Mic unavailable · Tap to retry",
           network: "No connection · Tap to retry", "stt-failed": "Didn't catch that · Tap to retry",
-          unsupported: "Voice isn't supported here", "update-app": "Update Primegram for voice", "no-service": "Turn on Google speech · Tap to retry",
+          unsupported: "Voice isn't supported here", "update-app": "Update Primegram for voice", "no-service": "Mic unavailable · Tap to retry",
         };
         if (err === "no-speech" || err === "aborted") return;
         if (err.startsWith("stt: ")) { setNote("Didn't catch that · Tap to retry"); return; }

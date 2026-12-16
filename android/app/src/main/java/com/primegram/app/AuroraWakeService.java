@@ -146,11 +146,10 @@ public class AuroraWakeService extends Service {
             @Override public void onWake() { h.post(() -> wake("")); }
             @Override public void onStatus(String t) { h.post(() -> note(t)); }
         });
-        // The keyword spotter reads the mic without audio focus, so music keeps playing. The system recogniser (which
-        // pauses music) is only a fallback while the spotter's model is unavailable and nothing is playing.
+        // Aurora's own keyword spotter reads the mic without audio focus, so music keeps playing. Google's speech
+        // recogniser is no longer used as a fallback: until the small model has downloaded, the wake word simply waits.
         vosk.start();
-        if (vosk.ready()) { if (sr != null) stopRec(); }
-        else if (screenOn && !vosk.busy() && vosk.unavailable() && !musicOn() && !listening) startRec();
+        if (sr != null) stopRec();
         h.postDelayed(this::loop, 2000);
     }
 

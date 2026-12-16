@@ -509,6 +509,30 @@ public class AuroraDevicePlugin extends Plugin {
         done(call, false, "Pull down quick settings, tap the pencil (edit) button and drag the Aurora tile in.");
     }
 
+    /** "Hey Aurora" while Primegram is open: Aurora's own offline keyword spotter (no Google speech service). */
+    private VoskWake inAppWake;
+
+    @PluginMethod
+    public void wakeStart(PluginCall call) {
+        if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { call.reject("not-allowed"); return; }
+        if (inAppWake == null) inAppWake = new VoskWake(getContext(), new VoskWake.Listener() {
+            @Override public void onWake() { notifyListeners("auroraWake", new JSObject()); }
+            @Override public void onStatus(String t) { JSObject o = new JSObject(); o.put("status", t); notifyListeners("auroraWakeStatus", o); }
+        });
+        inAppWake.start(); // safe to repeat: downloads the small model once, then listens
+        JSObject r = new JSObject();
+        r.put("listening", inAppWake.running());
+        r.put("downloading", inAppWake.busy());
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void wakeStop(PluginCall call) {
+        VoskWake w = inAppWake;
+        if (w != null) new Thread(w::stop, "aurora-wake-stop").start(); // stop() waits for the mic to close
+        call.resolve();
+    }
+
     @PluginMethod
     public void getAlwaysListen(PluginCall call) {
         JSObject r = new JSObject(); r.put("on", AuroraWakeService.enabled(ctx())); r.put("running", AuroraWakeService.running); call.resolve(r);
