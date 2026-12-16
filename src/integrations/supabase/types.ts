@@ -1776,6 +1776,7 @@ export type Database = {
         Row: {
           allow_comments: boolean
           allow_remix: boolean
+          captions: Json | null
           remix_credit_user: string | null
           remix_mode: string | null
           remix_of: string | null
@@ -1804,6 +1805,7 @@ export type Database = {
         Insert: {
           allow_comments?: boolean
           allow_remix?: boolean
+          captions?: Json | null
           remix_credit_user?: string | null
           remix_mode?: string | null
           remix_of?: string | null
@@ -1832,6 +1834,7 @@ export type Database = {
         Update: {
           allow_comments?: boolean
           allow_remix?: boolean
+          captions?: Json | null
           remix_credit_user?: string | null
           remix_mode?: string | null
           remix_of?: string | null

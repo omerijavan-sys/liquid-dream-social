@@ -329,22 +329,25 @@ export const WalletShortcut = () => {
 };
 
 // ---------- Content, captions & search ----------
-export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; shakeToReport: boolean; doubleTapLike: boolean };
-export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, shakeToReport: true, doubleTapLike: true };
+export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; shakeToReport: boolean; doubleTapLike: boolean };
+export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, shakeToReport: true, doubleTapLike: true };
 export const readContentPrefs = (): ContentPrefs => {
   try { return { ...CONTENT_DEFAULTS, ...JSON.parse(localStorage.getItem("primegram-content-prefs") || "{}") }; } catch { return CONTENT_DEFAULTS; }
+};
+
+/** Save a change to the content preferences (this device, and the account when signed in). Returns the full prefs. */
+export const saveContentPrefs = (patch: Partial<ContentPrefs>, userId?: string): ContentPrefs => {
+  const next = { ...readContentPrefs(), ...patch };
+  localStorage.setItem("primegram-content-prefs", JSON.stringify(next));
+  window.dispatchEvent(new Event("primegram:content-prefs"));
+  if (userId) void supabase.from("user_settings").upsert({ user_id: userId, prefs: next } as any).then(() => {});
+  return next;
 };
 
 export const ContentPanel = () => {
   const { user } = useAuth();
   const [prefs, setPrefs] = useState<ContentPrefs>(readContentPrefs);
-  const update = (patch: Partial<ContentPrefs>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    localStorage.setItem("primegram-content-prefs", JSON.stringify(next));
-    window.dispatchEvent(new Event("primegram:content-prefs"));
-    if (user) void supabase.from("user_settings").upsert({ user_id: user.id, prefs: next } as any).then(() => {});
-  };
+  const update = (patch: Partial<ContentPrefs>) => setPrefs(saveContentPrefs(patch, user?.id));
   const Row = ({ title, desc, k }: { title: string; desc: string; k: keyof ContentPrefs }) => (
     <div className={`${card} flex items-center gap-3`}>
       <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-foreground">{title}</p><p className="text-caption text-muted-foreground">{desc}</p></div>
@@ -369,6 +372,7 @@ export const ContentPanel = () => {
       <Row k="shakeToReport" title="Shake to report" desc="Shake your phone while watching a reel to report it" />
       <Row k="reelDefaultComments" title="Allow comments by default" desc="Pre-selected when you post a reel" />
       <Row k="reelDefaultDownload" title="Allow downloads by default" desc="Pre-selected when you post a reel" />
+      <Row k="reelCaptions" title="Show captions on reels" desc="Subtitles from the creator's speech, when a reel has them" />
       <Row k="reelDefaultRemix" title="Allow Remix by default" desc="Let others record new reels side by side with yours. You can turn it off per reel" />
     </div>
   );

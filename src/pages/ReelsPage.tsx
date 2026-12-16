@@ -14,7 +14,7 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2 } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions } from "lucide-react";
 import RemixRecorder, { type RemixSource } from "@/features/reels/RemixRecorder";
 import { canRemixReel, remixCreditLabel, type RemixMode } from "@/features/reels/remix";
 import { useRoles } from "@/hooks/useRole";
@@ -31,7 +31,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { timeAgo } from "@/utils/timeAgo";
 import { listIds } from "@/lib/people";
 import { getRequestedIds } from "@/lib/follow";
-import { formatCount, ReelProgress, ReelCaption } from "@/features/reels/ReelBits";
+import { formatCount, ReelProgress, ReelCaption, ReelSubtitles } from "@/features/reels/ReelBits";
 import { runInBackground } from "@/utils/backgroundUpload";
 import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
@@ -41,7 +41,8 @@ import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
-import { readContentPrefs } from "@/components/SettingsExtras";
+import { readContentPrefs, saveContentPrefs } from "@/components/SettingsExtras";
+import { generateCaptions, normalizeCaptions, type Caption } from "@/features/reels/captions";
 import ReelAurora from "@/features/reels/ReelAurora";
 import { UPLOAD_CACHE, INLINE_VIDEO_ATTRS, validateVideoFile, checkUploadable } from "@/utils/media";
 
@@ -95,10 +96,30 @@ const ReelsPage = () => {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [heartBurst, setHeartBurst] = useState<{ id: string; k: number } | null>(null);
   const lastTap = useRef<{ t: number; id: string }>({ t: 0, id: "" });
+  const [, bumpPrefs] = useState(0);
+  useEffect(() => { const f = () => bumpPrefs(n => n + 1); window.addEventListener("primegram:content-prefs", f); return () => window.removeEventListener("primegram:content-prefs", f); }, []);
   const prefs = readContentPrefs();
+  // Auto captions: speech in the chosen video becomes subtitle lines the creator can edit before posting.
+  const [autoCaptions, setAutoCaptions] = useState(true);
+  const [captionLines, setCaptionLines] = useState<Caption[]>([]);
+  const [captionState, setCaptionState] = useState<"idle" | "working" | "none" | "failed">("idle");
+  const captionRun = useRef(0);
+  const runCaptions = useCallback(async (file: File) => {
+    const run = ++captionRun.current;
+    setCaptionState("working"); setCaptionLines([]);
+    const res = await generateCaptions(file);
+    if (run !== captionRun.current) return;
+    setCaptionLines(res.captions);
+    setCaptionState(res.captions.length ? "idle" : res.reason === "failed" ? "failed" : "none");
+  }, []);
   const [videoPreview, setVideoPreview] = useState<string | null>(null);
   const [reelFilter, setReelFilter] = useState("none");
   const [reelThumb, setReelThumb] = useState<string | null>(null);
+  useEffect(() => {
+    if (!videoFile) { captionRun.current++; setCaptionLines([]); setCaptionState("idle"); return; }
+    if (autoCaptions) void runCaptions(videoFile);
+    else { captionRun.current++; setCaptionLines([]); setCaptionState("idle"); }
+  }, [videoFile, autoCaptions, runCaptions]);
   useEffect(() => {
     if (!videoFile) { setReelThumb(null); return; }
     let dead = false, url: string | null = null;
@@ -308,7 +329,7 @@ const ReelsPage = () => {
 
   const handleCreateReel = () => {
     if (!user || !videoFile) { toast.error("Select a video"); return; }
-    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id, remix: remixDraft };
+    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id, remix: remixDraft, captions: autoCaptions ? normalizeCaptions(captionLines) : [] };
     setRemixDraft(null);
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
     runInBackground("Uploading your reel", async (progress) => {
@@ -331,7 +352,7 @@ const ReelsPage = () => {
       const { error: uploadErr } = await mediaStorage.upload(path, snap.file, { cacheControl: UPLOAD_CACHE, onProgress: progress, compressed: true });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
-      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts, ...(snap.remix ? { remix_of: snap.remix.id, remix_mode: snap.remix.mode } : {}) } as any);
+      const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts, ...(snap.remix ? { remix_of: snap.remix.id, remix_mode: snap.remix.mode } : {}), ...(snap.captions.length ? { captions: snap.captions } : {}) } as any);
       if (error) throw error;
     }, () => { void fetchReels(true); });
     toast.info("Uploading in the background — keep browsing");
@@ -562,6 +583,7 @@ const ReelsPage = () => {
               { k: "aurora", icon: Sparkles, label: "Ask Aurora about this reel", run: () => { const r = menuReel; setMenuReel(null); const idx = reels.findIndex(x => x.id === r.id); setAuroraReel({ reel: r, index: idx }); } },
               ...(menuReel.user_id !== user?.id ? [{ k: "tip", icon: HandCoins, label: `Tip ${menuReel.profile?.username || menuReel.profile?.display_name || "creator"}`, run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to tip creators"); return; } setTipReel(r); } }] : []),
               ...(canRemixReel(menuReel as never, user?.id) ? [{ k: "remix", icon: Repeat, label: "Remix this reel", run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to remix"); return; } setRemixSource({ id: r.id, video_url: r.video_url as string, username: r.profile?.username || r.profile?.display_name || "creator" }); } }] : []),
+              ...(Array.isArray(menuReel.captions) && menuReel.captions.length ? [{ k: "cc", icon: Captions, label: prefs.reelCaptions ? "Turn captions off" : "Turn captions on", run: () => { setMenuReel(null); saveContentPrefs({ reelCaptions: !prefs.reelCaptions }, user?.id); toast.success(prefs.reelCaptions ? "Captions are off" : "Captions are on"); } }] : []),
               { k: "link", icon: Link2, label: "Copy link", run: () => { const r = menuReel; setMenuReel(null); void copyLink(r); } },
               ...(menuReel.music_title ? [{ k: "audio", icon: Music2, label: "Use this audio", run: () => { const r = menuReel; setMenuReel(null); pickAudio(r); } }] : []),
               { k: "about", icon: UserRound, label: "About this account", run: () => { const r = menuReel; setMenuReel(null); navigate(`/profile/${r.user_id}`); } },
@@ -807,6 +829,7 @@ const ReelsPage = () => {
                   </button>
                 )}
               </div>
+              {i === currentIndex && prefs.reelCaptions && Array.isArray(reel.captions) && reel.captions.length > 0 && <ReelSubtitles video={videoRefs.current.get(i) ?? null} captions={normalizeCaptions(reel.captions)} />}
               {i === currentIndex && <ReelProgress video={videoRefs.current.get(i) ?? null} />}
             </section>
           ))}
@@ -855,6 +878,26 @@ const ReelsPage = () => {
                 <div className="liquid-glass rounded-2xl p-4 relative z-10">
                   <button type="button" disabled={suggesting} onClick={async () => { setSuggesting(true); const r = await suggestCaptions({ mediaType: "video", music: musicTitle, hint: caption }); setSuggestions(r.captions); if (!r.ai) toast.info("Showing built-in ideas — the AI service isn't connected yet"); setSuggesting(false); }} className="rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary disabled:opacity-60">{suggesting ? "Thinking…" : "✨ Suggest caption"}</button>
                   <div className="mt-2 flex flex-col gap-1.5">{suggestions.map(c => <button key={c} type="button" onClick={() => { setCaption(c); setSuggestions([]); }} className="rounded-xl bg-secondary/50 px-3 py-2 text-left text-xs text-foreground">{c}</button>)}</div>
+                </div>
+              )}
+              {videoFile && (
+                <div className="liquid-glass rounded-2xl p-4 relative z-10 space-y-2">
+                  <label className="flex items-center justify-between text-sm text-foreground">Auto captions<input type="checkbox" checked={autoCaptions} onChange={e => setAutoCaptions(e.target.checked)} aria-label="Auto captions" /></label>
+                  <p className="text-[11px] text-muted-foreground">The speech in your video is turned into subtitles. Fix any mistakes before you post. Viewers can turn captions off.</p>
+                  {autoCaptions && captionState === "working" && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Listening to your video…</p>}
+                  {autoCaptions && captionState === "none" && <p className="text-xs text-muted-foreground">No speech found, so there are no captions.</p>}
+                  {autoCaptions && captionState === "failed" && <p className="text-xs text-muted-foreground">Couldn't make captions right now. <button type="button" className="font-semibold text-primary" onClick={() => videoFile && void runCaptions(videoFile)}>Try again</button></p>}
+                  {autoCaptions && captionLines.length > 0 && (
+                    <ul className="max-h-56 space-y-1.5 overflow-y-auto" aria-label="Caption lines">
+                      {captionLines.map((c, idx) => (
+                        <li key={`${c.start}-${idx}`} className="flex items-center gap-2">
+                          <span className="w-10 shrink-0 text-[10px] tabular-nums text-muted-foreground">{Math.floor(c.start / 60)}:{String(Math.floor(c.start % 60)).padStart(2, "0")}</span>
+                          <input value={c.text} maxLength={140} aria-label={`Caption at ${Math.round(c.start)} seconds`} onChange={e => setCaptionLines(lines => lines.map((l, j) => j === idx ? { ...l, text: e.target.value } : l))} className="min-w-0 flex-1 rounded-lg bg-secondary/60 px-2 py-1 text-sm text-foreground outline-none" />
+                          <button type="button" aria-label="Delete caption line" onClick={() => setCaptionLines(lines => lines.filter((_, j) => j !== idx))} className="text-muted-foreground"><X className="h-4 w-4" /></button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
               <div className="liquid-glass rounded-2xl p-4 relative z-10 space-y-3">
