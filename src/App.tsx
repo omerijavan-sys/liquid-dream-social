@@ -17,6 +17,7 @@ import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 const LivePage = lazy(() => import("@/pages/LivePage"));
+const FriendMapPage = lazy(() => import("@/features/friendmap/FriendMapPage"));
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -181,6 +182,7 @@ const MainApp = () => (
             <Route path="/help" element={<LegalPage kind="help" />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
+            <Route path="/friend-map" element={<ProtectedRoute><FriendMapPage /></ProtectedRoute>} />
             <Route path="/reels" element={<ProtectedRoute><ReelsPage /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
             <Route path="/profile/:userId" element={<ProtectedRoute><PublicProfilePage /></ProtectedRoute>} />

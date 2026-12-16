@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import SupervisionPanel from "@/features/teen/SupervisionPanel";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, MapPin } from "lucide-react";
+import { readTeenState } from "@/features/teen/teen";
 import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/components/ProfileLinks";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
@@ -713,6 +714,7 @@ const SettingsPage = () => {
                   { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username, bio and links", onClick: go("profile", () => void loadProfile()) },
                   { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
                   { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
+                  { key: "friendmap", icon: MapPin, tint: "bg-rose-500/20 text-rose-300", label: "Friend Map", desc: readTeenState()?.isTeen ? "Not available for teen accounts" : "Share your area with people you pick. Off by default", onClick: () => navigate("/friend-map") },
                   { key: "supervision", icon: ShieldCheck, tint: "bg-teal-500/20 text-teal-300", label: "Supervision", desc: "Teen protections and parent controls", onClick: go("supervision") },
                   { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },
                 ] },

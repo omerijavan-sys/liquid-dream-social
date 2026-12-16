@@ -972,6 +972,18 @@ export type Database = {
         }
         Relationships: []
       }
+      map_sharing: {
+        Row: { user_id: string; enabled: boolean; ghost: boolean; expires_at: string | null; lat: number | null; lng: number | null; updated_at: string }
+        Insert: { user_id: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
+        Update: { user_id?: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
+        Relationships: []
+      }
+      map_viewers: {
+        Row: { owner_id: string; viewer_id: string; created_at: string }
+        Insert: { owner_id: string; viewer_id: string; created_at?: string }
+        Update: { owner_id?: string; viewer_id?: string; created_at?: string }
+        Relationships: []
+      }
       notifications: {
         Row: {
           actor_id: string | null
@@ -2971,6 +2983,13 @@ export type Database = {
       }
       remove_follower: { Args: { p_follower: string }; Returns: undefined }
       set_grid_order: { Args: { _ids: string[] }; Returns: undefined }
+      start_map_sharing: { Args: { _hours: number }; Returns: string }
+      update_my_location: { Args: { _lat: number; _lng: number }; Returns: undefined }
+      set_map_ghost: { Args: { _on: boolean }; Returns: undefined }
+      stop_map_sharing: { Args: Record<PropertyKey, never>; Returns: undefined }
+      set_map_viewers: { Args: { _viewers: string[] }; Returns: undefined }
+      my_map_state: { Args: Record<PropertyKey, never>; Returns: { enabled: boolean; ghost: boolean; expires_at: string | null; viewers: string[] }[] }
+      friend_map_feed: { Args: Record<PropertyKey, never>; Returns: { user_id: string; lat: number; lng: number; updated_at: string; expires_at: string }[] }
       memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
       create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
       accept_parent_invite: { Args: { _code: string }; Returns: string }
