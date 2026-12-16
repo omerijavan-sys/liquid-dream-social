@@ -1232,6 +1232,7 @@ export type Database = {
       }
       posts: {
         Row: {
+          grid_order: number | null
           sensitivity: number
           alt_text: string | null
           archived_at: string | null
@@ -1267,6 +1268,7 @@ export type Database = {
           visibility: string
         }
         Insert: {
+          grid_order?: number | null
           sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
@@ -1302,6 +1304,7 @@ export type Database = {
           visibility?: string
         }
         Update: {
+          grid_order?: number | null
           sensitivity?: number
           alt_text?: string | null
           archived_at?: string | null
@@ -2949,6 +2952,7 @@ export type Database = {
         }[]
       }
       remove_follower: { Args: { p_follower: string }; Returns: undefined }
+      set_grid_order: { Args: { _ids: string[] }; Returns: undefined }
       set_comment_pin: { Args: { p_comment: string; p_pinned: boolean }; Returns: undefined }
       is_private_account: { Args: { p_user: string }; Returns: boolean }
       register_post_view: { Args: { _post_id: string }; Returns: number }
