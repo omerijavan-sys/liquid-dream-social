@@ -972,6 +972,12 @@ export type Database = {
         }
         Relationships: []
       }
+      blends: {
+        Row: { id: string; user_a: string; user_b: string; invited_by: string; status: string; created_at: string; answered_at: string | null }
+        Insert: { id?: string; user_a: string; user_b: string; invited_by: string; status?: string; created_at?: string; answered_at?: string | null }
+        Update: { id?: string; user_a?: string; user_b?: string; invited_by?: string; status?: string; created_at?: string; answered_at?: string | null }
+        Relationships: []
+      }
       map_sharing: {
         Row: { user_id: string; enabled: boolean; ghost: boolean; expires_at: string | null; lat: number | null; lng: number | null; updated_at: string }
         Insert: { user_id: string; enabled?: boolean; ghost?: boolean; expires_at?: string | null; lat?: number | null; lng?: number | null; updated_at?: string }
@@ -2990,6 +2996,10 @@ export type Database = {
       set_map_viewers: { Args: { _viewers: string[] }; Returns: undefined }
       my_map_state: { Args: Record<PropertyKey, never>; Returns: { enabled: boolean; ghost: boolean; expires_at: string | null; viewers: string[] }[] }
       friend_map_feed: { Args: Record<PropertyKey, never>; Returns: { user_id: string; lat: number; lng: number; updated_at: string; expires_at: string }[] }
+      invite_blend: { Args: { _user: string }; Returns: string }
+      answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
+      leave_blend: { Args: { _id: string }; Returns: undefined }
+      blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
       memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
       create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
       accept_parent_invite: { Args: { _code: string }; Returns: string }

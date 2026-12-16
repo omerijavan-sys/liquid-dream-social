@@ -22,6 +22,8 @@ const TEXT: Record<string, string> = {
   mention: "mentioned or tagged you.",
   collab: "invited you to collaborate on a post.",
   collab_accept: "accepted your invite to collaborate.",
+  blend_invite: "invited you to a Blend.",
+  blend_accept: "accepted your Blend invite.",
   map_share: "can now share their area with you on the Friend Map.",
 };
 
@@ -103,6 +105,7 @@ const NotificationsPage = () => {
 
   const open = (r: Row) => {
     if (r.type === "map_share") { navigate("/friend-map"); return; }
+    if (r.type === "blend_invite" || r.type === "blend_accept") { navigate("/blend"); return; }
     if (r.post_id) navigate(`/?post=${r.post_id}`);
     else if (r.reel_id) navigate("/reels");
     else if (r.actor_id) navigate(`/profile/${r.actor_id}`);

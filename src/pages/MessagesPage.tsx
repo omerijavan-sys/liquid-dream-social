@@ -1,3 +1,4 @@
+import BlendButton from "@/features/blend/BlendButton";
 import { canListen, listen, type Listener } from "@/lib/auroraSpeech";
 import { mediaStorage } from "@/lib/mediaStorage";
 import InboxNotes from "@/features/messages/InboxNotes";
@@ -623,6 +624,7 @@ const MessagesPage = () => {
                     <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-primary/20 text-primary">AI ON</span>
                   )}
                 </button>
+                <BlendButton otherId={activeChat.user_id} />
                 <button onClick={() => void toggleVanish()} aria-label={vanishOn ? "Turn off vanish mode" : "Turn on vanish mode"} title="Vanish mode" className={`depth-press w-8 h-8 rounded-full flex items-center justify-center ${vanishOn ? "bg-violet-500 text-white" : "liquid-glass-subtle text-foreground"}`}>
                   <Ghost className="w-4 h-4" />
                 </button>
