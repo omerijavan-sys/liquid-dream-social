@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { StickerView, type StorySticker } from "@/features/stories/StorySticker";
+import StoryCamera from "@/features/stories/StoryCamera";
 import StoryComposer, { type StoryDraft } from "@/features/stories/StoryComposer";
 import { bakeMusic, isBaked, markBaked } from "@/utils/bakeMusic";
 import { MusicStickerView, type MusicStickerData } from "@/features/stories/MusicSticker";
@@ -344,7 +345,9 @@ const StoriesBar = () => {
     const img = new Image(); img.src = next.image_url;
   }, [viewingStory, flat]);
 
-  const handleAddStory = () => fileRef.current?.click();
+  const [addMenu, setAddMenu] = useState(false);
+  const [storyCam, setStoryCam] = useState<"boomerang" | "layout" | null>(null);
+  const handleAddStory = () => setAddMenu(true);
 
   const handleReaction = async (emoji: string) => {
     if (!viewingStory || !user) {
@@ -508,6 +511,16 @@ const StoriesBar = () => {
         {uploading && <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" role="status"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />Your story is posting in the background. You can keep browsing.</div>}
       </div>
 
+      {addMenu && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-end bg-black/60" onClick={() => setAddMenu(false)}>
+          <div role="menu" aria-label="Add to your story" onClick={e => e.stopPropagation()} className="w-full rounded-t-3xl bg-background p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-muted-foreground/30" />
+            {([["Photo or video", "From your gallery or camera", () => fileRef.current?.click()], ["Boomerang", "A short burst that plays forward and back", () => setStoryCam("boomerang")], ["Layout", "Several photos in one picture", () => setStoryCam("layout")]] as const).map(([label, desc, run]) => (
+              <button key={label} type="button" role="menuitem" onClick={() => { setAddMenu(false); run(); }} className="flex w-full flex-col rounded-xl px-4 py-3 text-left hover:bg-muted"><span className="text-sm font-semibold text-foreground">{label}</span><span className="text-xs text-muted-foreground">{desc}</span></button>
+            ))}
+          </div>
+        </div>, document.body)}
+      {storyCam && <StoryCamera mode={storyCam} onClose={() => setStoryCam(null)} onDone={(f) => { setStoryCam(null); setDraftFile(f); }} />}
       {draftFile && <StoryComposer file={draftFile} initialSticker={pendingSticker} onShare={shareStory} onClose={() => { setDraftFile(null); setPendingSticker(null); }} />}
 
       {createPortal(<AnimatePresence>
