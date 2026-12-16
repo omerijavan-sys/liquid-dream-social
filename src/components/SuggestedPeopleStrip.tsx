@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, UserPlus, X } from "lucide-react";
+import { UserPlus, X } from "lucide-react";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { rpc, table } from "@/features/shared/ui";
 import { followErrorMessage, followUser, unfollowUser } from "@/lib/follow";
 
-type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean; followers: number };
+type Person = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean; is_official: boolean; followers: number; badge?: string | null; premium_tier?: string | null; premium_until?: string | null };
 const FEW_FOLLOWS = 5;
 const DISMISS_KEY = "primegram:peopleStripDismissedAt";
 
@@ -26,7 +27,11 @@ const SuggestedPeopleStrip = () => {
         const { count } = await table("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", user.id);
         if ((count ?? 0) >= FEW_FOLLOWS) return;
         const { data } = await rpc<Person[]>("suggested_people", { _limit: 10 });
-        if (!dead && data && data.length) setPeople(data);
+        if (!data?.length) return;
+        // The suggestions list has no badge colours: read them from the profiles, like the feed does.
+        const { data: badges } = await table("profiles").select("user_id, badge, premium_tier, premium_until").in("user_id", data.map((p) => p.user_id));
+        const byId = new Map(((badges ?? []) as Pick<Person, "user_id" | "badge" | "premium_tier" | "premium_until">[]).map((b) => [b.user_id, b]));
+        if (!dead) setPeople(data.map((p) => ({ ...p, ...byId.get(p.user_id) })));
       } catch { /* optional module */ }
     })();
     return () => { dead = true; };
@@ -55,7 +60,7 @@ const SuggestedPeopleStrip = () => {
             <button onClick={() => navigate(`/profile/${p.user_id}`)} aria-label={`Open ${p.username ?? "profile"}`} className="h-14 w-14 overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-lg font-bold text-white">
               {p.avatar_url ? <img src={p.avatar_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : (p.display_name || p.username || "?").charAt(0).toUpperCase()}
             </button>
-            <p className="flex w-full items-center justify-center gap-0.5 truncate text-xs font-bold text-foreground"><span className="truncate">{p.display_name || p.username}</span>{(p.is_verified || p.is_official) && <BadgeCheck className="h-3 w-3 shrink-0 text-sky-400" />}</p>
+            <p className="flex w-full items-center justify-center gap-0.5 truncate text-xs font-bold text-foreground"><span className="truncate">{p.display_name || p.username}</span><VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumTier={p.premium_tier} premiumUntil={p.premium_until} className="[&_svg]:h-3.5 [&_svg]:w-3.5" /></p>
             <p className="text-[10px] text-muted-foreground">{p.followers} follower{p.followers === 1 ? "" : "s"}</p>
             <button onClick={() => void follow(p)} disabled={followed.has(p.user_id)} className={`w-full rounded-full py-1 text-xs font-bold ${followed.has(p.user_id) ? "bg-white/15 text-foreground" : "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white"}`}>{followed.has(p.user_id) ? "Following" : "Follow"}</button>
           </div>

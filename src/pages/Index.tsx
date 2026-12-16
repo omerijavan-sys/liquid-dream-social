@@ -6,6 +6,7 @@ import GlassTabBar from "@/components/GlassTabBar";
 import { FeedSkeleton } from "@/components/PostSkeleton";
 import { getBlockedIds } from "@/utils/blocks";
 import SuggestedPeopleStrip from "@/components/SuggestedPeopleStrip";
+import SuggestedReelsStrip from "@/components/SuggestedReelsStrip";
 import { listIds } from "@/lib/people";
 import { supabase as sb } from "@/integrations/supabase/client";
 import { useCoverBackfill } from "@/hooks/useCoverBackfill";
@@ -250,10 +251,15 @@ const Index = () => {
             </div>
           ) : (
             posts.map((post, i) => post._reel ? (
-              <HomeReelCard key={`reel-${post.id}`} reel={post} timeAgo={timeAgo(post.created_at)} />
+              <div key={`reel-${post.id}`}>
+                {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
+                {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
+                <HomeReelCard reel={post} timeAgo={timeAgo(post.created_at)} />
+              </div>
             ) : (
               <div key={post.id}>
               {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
+              {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
               <FeedPost
                 key={post.id}
                 image={post.media_url || ""}
