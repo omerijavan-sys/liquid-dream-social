@@ -33,3 +33,13 @@ describe("story song lyrics", () => {
     expect(isDirectSource("javascript:alert(1)")).toBe(false);
   });
 });
+
+import { cleanStoryTexts } from "@/features/stories/StoryText";
+describe("story text", () => {
+  it("cleans texts before saving", () => {
+    expect(cleanStoryTexts([{ text: "  ", x: 0.5, y: 0.5, color: "#fff", bg: false, size: "m" }])).toBeNull();
+    const out = cleanStoryTexts(Array.from({ length: 8 }, () => ({ text: "x".repeat(200), x: 5, y: -2, color: "red", bg: true, size: "xl" as never })))!;
+    expect(out).toHaveLength(5);
+    expect(out[0]).toEqual({ text: "x".repeat(120), x: 0.92, y: 0.08, color: "#ffffff", bg: true, size: "m" });
+  });
+});

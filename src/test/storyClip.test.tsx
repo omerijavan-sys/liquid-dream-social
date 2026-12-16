@@ -46,4 +46,21 @@ describe("story editor song part", () => {
     expect(onShare.mock.calls[0][0].musicSticker.style).toBe("hidden");
     expect(onShare.mock.calls[0][0].track.streamUrl).toBe("https://x.test/a.mp3");
   });
+
+  it("adds text to a story", async () => {
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:x");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const onShare = vi.fn();
+    render(<MemoryRouter><StoryComposer file={new File(["x"], "p.jpg", { type: "image/jpeg" })} onShare={onShare} onClose={() => undefined} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    fireEvent.change(screen.getByLabelText("Story text"), { target: { value: "Hello Nairobi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Colour #ffb800" }));
+    fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: /Text "Hello Nairobi"/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Share story" }));
+    await waitFor(() => expect(onShare).toHaveBeenCalled());
+    expect(onShare.mock.calls[0][0].texts).toEqual([{ text: "Hello Nairobi", x: 0.5, y: 0.25, color: "#ffb800", bg: true, size: "m" }]);
+    expect(onShare.mock.calls[0][0].track).toBeNull();
+  });
 });

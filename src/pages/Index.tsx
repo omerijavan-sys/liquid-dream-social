@@ -315,6 +315,7 @@ const Index = () => {
                 views={post.views_count || 0}
                 mediaItems={(post as any).media_items ?? null}
                 allowComments={(post as any).allow_comments !== false}
+                allowDownload={(post as { allow_download?: boolean }).allow_download !== false}
                 hideLikes={!!(post as any).hide_likes}
                 location={(post as any).location ?? null}
                 altText={(post as any).alt_text ?? null}

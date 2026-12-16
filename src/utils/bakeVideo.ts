@@ -4,9 +4,9 @@ import { holdOffscreen, isHevcVideo, pickVideoMime, watchFrames } from "@/utils/
  * Burns a colour filter into a video by replaying it onto a canvas and recording the result (runs in real time).
  * Returns the original file if the browser can't do it or the clip is too long to wait for.
  */
-export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct: number) => void, opts: { maxSide?: number; bitrate?: number; onlyIfHeavy?: boolean } = {}): Promise<File> {
+export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct: number) => void, opts: { maxSide?: number; bitrate?: number; onlyIfHeavy?: boolean; overlay?: (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => void } = {}): Promise<File> {
   const compress = opts.onlyIfHeavy !== undefined;
-  if ((css === "none" && !compress) || typeof MediaRecorder === "undefined") return src;
+  if ((css === "none" && !compress && !opts.overlay) || typeof MediaRecorder === "undefined") return src;
   const url = URL.createObjectURL(src);
   let release = () => {};
   try {
@@ -46,6 +46,7 @@ export async function bakeVideoFilter(src: File, css: string, onProgress?: (pct:
     let raf = 0;
     const paint = () => {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (opts.overlay) { ctx.save(); ctx.filter = "none"; opts.overlay(ctx, canvas.width, canvas.height, video.currentTime); ctx.restore(); }
       onProgress?.(Math.min(99, Math.round((video.currentTime / dur) * 100)));
       raf = requestAnimationFrame(paint);
     };

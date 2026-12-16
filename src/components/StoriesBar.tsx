@@ -18,6 +18,7 @@ import { StickerView, type StorySticker } from "@/features/stories/StorySticker"
 import StoryComposer, { type StoryDraft } from "@/features/stories/StoryComposer";
 import { bakeMusic, isBaked, markBaked } from "@/utils/bakeMusic";
 import { MusicStickerView, type MusicStickerData } from "@/features/stories/MusicSticker";
+import { StoryTextsView, type StoryText } from "@/features/stories/StoryText";
 import { livePos, useMusic } from "@/services/MusicEngine";
 import { holdFeedMedia } from "@/lib/mediaHold";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
@@ -79,6 +80,7 @@ interface StoryView {
   link_url?: string | null;
   story_sticker?: StorySticker | null;
   music_sticker?: MusicStickerData | null;
+  story_texts?: StoryText[] | null;
   progress?: number;
 }
 
@@ -210,7 +212,7 @@ const StoriesBar = () => {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data } = await supabase
         .from("posts")
-        .select("id, media_url, user_id, created_at, visibility, link_url, story_sticker, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume, music_sticker")
+        .select("id, media_url, user_id, created_at, visibility, link_url, story_sticker, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume, music_sticker, story_texts")
         .eq("media_type", "story")
         .gte("created_at", twentyFourHoursAgo)
         .order("created_at", { ascending: false })
@@ -247,6 +249,7 @@ const StoriesBar = () => {
           music_len: (s as any).music_len,
           music_volume: (s as any).music_volume,
           music_sticker: (s.music_sticker as MusicStickerData | null) ?? null,
+          story_texts: (s.story_texts as StoryText[] | null) ?? null,
           close_friends: s.visibility === "close_friends",
           link_url: (s as { link_url?: string | null }).link_url ?? null,
           story_sticker: ((s as { story_sticker?: unknown }).story_sticker as StorySticker | null) ?? null,
@@ -373,7 +376,7 @@ const StoriesBar = () => {
     setDraftFile(null); setPendingSticker(null);
     const uid = user.id;
     const name = user.user_metadata?.full_name || "You";
-    const { track, closeFriends, link, sticker: storySticker, musicSticker } = d;
+    const { track, closeFriends, link, sticker: storySticker, musicSticker, texts } = d;
     let isVideo = d.file.type.startsWith("video/");
     setUploading(true);
     runInBackground("Posting your story", async (progress) => {
@@ -400,6 +403,7 @@ const StoriesBar = () => {
         visibility: closeFriends ? "close_friends" : "public",
         link_url: link,
         story_sticker: storySticker,
+        story_texts: texts,
         music_title: track?.title ?? null,
         music_artist: track?.artist ?? null,
         music_art_url: track?.artwork ?? null,
@@ -429,6 +433,7 @@ const StoriesBar = () => {
         link_url: link,
         story_sticker: storySticker,
         music_sticker: track ? musicSticker : null,
+        story_texts: texts,
       }, ...prev]);
     }, () => setUploading(false));
     toast.info("Posting your story in the background");
@@ -555,6 +560,7 @@ const StoriesBar = () => {
                 <img src={viewingStory.image_url} alt="Story" className={`h-full w-full ${fit}`} onLoad={e => setStoryCover(e.currentTarget.naturalHeight / Math.max(1, e.currentTarget.naturalWidth) >= 1.2)} />
               )}
               <StoryMusicLayer story={viewingStory} videoRef={videoRef} onReady={() => setSongReady(true)} />
+              <StoryTextsView texts={viewingStory.story_texts} />
               <div role="presentation" onPointerDown={zoneDown} onPointerUp={zoneUp} onPointerLeave={() => { window.clearTimeout(holdTimer.current); if (held.current) { setPaused(false); held.current = false; } }} className="absolute inset-0 z-10 touch-manipulation select-none">
               </div>
             </div>

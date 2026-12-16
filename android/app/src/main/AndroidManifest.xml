@@ -195,6 +195,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Saving downloads to the gallery on Android 9 and older (newer versions need no permission). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Call ringtone / message gestures use navigator.vibrate. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Aurora phone control: contacts lookup, calls, alarms -->

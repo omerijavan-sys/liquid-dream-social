@@ -117,10 +117,16 @@ const ytPoll = () => {
   ytTimer = window.setInterval(() => { if (mode === "yt" && yt) setPos(yt.getCurrentTime?.() ?? 0, yt.getDuration?.() ?? 0); }, 500);
 };
 
+let ytWarned = false;
 export async function playYouTube(t: EngineTrack) {
   spotifyStop(); audio?.pause();
   set({ track: t, paused: true, loading: true, error: null, pos: 0, dur: 0 });
   mode = "yt"; media(t);
+  // In the Android app, YouTube's player can't run once the app is closed, so say so instead of stopping without warning.
+  if (canNative() && !t.key.startsWith("post|") && !t.key.startsWith("clip|") && !ytWarned) {
+    ytWarned = true;
+    void import("sonner").then(({ toast }) => toast("This song plays from YouTube", { description: "YouTube songs stop when you close the app; other songs keep playing in the background." })).catch(() => undefined);
+  }
   try { yt = await loadYT(); if (t.start) yt.loadVideoById({ videoId: t.yt, startSeconds: t.start }); else yt.loadVideoById(t.yt); ytPoll(); }
   catch { set({ loading: false, error: "Couldn't start the player." }); }
 }
@@ -150,7 +156,7 @@ async function playNative(t: EngineTrack) {
   media(t);
   nativeMeta = [t];
   try {
-    await Native.playQueue({ items: [{ url: t.url!, title: t.title, artist: t.artist }], index: 0 });
+    await Native.playQueue({ items: [{ url: t.url!, title: t.title, artist: t.artist }], index: 0, start: t.start ? Math.round(t.start * 1000) : 0 });
   } catch { mode = "audio"; return false; }
   // line up the next songs too, so the playlist keeps going when the app is closed
   if (!state.shuffle && qi >= 0) {

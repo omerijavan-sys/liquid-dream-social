@@ -1246,6 +1246,7 @@ export type Database = {
           location: string | null
           story_sticker: Json | null
           music_sticker: Json | null
+          story_texts: Json | null
           link_url: string | null
           media_items: Json | null
           media_type: string | null
@@ -1279,6 +1280,7 @@ export type Database = {
           location?: string | null
           story_sticker?: Json | null
           music_sticker?: Json | null
+          story_texts?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
@@ -1312,6 +1314,7 @@ export type Database = {
           location?: string | null
           story_sticker?: Json | null
           music_sticker?: Json | null
+          story_texts?: Json | null
           link_url?: string | null
           media_items?: Json | null
           media_type?: string | null
