@@ -172,8 +172,9 @@ begin
   if (select count(*) from public.parent_invite_attempts where user_id = me) >= 10 then raise exception 'Too many tries. Wait an hour.' using errcode = '53400'; end if;
   select * into inv from public.parent_invites where code_hash = encode(sha256(convert_to(clean, 'utf8')), 'hex');
   if not found or inv.used_at is not null or inv.expires_at < now() or inv.teen_id = me then
+    -- Return instead of raising: an exception would roll the attempt back and the limit would never count it.
     insert into public.parent_invite_attempts (user_id) values (me);
-    raise exception 'That code isn''t valid or has expired' using errcode = 'P0001';
+    return null;
   end if;
   if (select count(*) from public.parent_links where teen_id = inv.teen_id) >= 2 then raise exception 'This teen already has two parents linked' using errcode = '22023'; end if;
   insert into public.parent_links (teen_id, parent_id) values (inv.teen_id, me) on conflict do nothing;
@@ -240,7 +241,7 @@ create trigger teen_dm_guard before insert on public.messages for each row execu
 revoke all on function public.create_parent_invite(), public.accept_parent_invite(text), public.end_supervision(uuid),
   public.set_teen_controls(uuid, integer, boolean, time, time, text, text), public.teen_follow_overview(uuid),
   public.set_my_date_of_birth(date), public.my_age_status(), public.is_teen(uuid), public._is_adult(uuid), public._is_parent_of(uuid, uuid),
-  public._apply_teen_defaults(uuid) from public, anon;
+  public._apply_teen_defaults(uuid) from public, anon, authenticated;
 grant execute on function public.create_parent_invite(), public.accept_parent_invite(text), public.end_supervision(uuid),
   public.set_teen_controls(uuid, integer, boolean, time, time, text, text), public.teen_follow_overview(uuid),
   public.set_my_date_of_birth(date), public.my_age_status() to authenticated;

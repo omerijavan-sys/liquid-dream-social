@@ -75,6 +75,11 @@ const DualCameraRecorder = ({ onClose, onDone }: { onClose: () => void; onDone: 
     return () => cancelAnimationFrame(frameRef.current);
   }, [ready]);
 
+  // Closing mid-recording throws the clip away instead of handing it to the page behind.
+  const cancelledRef = useRef(false);
+  useEffect(() => { cancelledRef.current = false; return () => { cancelledRef.current = true; }; }, []);
+  const cancel = () => { cancelledRef.current = true; stop(); onClose(); };
+
   const stop = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     const r = recRef.current;
@@ -92,6 +97,7 @@ const DualCameraRecorder = ({ onClose, onDone }: { onClose: () => void; onDone: 
     const rec = new MediaRecorder(out, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: 128000 });
     rec.ondataavailable = e => e.data.size > 0 && chunks.push(e.data);
     rec.onstop = () => {
+      if (cancelledRef.current) return;
       const type = rec.mimeType || mime || "video/webm";
       onDone(new File([new Blob(chunks, { type })], `dual-${Date.now()}.${videoExt(type)}`, { type }));
     };
@@ -114,7 +120,7 @@ const DualCameraRecorder = ({ onClose, onDone }: { onClose: () => void; onDone: 
   return createPortal(
     <div role="dialog" aria-label="Dual camera" className="fixed inset-0 z-[120] flex flex-col bg-black text-white">
       <div className="flex items-center gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" aria-label="Close dual camera" onClick={() => { stop(); onClose(); }}><X className="h-6 w-6" /></button>
+        <button type="button" aria-label="Close dual camera" onClick={cancel}><X className="h-6 w-6" /></button>
         <p className="flex-1 text-sm font-semibold">Dual camera</p>
       </div>
       <div className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 items-center justify-center p-3">

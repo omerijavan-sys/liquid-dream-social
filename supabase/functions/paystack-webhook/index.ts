@@ -113,7 +113,9 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
   await rememberCard(admin, buyerId, data).catch((e) => console.error("remember card", e));
 
   const { error: insErr } = await admin.from("transactions").insert({
-    reference, payment_type: type, buyer_id: buyerId, creator_id: creatorId, gross_kes: gross, item,
+    reference, payment_type: type, buyer_id: buyerId,
+    // Anonymous donations keep the organizer off the receipt, because organizers can read receipts that name them as creator.
+    creator_id: type === "fundraiser" && meta.anonymous === true ? null : creatorId, gross_kes: gross, item,
     platform_fee_kes: platformFee, creator_net_kes: creatorNet, paystack_fee_kes: paystackFee,
     channel: data.channel ?? null, track_id: meta.track_id ?? null, status: "success",
     raw: { id: data.id, paid_at: data.paid_at, channel: data.channel, plan: planCode, card: data.authorization?.last4 ?? null },
@@ -146,11 +148,18 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
   } else if (type === "fundraiser") {
     // Count the donation once per payment reference (the function ignores a repeat). The money is already with the organizer,
     // so it is recorded even if the fundraiser ended while the donor was paying.
-    const { error } = await admin.rpc("record_fundraiser_donation", {
-      _reference: reference, _fundraiser: fundraiserId, _donor: buyerId, _amount: gross,
-      _anonymous: meta.anonymous === true, _message: typeof meta.message === "string" ? meta.message : null,
-    });
-    if (error) console.error("record donation failed", reference, error);
+    let recordError: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { error } = await admin.rpc("record_fundraiser_donation", {
+        _reference: reference, _fundraiser: fundraiserId, _donor: buyerId, _amount: gross,
+        _anonymous: meta.anonymous === true, _message: typeof meta.message === "string" ? meta.message : null,
+      });
+      recordError = error;
+      if (!error) break;
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+    // Still failing: answer with an error so Paystack sends the event again (the receipt exists, so the retry only re-runs this safe call).
+    if (recordError) { console.error("record donation failed", reference, recordError); throw new Error("Could not record the donation yet"); }
   } else if (type === "gift") {
     // Show the gift in the live chat once.
     const sid = String(meta.stream_id ?? "");

@@ -3020,7 +3020,7 @@ export type Database = {
       fundraiser_donors: { Args: { _id: string; _limit?: number }; Returns: { donor_id: string | null; amount_kes: number; message: string | null; created_at: string }[] }
       memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
       create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
-      accept_parent_invite: { Args: { _code: string }; Returns: string }
+      accept_parent_invite: { Args: { _code: string }; Returns: string | null }
       end_supervision: { Args: { _teen: string }; Returns: undefined }
       set_my_date_of_birth: { Args: { _dob: string }; Returns: undefined }
       my_age_status: { Args: Record<PropertyKey, never>; Returns: { has_dob: boolean; is_teen: boolean; is_adult: boolean }[] }

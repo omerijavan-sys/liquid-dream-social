@@ -17,7 +17,7 @@ begin
   if tg_op = 'UPDATE' then
     -- Remix details are fixed once posted. remix_of may only become null (the original was deleted).
     if new.remix_of is not null then new.remix_of := old.remix_of; end if;
-    new.remix_credit_user := old.remix_credit_user;
+    if new.remix_credit_user is not null then new.remix_credit_user := old.remix_credit_user; end if;  -- may only become null (the credited account was deleted)
     new.remix_mode := old.remix_mode;
     return new;
   end if;

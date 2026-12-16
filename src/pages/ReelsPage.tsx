@@ -43,7 +43,7 @@ import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
-import { readSensitiveLevel, syncSensitiveLevelFromAccount, withSensitivityLimit, SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensitiveContent";
+import { readSensitiveLevel, sensitivityCeiling, syncSensitiveLevelFromAccount, withSensitivityLimit, SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensitiveContent";
 import { readContentPrefs, saveContentPrefs } from "@/components/SettingsExtras";
 import { generateCaptions, normalizeCaptions, type Caption } from "@/features/reels/captions";
 import ReelAurora from "@/features/reels/ReelAurora";
@@ -262,7 +262,10 @@ const ReelsPage = () => {
       try { hidden = JSON.parse(localStorage.getItem("primegram:reelFeedback") || "{}"); } catch { /* storage unavailable */ }
       const rawBatch = await dropDeadMedia((data ?? []) as Tables<"reels">[], r => [r.video_url]);
       const blockedIds = await getBlockedIds();
-      const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id) && !mutedRef.current.has(r.user_id));
+      // Recommended reels respect Sensitive Content Control on every path (the feed function, not only its fallback). Reels from people you follow are left alone.
+      const ceiling = sensitivityCeiling(level);
+      const batch = rawBatch.filter(r => hidden[r.id] !== "not_interested" && !blockedIds.has(r.user_id) && !mutedRef.current.has(r.user_id)
+        && (modeRef.current === "following" || ((r as { sensitivity?: number | null }).sensitivity ?? 0) <= ceiling));
       const userIds = [...new Set(batch.flatMap(reel => [reel.user_id, (reel as { remix_credit_user?: string | null }).remix_credit_user ?? ""]).filter(Boolean))];
       const { data: profiles, error: profileError } = userIds.length
         ? await supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_tier, premium_until").in("user_id", userIds)

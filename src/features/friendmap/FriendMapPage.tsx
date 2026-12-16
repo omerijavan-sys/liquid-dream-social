@@ -174,7 +174,7 @@ const FriendMapPage = () => {
         {!showSetup && (
           <div className="space-y-3">
             <div className="flex gap-2">
-              <button disabled={busy} onClick={() => void run(() => setGhost(!paused), paused ? "You're visible again" : "Ghost mode on")} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-semibold text-foreground">
+              <button disabled={busy} onClick={() => void run(async () => { await setGhost(!paused); last.current = null; }, paused ? "You're visible again" : "Ghost mode on")} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-semibold text-foreground">
                 <EyeOff className="h-4 w-4" />{paused ? "Turn off ghost mode" : "Ghost mode"}
               </button>
               <button disabled={busy} onClick={stop} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-destructive px-3 py-2.5 text-sm font-semibold text-destructive-foreground">

@@ -90,6 +90,10 @@ const RemixRecorder = ({ source, onClose, onDone }: { source: RemixSource; onClo
     return () => cancelAnimationFrame(frameRef.current);
   }, [ready]);
 
+  // Closing mid-recording throws the clip away instead of handing it to the page behind.
+  const cancelledRef = useRef(false);
+  useEffect(() => { cancelledRef.current = false; return () => { cancelledRef.current = true; }; }, []);
+
   const stop = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     const rec = recorderRef.current;
@@ -121,6 +125,7 @@ const RemixRecorder = ({ source, onClose, onDone }: { source: RemixSource; onClo
       const rec = new MediaRecorder(out, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: 128000 });
       rec.ondataavailable = e => e.data.size > 0 && chunks.push(e.data);
       rec.onstop = () => {
+        if (cancelledRef.current) return;
         const type = rec.mimeType || mime || "video/webm";
         const file = new File([new Blob(chunks, { type })], `remix-${Date.now()}.${videoExt(type)}`, { type });
         onDone(file, modeRef.current);
@@ -148,7 +153,7 @@ const RemixRecorder = ({ source, onClose, onDone }: { source: RemixSource; onClo
   return createPortal(
     <div role="dialog" aria-label="Remix reel" className="fixed inset-0 z-[120] flex flex-col bg-black text-white">
       <div className="flex items-center gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" aria-label="Close Remix" onClick={() => { stop(); onClose(); }}><X className="h-6 w-6" /></button>
+        <button type="button" aria-label="Close Remix" onClick={() => { cancelledRef.current = true; stop(); onClose(); }}><X className="h-6 w-6" /></button>
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">Remix @{source.username}</p>
         <button type="button" aria-label={micOn ? "Mute microphone" : "Turn microphone on"} disabled={recording} onClick={() => setMicOn(m => !m)} className="disabled:opacity-60">{micOn ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}</button>
       </div>

@@ -1,6 +1,6 @@
 -- Friend Map (opt-in only). Nothing is shared until a person turns it on, picks who can see them and picks an expiry.
 -- Locations are rounded to 2 decimals (about 1 km) on the server, so exact coordinates are never stored.
--- Teen accounts (under 18) can never share. Expired, ghosted or stopped sharing deletes the stored location.
+-- Only accounts with a recorded birth date showing 18 or older can share (no birth date means no sharing). Expired, ghosted or stopped sharing deletes the stored location.
 
 create table if not exists public.map_sharing (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -54,7 +54,7 @@ declare me uuid := auth.uid(); _exp timestamptz;
 begin
   if me is null then raise exception 'Sign in first' using errcode = '28000'; end if;
   if _hours is null or _hours not in (1, 8, 24) then raise exception 'Pick 1, 8 or 24 hours' using errcode = '22023'; end if;
-  if public.is_teen(me) then raise exception 'Friend Map is not available for teen accounts' using errcode = '42501'; end if;
+  if not public._is_adult(me) then raise exception 'Friend Map is for adults (18+). Add your date of birth in Settings first.' using errcode = '42501'; end if;
   if not exists (select 1 from public.map_viewers where owner_id = me) then
     raise exception 'Pick at least one person to share with first' using errcode = '22023';
   end if;
@@ -75,7 +75,7 @@ begin
      or _lat not between -90 and 90 or _lng not between -180 and 180 then
     raise exception 'That location is not valid' using errcode = '22023';
   end if;
-  if public.is_teen(me) then raise exception 'Friend Map is not available for teen accounts' using errcode = '42501'; end if;
+  if not public._is_adult(me) then raise exception 'Friend Map is for adults (18+). Add your date of birth in Settings first.' using errcode = '42501'; end if;
   select * into s from public.map_sharing where user_id = me;
   if not found or not s.enabled or s.ghost or s.expires_at is null or s.expires_at <= now() then
     raise exception 'Location sharing is off' using errcode = '42501';
@@ -109,7 +109,7 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); v uuid; ids uuid[];
 begin
   if me is null then raise exception 'Sign in first' using errcode = '28000'; end if;
-  if public.is_teen(me) then raise exception 'Friend Map is not available for teen accounts' using errcode = '42501'; end if;
+  if not public._is_adult(me) then raise exception 'Friend Map is for adults (18+). Add your date of birth in Settings first.' using errcode = '42501'; end if;
   select coalesce(array_agg(distinct x), '{}') into ids from unnest(coalesce(_viewers, '{}')) x where x is not null and x <> me;
   if cardinality(ids) > 50 then raise exception 'You can share with up to 50 people' using errcode = '22023'; end if;
   -- only people you follow or who follow you, and nobody blocked either way
@@ -151,7 +151,7 @@ begin
     select s.user_id, s.lat, s.lng, s.updated_at, s.expires_at
     from public.map_viewers m join public.map_sharing s on s.user_id = m.owner_id
     where m.viewer_id = me and s.enabled and not s.ghost and s.lat is not null and s.lng is not null
-      and s.expires_at > now() and not public.is_teen(s.user_id)
+      and s.expires_at > now() and public._is_adult(s.user_id)
       and not exists (select 1 from public.user_blocks b where (b.blocker_id = me and b.blocked_id = s.user_id) or (b.blocker_id = s.user_id and b.blocked_id = me))
     order by s.updated_at desc;
 end $$;
