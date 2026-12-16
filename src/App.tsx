@@ -1,6 +1,8 @@
 import RouteSeo from "./components/RouteSeo";
 import ServiceStatusGate from "@/components/ServiceStatusGate";
 import BanGate from "./components/BanGate";
+import MfaGate from "./features/security/MfaGate";
+import LoginRecorder from "./features/security/LoginRecorder";
 import { PinHost } from "@/components/WalletPin";
 import BackgroundAudio from "./components/BackgroundAudio";
 import PostMusicGuard from "./components/PostMusicGuard";
@@ -145,6 +147,8 @@ const MainApp = () => (
       <BrowserRouter>
         <RouteSeo />
         <BanGate />
+        <MfaGate />
+        <LoginRecorder />
         <NativeAuthBridge />
         <BackButtonHandler />
         <NativeMediaPicker />

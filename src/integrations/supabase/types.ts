@@ -984,6 +984,12 @@ export type Database = {
         Update: { id?: string; organizer_id?: string; title?: string; story?: string; goal_kes?: number; ends_at?: string; status?: string; raised_kes?: number; donors_count?: number; created_at?: string }
         Relationships: []
       }
+      login_events: {
+        Row: { id: string; user_id: string; device_id: string; label: string; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       verification_requests: {
         Row: { id: string; user_id: string; category: string; full_name: string; document_path: string | null; links: string[]; note: string | null; status: string; reason: string | null; reviewed_by: string | null; reviewed_at: string | null; created_at: string }
         Insert: never
@@ -3018,6 +3024,12 @@ export type Database = {
       answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
       leave_blend: { Args: { _id: string }; Returns: undefined }
       blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
+      aal_ok: { Args: Record<PropertyKey, never>; Returns: boolean }
+      generate_recovery_codes: { Args: Record<PropertyKey, never>; Returns: string[] }
+      recovery_codes_left: { Args: Record<PropertyKey, never>; Returns: number }
+      use_recovery_code: { Args: { _code: string }; Returns: boolean }
+      record_login: { Args: { _device: string; _label: string }; Returns: boolean }
+      my_devices: { Args: Record<PropertyKey, never>; Returns: { device_id: string; label: string; first_seen: string; last_seen: string }[] }
       creator_insights: { Args: { _days?: number; _tz?: string }; Returns: Json }
       creator_earnings: { Args: { _days?: number }; Returns: { day: string; kind: string; gross_kes: number; net_kes: number; fee_kes: number; n: number }[] }
       my_verification_block: { Args: Record<PropertyKey, never>; Returns: string | null }

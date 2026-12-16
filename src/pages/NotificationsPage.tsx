@@ -27,6 +27,9 @@ const TEXT: Record<string, string> = {
   map_share: "can now share their area with you on the Friend Map.",
 };
 
+/** Notices from Primegram itself: the whole message is in the body, with no person in front of it. */
+const SELF_TYPES = new Set(["verification", "security"]);
+
 const sectionFor = (iso: string) => {
   const age = Date.now() - Date.parse(iso);
   if (age < 86400_000) return "Today";
@@ -104,6 +107,8 @@ const NotificationsPage = () => {
   };
 
   const open = (r: Row) => {
+    if (r.type === "verification") { navigate("/get-verified"); return; }
+    if (r.type === "security") { navigate("/settings"); return; }
     if (r.type === "map_share") { navigate("/friend-map"); return; }
     if (r.type === "blend_invite" || r.type === "blend_accept") { navigate("/blend"); return; }
     if (r.post_id) navigate(`/?post=${r.post_id}`);
@@ -142,7 +147,7 @@ const NotificationsPage = () => {
                   {a?.avatar_url ? <img src={a.avatar_url} alt="" className="h-11 w-11 rounded-full object-cover" /> : <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary font-semibold">{name[0]?.toUpperCase()}</span>}
                 </button>
                 <button type="button" onClick={() => open(r)} className="min-w-0 flex-1 text-left text-sm text-foreground">
-                  <span className="font-semibold">{name}</span> {TEXT[r.type] ?? r.body ?? "interacted with you."}
+                  {SELF_TYPES.has(r.type) ? <span className="font-semibold">{r.body}</span> : <><span className="font-semibold">{name}</span> {TEXT[r.type] ?? r.body ?? "interacted with you."}</>}
                   {r.type === "comment" && r.body ? <span className="text-foreground/80">: {r.body}</span> : null}
                   <span className="ml-1 text-muted-foreground">{formatDistanceToNowStrict(new Date(r.created_at))}</span>
                 </button>

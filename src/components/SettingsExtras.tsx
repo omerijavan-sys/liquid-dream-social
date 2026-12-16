@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import RecoveryCodes from "@/features/security/RecoveryCodes";
+import SignInHistory from "@/features/security/SignInHistory";
 import { clampTeenLevel, readTeenState } from "@/features/teen/teen";
 import { SENSITIVE_LEVELS, type SensitiveLevel } from "@/features/settings/sensitiveContent";
 import { useNavigate } from "react-router-dom";
@@ -119,6 +121,7 @@ const TwoFactor = () => {
   const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newCodes, setNewCodes] = useState(false);
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.auth.mfa.listFactors();
@@ -145,7 +148,7 @@ const TwoFactor = () => {
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: enroll.id, code: code.trim() });
       if (error) throw error;
       toast.success("Two-factor authentication enabled");
-      setEnroll(null); setCode(""); await refresh();
+      setEnroll(null); setCode(""); await refresh(); setNewCodes(true);
     } catch (e) { toast.error(errMsg(e, "Invalid code")); }
     setBusy(false);
   };
@@ -163,8 +166,9 @@ const TwoFactor = () => {
       <p className="text-sm font-semibold text-foreground mb-1">Two-Factor Authentication</p>
       {factorId ? (
         <>
-          <p className="text-caption text-muted-foreground mb-3">Enabled with an authenticator app.</p>
+          <p className="text-caption text-muted-foreground mb-3">Enabled with an authenticator app. You&apos;ll be asked for a code each time you sign in.</p>
           <Button variant="secondary" disabled={busy} onClick={() => void disable()}>Disable 2FA</Button>
+          <div className="mt-3"><RecoveryCodes autoShow={newCodes} /></div>
         </>
       ) : enroll ? (
         <div className="space-y-3">
@@ -237,6 +241,7 @@ export const SecurityExtras = () => {
   return (
     <div className="space-y-3">
       <TwoFactor />
+      <SignInHistory />
       <div className={card}>
         <p className="text-sm font-semibold text-foreground mb-1">Login Activity</p>
         <p className="text-caption text-muted-foreground mb-3">Last sign-in: {lastSignIn}</p>
