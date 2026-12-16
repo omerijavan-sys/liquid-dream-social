@@ -6,16 +6,19 @@ import GlassTabBar from "@/components/GlassTabBar";
 import { FeedSkeleton } from "@/components/PostSkeleton";
 import { getBlockedIds } from "@/utils/blocks";
 import SuggestedPeopleStrip from "@/components/SuggestedPeopleStrip";
+import SuggestedReelsStrip from "@/components/SuggestedReelsStrip";
 import { listIds } from "@/lib/people";
 import { supabase as sb } from "@/integrations/supabase/client";
 import { useCoverBackfill } from "@/hooks/useCoverBackfill";
 import StoriesBar from "@/components/StoriesBar";
+import UploadStrip from "@/components/UploadStrip";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import FloatingActions from "@/components/FloatingActions";
 import FeedPost from "@/components/FeedPost";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { timeAgo } from "@/utils/timeAgo";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import MediaViewer, { type ViewerPost } from "@/components/MediaViewer";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -205,14 +208,30 @@ const Index = () => {
     return () => observer.disconnect();
   }, [fetchPosts, hasMore, loading]);
 
+  const mainRef = useRef<HTMLElement>(null);
+  const { pull, refreshing, ready } = usePullToRefresh(mainRef, async () => {
+    window.dispatchEvent(new Event("prime:stories-changed"));
+    await fetchPosts(true);
+  });
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
       <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
 
-      <main className="relative z-10 pt-[4.5rem] pb-24">
+      <main ref={mainRef} className="relative z-10 pt-[4.5rem] pb-24">
+        {(pull > 0 || refreshing) && (
+          <div className="pointer-events-none absolute inset-x-0 top-[4.5rem] z-20 flex justify-center" style={{ transform: `translateY(${Math.max(0, pull - 36)}px)` }} aria-live="polite">
+            <div className="liquid-glass-elevated flex h-9 w-9 items-center justify-center rounded-full">
+              <RefreshCw className={`h-4 w-4 text-primary ${refreshing ? "animate-spin" : ""}`} style={refreshing ? undefined : { transform: `rotate(${pull * 3}deg)`, opacity: ready ? 1 : 0.6 }} />
+              <span className="sr-only">{refreshing ? "Refreshing" : ready ? "Release to refresh" : "Pull to refresh"}</span>
+            </div>
+          </div>
+        )}
+        <div style={pull ? { transform: `translateY(${pull}px)`, transition: refreshing ? "transform .2s" : "none" } : { transition: "transform .25s" }}>
         <div className="mt-1 mb-2 border-b border-border/40 pb-2">
           <StoriesBar />
         </div>
+        <UploadStrip />
         {feedMode !== "for_you" && (
           <div className="flex items-center justify-between px-4 pb-2 pt-1">
             <p className="text-sm font-semibold text-foreground">{feedMode === "following" ? "Following" : "Favorites"}</p>
@@ -232,10 +251,15 @@ const Index = () => {
             </div>
           ) : (
             posts.map((post, i) => post._reel ? (
-              <HomeReelCard key={`reel-${post.id}`} reel={post} timeAgo={timeAgo(post.created_at)} />
+              <div key={`reel-${post.id}`}>
+                {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
+                {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
+                <HomeReelCard reel={post} timeAgo={timeAgo(post.created_at)} />
+              </div>
             ) : (
               <div key={post.id}>
               {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
+              {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
               <FeedPost
                 key={post.id}
                 image={post.media_url || ""}
@@ -282,6 +306,7 @@ const Index = () => {
               )}
             </div>
           )}
+        </div>
         </div>
       </main>
 

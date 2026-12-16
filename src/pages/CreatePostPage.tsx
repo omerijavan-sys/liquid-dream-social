@@ -595,7 +595,7 @@ const CreatePostPage = () => {
           thumbnailUrl = await uploadVideoCover(snap.uid, finalFile);
           progress("Uploading video…");
         }
-        const { error: uploadErr } = await mediaStorage.upload(path, finalFile, { cacheControl: UPLOAD_CACHE });
+        const { error: uploadErr } = await mediaStorage.upload(path, finalFile, { cacheControl: UPLOAD_CACHE, onProgress: progress, compressed: snap.mediaType === "video" });
         if (uploadErr) throw uploadErr;
         publicUrl = mediaStorage.getPublicUrl(path).data.publicUrl;
       }

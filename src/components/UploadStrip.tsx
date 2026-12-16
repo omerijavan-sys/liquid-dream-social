@@ -1,12 +1,12 @@
 import { Check, Loader2 } from "lucide-react";
 import { useUploadJobs } from "@/utils/backgroundUpload";
 
-/** Slim progress line shown right below the "Primegram" title bar while a photo/video/story is posting. */
+/** Progress bar shown on the home feed just below the stories while a photo/video/story is optimizing and uploading. */
 const UploadStrip = () => {
   const jobs = useUploadJobs().filter((j) => j.status !== "error");
   if (!jobs.length) return null;
   return (
-    <div className="pointer-events-none mx-3 mt-1.5 space-y-1.5">
+    <div className="pointer-events-none mx-3 mb-3 space-y-1.5" role="status" aria-live="polite">
       {jobs.map((j) => (
         <div key={j.id} className="liquid-glass-elevated overflow-hidden rounded-2xl px-3 pb-2 pt-2">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">

@@ -1,3 +1,4 @@
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { useState, useEffect } from "react";
 import { levelOfProfile } from "@/lib/premium";
 import { askAurora } from "@/services/auroraChatAi";
@@ -53,7 +54,7 @@ const SearchPage = () => {
   }, []);
 
   // Suggestions while typing: people whose username or name starts with (or contains) what was typed.
-  type Sug = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null };
+  type Sug = { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified?: boolean | null; is_official?: boolean | null; badge?: string | null; premium_tier?: string | null; premium_until?: string | null };
   const [sugs, setSugs] = useState<Sug[]>([]);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
@@ -63,7 +64,7 @@ const SearchPage = () => {
     const t = window.setTimeout(() => {
       void (async () => {
         const [{ data }, blocked] = await Promise.all([
-          supabase.from("profiles").select("user_id, username, display_name, avatar_url").or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq("user_id", user.id).limit(20),
+          supabase.from("profiles").select("user_id, username, display_name, avatar_url, is_verified, is_official, badge, premium_tier, premium_until").or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq("user_id", user.id).limit(20),
           getBlockedIds(),
         ]);
         if (dead) return;
@@ -154,7 +155,7 @@ const SearchPage = () => {
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/20 text-sm font-semibold text-primary">
                     {s.avatar_url ? <img src={s.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" /> : (s.display_name || s.username || "?").charAt(0).toUpperCase()}
                   </span>
-                  <span className="min-w-0"><span className="block truncate text-sm font-semibold text-foreground">{s.display_name || s.username}</span>{s.username && <span className="block truncate text-xs text-muted-foreground">@{s.username}</span>}</span>
+                  <span className="min-w-0"><span className="flex items-center gap-1 text-sm font-semibold text-foreground"><span className="truncate">{s.display_name || s.username}</span><VerifiedBadge isVerified={s.is_verified} isOfficial={s.is_official} badge={s.badge} premiumTier={s.premium_tier} premiumUntil={s.premium_until} className="[&_svg]:h-3.5 [&_svg]:w-3.5" /></span>{s.username && <span className="block truncate text-xs text-muted-foreground">@{s.username}</span>}</span>
                 </button>
               ))}
               <button onMouseDown={e => e.preventDefault()} onClick={() => void search()} className="flex w-full items-center gap-3 border-t border-white/10 px-4 py-2.5 text-left text-sm text-primary hover:bg-white/5">
@@ -214,7 +215,7 @@ const SearchPage = () => {
                 {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" /> : (profile.display_name || "U")[0].toUpperCase()}
               </button>
               <button onClick={() => navigate(`/profile/${profile.user_id}`)} className="flex-1 min-w-0 text-left">
-                <p className="text-sm font-semibold text-foreground truncate">{profile.display_name || "User"}</p>
+                <p className="flex items-center gap-1 text-sm font-semibold text-foreground"><span className="truncate">{profile.display_name || "User"}</span><VerifiedBadge isVerified={profile.is_verified} isOfficial={profile.is_official} badge={(profile as { badge?: string | null }).badge} premiumTier={(profile as { premium_tier?: string | null }).premium_tier} premiumUntil={(profile as { premium_until?: string | null }).premium_until} /></p>
                 <p className="text-caption text-muted-foreground">@{profile.username || "user"}</p>
               </button>
               <button

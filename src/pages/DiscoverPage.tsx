@@ -1,3 +1,7 @@
+import VerifiedBadge from "@/components/VerifiedBadge";
+
+type BadgeFields = { is_verified?: boolean | null; is_official?: boolean | null; badge?: string | null; premium_tier?: string | null; premium_until?: string | null };
+const badgeProps = (p: object) => { const b = p as BadgeFields; return { isVerified: b.is_verified, isOfficial: b.is_official, badge: b.badge, premiumTier: b.premium_tier, premiumUntil: b.premium_until }; };
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, Search, Trophy, UserPlus, UserCheck, Users } from "lucide-react";
@@ -156,8 +160,9 @@ const DiscoverPage = () => {
                   )}
                 </button>
                 <button onClick={() => navigate(`/profile/${p.user_id}`)} className="flex-1 min-w-0 text-left">
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {p.display_name || p.username || "User"}
+                  <p className="flex items-center gap-1 text-sm font-semibold text-foreground">
+                    <span className="truncate">{p.display_name || p.username || "User"}</span>
+                    <VerifiedBadge {...badgeProps(p)} />
                   </p>
                   {p.username && <p className="truncate text-caption text-muted-foreground">@{p.username}</p>}
                   {p.bio && <p className="mt-0.5 truncate text-caption text-muted-foreground">{p.bio}</p>}
