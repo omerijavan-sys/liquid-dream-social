@@ -121,6 +121,13 @@ serve(async (req) => {
     }
 
         if (tooMany(userId)) return new Response(JSON.stringify({ error: "You are going a bit fast. Give Aurora a few seconds." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    // Daily allowance shared with the Aurora AI app: 40 a day free, 300 with Premium (small tool calls such as captions don't count).
+    if (mode !== "tool") {
+      const { data: turn, error: turnErr } = await authClient.rpc("app_ai_turn");
+      if (turnErr) console.error("ai turn check failed:", turnErr.message);
+      else if (turn === "fast") return new Response(JSON.stringify({ error: "You are going a bit fast. Give Aurora a few seconds." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      else if (turn === "day") return new Response(JSON.stringify({ error: "You've used today's free Aurora questions. They come back tomorrow, or get Premium for more.", limit: "day" }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const hasImage = JSON.stringify(messages).includes("image_url");
     // Forge access (the founder and admins). Everyone else gets the personality only.
     let canForge = false;

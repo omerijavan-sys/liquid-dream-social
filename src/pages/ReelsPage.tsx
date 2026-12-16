@@ -411,7 +411,7 @@ const ReelsPage = () => {
 
   const loadComments = async (id: string) => {
     setOpenComments(id);
-    const { data } = await supabase.from("reel_comments").select("*").eq("reel_id", id).order("created_at", { ascending: true });
+    const { data } = await supabase.from("reel_comments").select("*").eq("reel_id", id).order("created_at", { ascending: true }).limit(500);
     const blockedC = await getBlockedIds();
     const visible = (data || []).filter(c => !blockedC.has(c.user_id));
     const uids = [...new Set(visible.map(c => c.user_id))];
