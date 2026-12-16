@@ -18,6 +18,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 const LivePage = lazy(() => import("@/pages/LivePage"));
 const FundraisersPage = lazy(() => import("@/features/fundraisers/FundraisersPage"));
+const EarningsPage = lazy(() => import("@/features/creator/EarningsPage"));
+const VerificationRequestPage = lazy(() => import("@/features/creator/VerificationRequestPage"));
 const StartFundraiserPage = lazy(() => import("@/features/fundraisers/StartFundraiserPage"));
 const FundraiserPage = lazy(() => import("@/features/fundraisers/FundraiserPage"));
 const BlendsPage = lazy(() => import("@/features/blend/BlendsPage"));
@@ -187,6 +189,8 @@ const MainApp = () => (
             <Route path="/help" element={<LegalPage kind="help" />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
+            <Route path="/earnings" element={<ProtectedRoute><EarningsPage /></ProtectedRoute>} />
+            <Route path="/get-verified" element={<ProtectedRoute><VerificationRequestPage /></ProtectedRoute>} />
             <Route path="/fundraisers" element={<ProtectedRoute><FundraisersPage /></ProtectedRoute>} />
             <Route path="/fundraisers/new" element={<ProtectedRoute><StartFundraiserPage /></ProtectedRoute>} />
             <Route path="/fundraisers/:id" element={<ProtectedRoute><FundraiserPage /></ProtectedRoute>} />

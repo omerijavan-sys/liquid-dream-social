@@ -33,6 +33,7 @@ import VerificationBadges from "@/components/VerificationBadges";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { subscriberContentCount } from "@/features/creator/subscriberContent";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { ContactButtons, PremiumRing, ProfileSongPill, accentOf, type PerkFields } from "@/components/ProfilePerks";
 import { levelOfProfile } from "@/lib/premium";
@@ -158,6 +159,13 @@ const PublicProfilePage = () => {
   }, [user, userId]);
 
   const [subModalOpen, setSubModalOpen] = useState(false);
+  const [lockedCount, setLockedCount] = useState(0);
+  useEffect(() => {
+    if (!userId || !user || user.id === userId) { setLockedCount(0); return; }
+    let cancelled = false;
+    void subscriberContentCount(userId).then(n => { if (!cancelled) setLockedCount(n); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [user, userId]);
 
   const quietReload = useRef(false);
   useEffect(() => {
@@ -313,6 +321,11 @@ const PublicProfilePage = () => {
                     </div>
                   </div>
                   <ContactButtons p={profile} level={perkLevel} />
+                  {lockedCount > 0 && !subscribedUntil && creatorPrice !== null && (
+                    <button onClick={() => document.getElementById("creator-sub-btn")?.scrollIntoView({ behavior: "smooth", block: "center" })} className="flex w-full items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-left text-xs text-primary">
+                      <Lock className="h-4 w-4 shrink-0" /> {lockedCount} post{lockedCount === 1 ? "" : "s"} and reel{lockedCount === 1 ? "" : "s"} for subscribers only. Subscribe to see {lockedCount === 1 ? "it" : "them"}.
+                    </button>
+                  )}
                   {creatorPrice !== null && (
                     <div className="flex items-stretch gap-2">
                       <button

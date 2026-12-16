@@ -1,3 +1,4 @@
+import { useCanPostForSubscribers } from "@/features/creator/subscriberContent";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { dropDeadMedia } from "@/lib/oldMedia";
 import { createPortal } from "react-dom";
@@ -76,6 +77,7 @@ const shuffleReels = <T,>(items: T[]): T[] => {
 const ReelsPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const canSub = useCanPostForSubscribers(user?.id);
   const userIdRef = useRef<string | undefined>(user?.id);
   userIdRef.current = user?.id;
   const [mode, setModeState] = useState<ReelsMode>(() => (localStorage.getItem(REEL_MODE_KEY) === "following" ? "following" : "for_you"));
@@ -92,7 +94,7 @@ const ReelsPage = () => {
   const [reelClip, setReelClip] = useState({ start: 0, len: 30 });
   const [reelPicker, setReelPicker] = useState(false);
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers", sensitivity: 0 as Sensitivity, is_trial: false }; });
+  const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers" | "subscribers", sensitivity: 0 as Sensitivity, is_trial: false }; });
   const [voice, setVoice] = useState<Voiceover | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [remixSource, setRemixSource] = useState<RemixSource | null>(null);
@@ -943,7 +945,7 @@ const ReelsPage = () => {
                   </select>
                 </label>
                 <label className="flex items-center justify-between text-sm text-foreground">Who can watch
-                  <select value={opts.visibility} onChange={e => setOpts(o => ({ ...o, visibility: e.target.value as "public" | "followers" }))} className="rounded-lg bg-secondary/60 px-2 py-1 text-sm"><option value="public">Everyone</option><option value="followers">Followers</option></select>
+                  <select value={opts.visibility} onChange={e => setOpts(o => ({ ...o, visibility: e.target.value as "public" | "followers" | "subscribers" }))} className="rounded-lg bg-secondary/60 px-2 py-1 text-sm"><option value="public">Everyone</option><option value="followers">Followers</option>{canSub && <option value="subscribers">Subscribers only</option>}</select>
                 </label>
               </div>
               <div className="liquid-glass rounded-2xl p-4 relative z-10">
