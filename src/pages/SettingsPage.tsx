@@ -4,7 +4,7 @@ import { ShieldCheck, MapPin, Blend, HeartHandshake } from "lucide-react";
 import { readTeenState } from "@/features/teen/teen";
 import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/components/ProfileLinks";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
+import { BarChart3, ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArchivePanel, DownloadDataPanel, HiddenWordsPanel, LikeCountsPanel, PeopleListPanel, TagsPanel, TimeManagementPanel, YourActivityPanel } from "@/features/settings/InstagramPanels";
 import { useAuth } from "@/contexts/AuthContext";
@@ -714,6 +714,7 @@ const SettingsPage = () => {
                   { key: "profile", icon: CircleUserRound, tint: "bg-sky-500/20 text-sky-300", label: "Edit profile", desc: "Name, username, bio and links", onClick: go("profile", () => void loadProfile()) },
                   { key: "security", icon: Shield, tint: "bg-amber-500/20 text-amber-300", label: "Password and security", desc: "Password and two-step login", onClick: go("security") },
                   { key: "verification", icon: BadgeCheck, tint: "bg-emerald-500/20 text-emerald-300", label: "Verification", desc: "Email, phone and ID checks", onClick: go("verification") },
+                  { key: "insights", icon: BarChart3, tint: "bg-violet-500/20 text-violet-300", label: "Insights", desc: "Reach, best times to post, top posts, audience and your schedule", onClick: () => navigate("/insights") },
                   { key: "earnings", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Earnings", desc: "What you earned from tips, subscriptions, gifts and fundraisers", onClick: () => navigate("/earnings") },
                   { key: "getverified", icon: BadgeCheck, tint: "bg-sky-500/20 text-sky-300", label: "Get the blue tick", desc: "Apply with an ID. Admins review it and delete it after", onClick: () => navigate("/get-verified") },
                   { key: "fundraisers", icon: HeartHandshake, tint: "bg-emerald-500/20 text-emerald-300", label: "Fundraisers", desc: "Donate to a cause, or start your own (adults with payouts)", onClick: () => navigate("/fundraisers") },

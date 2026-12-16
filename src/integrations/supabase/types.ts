@@ -3018,6 +3018,7 @@ export type Database = {
       answer_blend: { Args: { _id: string; _accept: boolean }; Returns: undefined }
       leave_blend: { Args: { _id: string }; Returns: undefined }
       blend_feed: { Args: { _id: string; _limit?: number; _offset?: number }; Returns: { id: string; user_id: string; video_url: string; thumbnail_url: string | null; caption: string | null; likes_count: number; created_at: string; both_like: boolean }[] }
+      creator_insights: { Args: { _days?: number; _tz?: string }; Returns: Json }
       creator_earnings: { Args: { _days?: number }; Returns: { day: string; kind: string; gross_kes: number; net_kes: number; fee_kes: number; n: number }[] }
       my_verification_block: { Args: Record<PropertyKey, never>; Returns: string | null }
       submit_verification_request: { Args: { _category: string; _full_name: string; _document_path: string; _links: string[]; _note: string | null }; Returns: string }
