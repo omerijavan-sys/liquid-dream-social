@@ -2971,6 +2971,7 @@ export type Database = {
       }
       remove_follower: { Args: { p_follower: string }; Returns: undefined }
       set_grid_order: { Args: { _ids: string[] }; Returns: undefined }
+      memories_on_this_day: { Args: { _month: number; _day: number; _year: number; _also_month?: number; _also_day?: number }; Returns: { id: string; kind: string; media_url: string; thumbnail_url: string | null; caption: string | null; created_at: string; years_ago: number }[] }
       create_parent_invite: { Args: Record<PropertyKey, never>; Returns: string }
       accept_parent_invite: { Args: { _code: string }; Returns: string }
       end_supervision: { Args: { _teen: string }; Returns: undefined }

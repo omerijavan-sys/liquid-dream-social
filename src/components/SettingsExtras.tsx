@@ -331,8 +331,8 @@ export const WalletShortcut = () => {
 };
 
 // ---------- Content, captions & search ----------
-export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; sensitiveContent: SensitiveLevel; shakeToReport: boolean; doubleTapLike: boolean };
-export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, sensitiveContent: "standard", shakeToReport: true, doubleTapLike: true };
+export type ContentPrefs = { aiCaptions: boolean; safeSearch: boolean; saveSearchHistory: boolean; searchScope: "all" | "people" | "posts"; reelAutoplay: boolean; reelDefaultComments: boolean; reelDefaultDownload: boolean; reelDefaultRemix: boolean; reelCaptions: boolean; memoriesOn: boolean; sensitiveContent: SensitiveLevel; shakeToReport: boolean; doubleTapLike: boolean };
+export const CONTENT_DEFAULTS: ContentPrefs = { aiCaptions: false, safeSearch: true, saveSearchHistory: true, searchScope: "all", reelAutoplay: true, reelDefaultComments: true, reelDefaultDownload: true, reelDefaultRemix: true, reelCaptions: true, memoriesOn: true, sensitiveContent: "standard", shakeToReport: true, doubleTapLike: true };
 export const readContentPrefs = (): ContentPrefs => {
   try { return { ...CONTENT_DEFAULTS, ...JSON.parse(localStorage.getItem("primegram-content-prefs") || "{}") }; } catch { return CONTENT_DEFAULTS; }
 };
@@ -377,6 +377,8 @@ export const ContentPanel = () => {
         {teenLock !== null && <p className="mt-2 flex items-center gap-1.5 text-caption text-muted-foreground" role="note"><Lock className="h-3.5 w-3.5" />{teenLock.controls?.content_level === "standard" ? "Teen accounts can choose Less or Standard." : "Teen accounts see less sensitive content. A parent can change this."}</p>}
         <p className="mt-2 text-caption text-muted-foreground" aria-live="polite">{SENSITIVE_LEVELS.find(l => l.value === shownLevel)?.desc}</p>
       </div>
+      <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Memories</p>
+      <Row k="memoriesOn" title="Show memories" desc="On this day: your own posts, stories and reels from earlier years appear on Home. Only you see them" />
       <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posting</p>
       <Row k="aiCaptions" title="AI caption suggestions" desc="Show a ✨ Suggest caption button when you create a post" />
       <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Search</p>
