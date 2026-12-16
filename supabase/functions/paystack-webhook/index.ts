@@ -87,7 +87,8 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
   if (type === "gift" && (!creatorId || !GIFT_AMOUNTS.includes(gross))) { console.error("bad gift", reference); return { ok: false, duplicate: false }; }
   if (type === "premium") {
     const { data: plan } = await admin.from("premium_plans").select("price_kes").eq("tier", tier ?? "").maybeSingle();
-    if (!plan || gross + 0.01 < Number(plan.price_kes)) { console.error("premium paid below price", reference); return { ok: false, duplicate: false }; }
+    const seats = !planCode && Array.isArray(meta.for_ids) && meta.for_ids.length ? meta.for_ids.length : 1;
+    if (!plan || gross + 0.01 < Number(plan.price_kes) * seats) { console.error("premium paid below price", reference); return { ok: false, duplicate: false }; }
   }
 
   let platformFee = 0, creatorNet = 0;
@@ -121,8 +122,16 @@ async function processCharge(admin: Admin, data: any): Promise<{ ok: boolean; du
   // Unlock steps run once per reference: the receipt row above is unique on it.
   if (type === "premium") {
     if (!duplicate) {
-      const { error } = await admin.rpc("_grant_premium", { _uid: buyerId, _tier: tier, _days: 30 });
-      if (error) console.error("grant premium failed", reference, error);
+      // Renewals carry no metadata and are always the buyer's own plan; one-off payments can cover linked accounts.
+      const ids = !planCode && Array.isArray(meta.for_ids) && meta.for_ids.length ? (meta.for_ids as unknown[]).map(String) : [buyerId];
+      for (const uid of [...new Set(ids)]) {
+        if (uid !== buyerId) {
+          const { data: linked } = await admin.rpc("is_linked_account", { _a: buyerId, _b: uid });
+          if (linked !== true) { console.error("premium for unlinked account", reference); continue; }
+        }
+        const { error } = await admin.rpc("_grant_premium", { _uid: uid, _tier: tier, _days: 30 });
+        if (error) console.error("grant premium failed", reference, error);
+      }
     }
   } else if (type === "subscription" && creatorId) {
     const { data: sub } = await admin.from("subscriptions").select("last_reference, expires_at").eq("subscriber_id", buyerId).eq("creator_id", creatorId).maybeSingle();

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
-import { getMusicState, playSong, playUrl, seekMusic, stopMusic, toggleMusic, useMusic } from "@/services/MusicEngine";
+import { getMusicState, seekMusic, stopMusic, toggleMusic, useMusic } from "@/services/MusicEngine";
+import { playSongSource } from "@/services/SongSource";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const LENGTHS = [15, 30, 45, 60];
@@ -20,9 +21,7 @@ const MusicClipPicker = ({ track, start, len, onChange, slide = false }: {
 
   useEffect(() => {
     void (async () => {
-      if (track.streamUrl) await playUrl({ key, title: track.title, artist: track.artist, artwork: track.artUrl, url: track.streamUrl });
-      else await playSong(track.title, track.artist, track.artUrl, key);
-      if (start > 0) seekMusic(start);
+      await playSongSource({ key, title: track.title, artist: track.artist, artwork: track.artUrl, src: track.streamUrl, start });
     })();
     return () => { if (getMusicState().track?.key === key) stopMusic(); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps

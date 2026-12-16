@@ -16,7 +16,7 @@ const Native = registerPlugin<{
 const canNative = () => Capacitor.getPlatform() === "android" && Capacitor.isNativePlatform();
 let nativeMeta: EngineTrack[] = []; let nativeWired = false;
 
-export interface EngineTrack { key: string; title: string; artist: string; artwork?: string | null; url?: string; yt?: string }
+export interface EngineTrack { key: string; title: string; artist: string; artwork?: string | null; url?: string; yt?: string; /** Second to start from (posts and stories start at the chosen part of the song). */ start?: number }
 export interface EngineState { track: EngineTrack | null; paused: boolean; loading: boolean; error: string | null; pos: number; dur: number; hasQueue?: boolean; repeat: "off" | "all" | "one"; shuffle: boolean }
 
 // ---- global queue: next / previous / shuffle / repeat work from anywhere (mini player, lock screen, hub) ----
@@ -117,11 +117,17 @@ const ytPoll = () => {
   ytTimer = window.setInterval(() => { if (mode === "yt" && yt) setPos(yt.getCurrentTime?.() ?? 0, yt.getDuration?.() ?? 0); }, 500);
 };
 
+let ytWarned = false;
 export async function playYouTube(t: EngineTrack) {
   spotifyStop(); audio?.pause();
   set({ track: t, paused: true, loading: true, error: null, pos: 0, dur: 0 });
   mode = "yt"; media(t);
-  try { yt = await loadYT(); yt.loadVideoById(t.yt); ytPoll(); }
+  // In the Android app, YouTube's player can't run once the app is closed, so say so instead of stopping without warning.
+  if (canNative() && !t.key.startsWith("post|") && !t.key.startsWith("clip|") && !ytWarned) {
+    ytWarned = true;
+    void import("sonner").then(({ toast }) => toast("This song plays from YouTube", { description: "YouTube songs stop when you close the app; other songs keep playing in the background." })).catch(() => undefined);
+  }
+  try { yt = await loadYT(); if (t.start) yt.loadVideoById({ videoId: t.yt, startSeconds: t.start }); else yt.loadVideoById(t.yt); ytPoll(); }
   catch { set({ loading: false, error: "Couldn't start the player." }); }
 }
 
@@ -150,7 +156,7 @@ async function playNative(t: EngineTrack) {
   media(t);
   nativeMeta = [t];
   try {
-    await Native.playQueue({ items: [{ url: t.url!, title: t.title, artist: t.artist }], index: 0 });
+    await Native.playQueue({ items: [{ url: t.url!, title: t.title, artist: t.artist }], index: 0, start: t.start ? Math.round(t.start * 1000) : 0 });
   } catch { mode = "audio"; return false; }
   // line up the next songs too, so the playlist keeps going when the app is closed
   if (!state.shuffle && qi >= 0) {
@@ -187,24 +193,26 @@ export async function playUrl(t: EngineTrack) {
   if (state.track?.key === t.key && a.src) { if (a.paused) await a.play().catch(() => undefined); return; }
   set({ track: t, paused: true, loading: true, error: null, pos: 0, dur: 0 });
   a.src = t.url!;
+  // Start at the chosen part straight away, instead of playing from 0:00 and jumping.
+  if (t.start && t.start > 0) { try { a.currentTime = t.start; } catch { /* set once metadata arrives */ } a.addEventListener("loadedmetadata", () => { if (state.track?.key === t.key && a.currentTime < t.start! - 0.5) a.currentTime = t.start!; }, { once: true }); }
   media(t);
   try { await a.play(); } catch { set({ loading: false, error: "Tap play to start." }); }
 }
 
 /** Finds a full-length version of a song (free stream, else embedded YouTube) and plays it. Returns false if none found. */
-export async function playSong(title: string, artist: string, artwork?: string | null, key?: string): Promise<boolean> {
+export async function playSong(title: string, artist: string, artwork?: string | null, key?: string, start?: number): Promise<boolean> {
   const k = key ?? `${title}|${artist}`;
   if (state.track?.key === k) { toggleIfPaused(); return true; }
   set({ loading: true, error: null });
   const local = k.startsWith("sp_") ? await getDownloadedUrl(k) : null; // saved in the app → plays offline
-  if (local) { await playUrl({ key: k, title, artist, artwork, url: local }); return true; }
+  if (local) { await playUrl({ key: k, title, artist, artwork, url: local, start }); return true; }
   const url = await findFullStream(title, artist);
-  if (url) { await playUrl({ key: k, title, artist, artwork, url }); return true; }
+  if (url) { await playUrl({ key: k, title, artist, artwork, url, start }); return true; }
   try {
     const { supabase } = await import("@/integrations/supabase/client");
     const clean = (v: string) => v.replace(/\(.*?\)|\[.*?\]|feat\.?.*/gi, "").trim();
     const { data } = await supabase.functions.invoke("yt-find", { body: { q: `${clean(title)} ${clean(artist.split(",")[0])} official audio` } });
-    if (data?.id) { await playYouTube({ key: k, title, artist, artwork, yt: data.id }); return true; }
+    if (data?.id) { await playYouTube({ key: k, title, artist, artwork, yt: data.id, start }); return true; }
   } catch { /* fall through */ }
   set({ loading: false });
   return false;

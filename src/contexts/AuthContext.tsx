@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import { Session, User } from "@supabase/supabase-js";
+import { createClient, Session, SupabaseClient, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 const SAVED_ACCOUNTS_KEY = "primegram:savedAccounts";
@@ -45,6 +45,8 @@ interface AuthContextType {
   saveCurrentAccount: () => Promise<void>;
   switchAccount: (userId: string) => Promise<void>;
   removeSavedAccount: (userId: string) => void;
+  /** Runs `fn` signed in as another account saved on this device, without switching to it (used to link accounts). */
+  withSavedAccount: <T>(userId: string, fn: (client: SupabaseClient) => Promise<T>) => Promise<T>;
   signOut: () => Promise<void>;
 }
 
@@ -56,6 +58,7 @@ const AuthContext = createContext<AuthContextType>({
   saveCurrentAccount: async () => {},
   switchAccount: async () => {},
   removeSavedAccount: () => {},
+  withSavedAccount: async () => { throw new Error("Not ready"); },
   signOut: async () => {},
 });
 
@@ -121,13 +124,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setSavedAccounts(next);
   };
 
+  const withSavedAccount = async <T,>(userId: string, fn: (client: SupabaseClient) => Promise<T>): Promise<T> => {
+    const saved = readSavedAccounts().find(account => account.userId === userId);
+    if (!saved) throw new Error("Sign in to that account on this device first");
+    // A separate, memory-only client: the app stays signed in as the current account.
+    const other = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: `primegram-other-${userId}` },
+    });
+    const { data, error } = await other.auth.setSession({ access_token: saved.session.access_token, refresh_token: saved.session.refresh_token });
+    if (error || !data.session) throw new Error("That account needs you to sign in again. Switch to it once, then try again.");
+    // Its sign-in may have been renewed: keep the new one, or switching to it later would fail.
+    if (data.session.user.id === userId) storeSession(data.session);
+    return fn(other);
+  };
+
   const signOut = async () => {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) throw error;
   };
 
   return (
-    <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, savedAccounts, saveCurrentAccount, switchAccount, removeSavedAccount, signOut }}>
+    <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, savedAccounts, saveCurrentAccount, switchAccount, removeSavedAccount, withSavedAccount, signOut }}>
       {children}
     </AuthContext.Provider>
   );

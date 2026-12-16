@@ -16,7 +16,10 @@ import PostMusicPlayer from "@/components/PostMusicPlayer";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { StickerView, type StorySticker } from "@/features/stories/StorySticker";
 import StoryComposer, { type StoryDraft } from "@/features/stories/StoryComposer";
-import { bakeMusic, markBaked } from "@/utils/bakeMusic";
+import { bakeMusic, isBaked, markBaked } from "@/utils/bakeMusic";
+import { MusicStickerView, type MusicStickerData } from "@/features/stories/MusicSticker";
+import { StoryTextsView, type StoryText } from "@/features/stories/StoryText";
+import { livePos, useMusic } from "@/services/MusicEngine";
 import { holdFeedMedia } from "@/lib/mediaHold";
 import { getSeenStoryIds, getStoryViewers, recordStoryView, type StoryViewer } from "@/features/stories/storyData";
 
@@ -76,8 +79,34 @@ interface StoryView {
   close_friends?: boolean;
   link_url?: string | null;
   story_sticker?: StorySticker | null;
+  music_sticker?: MusicStickerData | null;
+  story_texts?: StoryText[] | null;
   progress?: number;
 }
+
+/**
+ * The song on an open story: tells the viewer once the song is really playing (so the story's timer waits for it,
+ * instead of the song arriving after the story is over) and shows the song sticker, with lyrics in time with the song.
+ */
+const StoryMusicLayer = ({ story, videoRef, onReady }: { story: StoryView; videoRef: React.RefObject<HTMLVideoElement>; onReady: () => void }) => {
+  const m = useMusic();
+  const playing = !!m.track?.key.startsWith("post|") && !m.paused && !m.loading;
+  useEffect(() => { if (playing) onReady(); }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lyrics = story.music_sticker?.style === "lyrics";
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!lyrics) return;
+    const id = window.setInterval(() => setTick((t) => t + 1), 250);
+    return () => window.clearInterval(id);
+  }, [lyrics, story.id]);
+  if (!story.music_sticker || !story.music_title) return null;
+  const start = story.music_start ?? 0;
+  const len = Math.max(1, story.music_len ?? 15);
+  const v = videoRef.current;
+  // Videos carry the song (or follow it), so their own clock is the song's clock; photos follow the playing song.
+  const pos = v && isVideoMedia(story.image_url) ? v.currentTime % len : playing ? Math.max(0, livePos() - start) : 0;
+  return <MusicStickerView data={story.music_sticker} song={{ title: story.music_title, artist: story.music_artist, art: story.music_art_url }} pos={pos} />;
+};
 
 const StoriesBar = () => {
   const { user } = useAuth();
@@ -99,6 +128,20 @@ const StoriesBar = () => {
   const storyProgressRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [storyDuration, setStoryDuration] = useState(5000);
+  // A story with a song that plays alongside it (not locked in) waits for the song before its timer starts.
+  const liveSong = !!viewingStory?.music_title && !isBaked(viewingStory.music_url);
+  const [songReady, setSongReady] = useState(true);
+  useEffect(() => {
+    if (!liveSong) { setSongReady(true); return; }
+    setSongReady(false);
+    const t = window.setTimeout(() => setSongReady(true), 6000); // never stall on a song that won't load
+    return () => window.clearTimeout(t);
+  }, [viewingStory?.id, liveSong]);
+  const holding = paused || !songReady;
+  // A photo with a song stays up for the chosen part of the song, like Instagram.
+  useEffect(() => {
+    if (viewingStory?.music_title && !isVideoMedia(viewingStory.image_url)) setStoryDuration(Math.min(60, Math.max(5, viewingStory.music_len ?? 15)) * 1000);
+  }, [viewingStory?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Portrait photos/videos fill the whole screen; wide ones stay whole over a blurred copy of themselves.
   const [storyCover, setStoryCover] = useState(true);
   const fit = storyCover ? "object-cover" : "object-contain";
@@ -169,7 +212,7 @@ const StoriesBar = () => {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data } = await supabase
         .from("posts")
-        .select("id, media_url, user_id, created_at, visibility, link_url, story_sticker, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume")
+        .select("id, media_url, user_id, created_at, visibility, link_url, story_sticker, music_title, music_artist, music_art_url, music_url, music_youtube_id, music_start, music_len, music_volume, music_sticker, story_texts")
         .eq("media_type", "story")
         .gte("created_at", twentyFourHoursAgo)
         .order("created_at", { ascending: false })
@@ -205,6 +248,8 @@ const StoriesBar = () => {
           music_start: (s as any).music_start,
           music_len: (s as any).music_len,
           music_volume: (s as any).music_volume,
+          music_sticker: (s.music_sticker as MusicStickerData | null) ?? null,
+          story_texts: (s.story_texts as StoryText[] | null) ?? null,
           close_friends: s.visibility === "close_friends",
           link_url: (s as { link_url?: string | null }).link_url ?? null,
           story_sticker: ((s as { story_sticker?: unknown }).story_sticker as StorySticker | null) ?? null,
@@ -253,7 +298,7 @@ const StoriesBar = () => {
 
   // Keep the remaining display time while a story is paused.
   useEffect(() => {
-    if (!viewingStory || paused) return;
+    if (!viewingStory || holding) return;
     if (isVideoMedia(viewingStory.image_url)) return;
     const start = Date.now() - storyProgressRef.current * storyDuration;
     const duration = storyDuration;
@@ -269,13 +314,13 @@ const StoriesBar = () => {
     };
     progressRef.current = requestAnimationFrame(tick);
     return () => { if (progressRef.current) cancelAnimationFrame(progressRef.current); };
-  }, [viewingStory, storyDuration, paused, advance]);
+  }, [viewingStory, storyDuration, holding, advance]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (paused) video.pause();
+    if (holding) video.pause();
     else void video.play().catch(() => {});
-  }, [paused, viewingStory?.id]);
+  }, [holding, viewingStory?.id]);
   useEffect(() => {
     if (!viewingStory) return;
     const previous = document.body.style.overflow;
@@ -331,7 +376,7 @@ const StoriesBar = () => {
     setDraftFile(null); setPendingSticker(null);
     const uid = user.id;
     const name = user.user_metadata?.full_name || "You";
-    const { track, closeFriends, link, sticker: storySticker } = d;
+    const { track, closeFriends, link, sticker: storySticker, musicSticker, texts } = d;
     let isVideo = d.file.type.startsWith("video/");
     setUploading(true);
     runInBackground("Posting your story", async (progress) => {
@@ -358,12 +403,13 @@ const StoriesBar = () => {
         visibility: closeFriends ? "close_friends" : "public",
         link_url: link,
         story_sticker: storySticker,
+        story_texts: texts,
         music_title: track?.title ?? null,
         music_artist: track?.artist ?? null,
         music_art_url: track?.artwork ?? null,
         music_url: musicUrl,
         music_youtube_id: track?.id ?? null,
-        ...(track ? { music_start: d.clip.start, music_len: d.clip.len } : {}),
+        ...(track ? { music_start: d.clip.start, music_len: d.clip.len, music_sticker: musicSticker } : {}),
       } as any).select("id").single();
       if (error) throw error;
       return { id: post.id, publicUrl, musicUrl };
@@ -386,6 +432,8 @@ const StoriesBar = () => {
         close_friends: closeFriends,
         link_url: link,
         story_sticker: storySticker,
+        music_sticker: track ? musicSticker : null,
+        story_texts: texts,
       }, ...prev]);
     }, () => setUploading(false));
     toast.info("Posting your story in the background");
@@ -485,7 +533,7 @@ const StoriesBar = () => {
               </div>
             </div>
             {viewingStory.music_title && (
-              <div className="absolute left-3 right-3 top-24 z-20 rounded-2xl bg-background/85 p-2 backdrop-blur-xl">
+              <div className={viewingStory.music_sticker ? "absolute left-3 top-[4.5rem] z-20 max-w-[70%] rounded-full bg-black/35 px-3 py-1 text-white backdrop-blur-md [&_*]:text-white" : "absolute left-3 right-3 top-24 z-20 rounded-2xl bg-background/85 p-2 backdrop-blur-xl"}>
                 <PostMusicPlayer autoStart paused={paused || commentsOpen} music={{
                   title: viewingStory.music_title,
                   artist: viewingStory.music_artist,
@@ -511,6 +559,8 @@ const StoriesBar = () => {
               ) : (
                 <img src={viewingStory.image_url} alt="Story" className={`h-full w-full ${fit}`} onLoad={e => setStoryCover(e.currentTarget.naturalHeight / Math.max(1, e.currentTarget.naturalWidth) >= 1.2)} />
               )}
+              <StoryMusicLayer story={viewingStory} videoRef={videoRef} onReady={() => setSongReady(true)} />
+              <StoryTextsView texts={viewingStory.story_texts} />
               <div role="presentation" onPointerDown={zoneDown} onPointerUp={zoneUp} onPointerLeave={() => { window.clearTimeout(holdTimer.current); if (held.current) { setPaused(false); held.current = false; } }} className="absolute inset-0 z-10 touch-manipulation select-none">
               </div>
             </div>

@@ -39,6 +39,7 @@ Deno.serve(async (req) => {
     let item = "";
     let streamId: string | null = null;
     let giftRate = 0;
+    let forIds: string[] | null = null;
 
     if (paymentType === "group_verify") {
       groupId = String(body.group_id ?? "");
@@ -85,9 +86,18 @@ Deno.serve(async (req) => {
     } else {
       tier = String(body.tier ?? "");
       const plan = await ensurePlan(admin, tier);
-      amount = plan.price;
-      item = PLAN_LABEL[tier];
-      if (method === "card") planCode = plan.planCode; // renews monthly on this card
+      // Premium can also cover accounts linked to yours (one month each); only your own plan renews on a card.
+      const wanted = Array.isArray(body.for_ids) && body.for_ids.length ? [...new Set((body.for_ids as unknown[]).map(String))] : [buyerId];
+      if (wanted.length > 6 || wanted.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) return json({ error: "Pick up to 6 of your accounts" }, 400);
+      for (const id of wanted) {
+        if (id === buyerId) continue;
+        const { data: linked } = await admin.rpc("is_linked_account", { _a: buyerId, _b: id });
+        if (linked !== true) return json({ error: "You can only buy Premium for accounts linked to yours" }, 403);
+      }
+      forIds = wanted;
+      amount = plan.price * wanted.length;
+      item = PLAN_LABEL[tier] + (wanted.length > 1 ? ` × ${wanted.length} accounts` : wanted[0] !== buyerId ? " for a linked account" : "");
+      if (method === "card" && wanted.length === 1 && wanted[0] === buyerId) planCode = plan.planCode; // renews monthly on this card
     }
     if (!Number.isFinite(amount) || amount < 10 || amount > 150000) return json({ error: "Amount must be between 10 and 150,000 KES" }, 400);
 
@@ -109,7 +119,7 @@ Deno.serve(async (req) => {
       channels: method === "card" || planCode ? ["card"] : method === "mpesa" ? ["mobile_money"] : ["mobile_money", "card"],
       metadata: {
         buyer_id: buyerId, creator_id: creatorId, payment_type: paymentType, amount_kes: amount, tier, item,
-        platform_fee_kes: platformFee, creator_net_kes: creatorNet, track_id: body.track_id ?? null, group_id: groupId, stream_id: streamId,
+        platform_fee_kes: platformFee, creator_net_kes: creatorNet, track_id: body.track_id ?? null, group_id: groupId, stream_id: streamId, for_ids: forIds,
       },
     };
     if (origin) payload.callback_url = origin;

@@ -9,7 +9,8 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck, Download } from "lucide-react";
+import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
 import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
@@ -70,6 +71,8 @@ interface FeedPostProps {
   pinned?: boolean;
   /** Posted as a group by one of its admins: the group leads the header, the admin is named underneath. */
   group?: { id: string; name: string; avatar_url: string | null; is_verified?: boolean } | null;
+  /** The creator allows downloads (their own posts can always be downloaded). */
+  allowDownload?: boolean;
 }
 
 const HIDDEN_KEY = "primegram:hiddenPosts";
@@ -83,7 +86,7 @@ const Avatar = ({ avatar, username, size = "w-9 h-9 text-sm" }: { avatar: string
     <div className={`${size} rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-semibold`}>{avatar}</div>
   );
 
-const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false, group = null }: FeedPostProps) => {
+const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false, group = null, allowDownload = true }: FeedPostProps) => {
   const { user: authUser } = useAuth();
   const coverImg = poster || undefined;
   const navigate = useNavigate();
@@ -136,6 +139,15 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   };
 
   const isVideo = mediaType === "video";
+  // Downloads carry a PrimeGram watermark with the creator's @username.
+  const downloadPost = async () => {
+    const t = toast.loading(isVideo ? "Adding the watermark… 0%" : "Downloading…");
+    try {
+      const where = await downloadWithWatermark(image, isVideo ? "video" : "image", username, `primegram-${String(postId ?? Date.now()).slice(0, 8)}`,
+        (p) => toast.loading(`Adding the watermark… ${p}%`, { id: t }));
+      toast.success(savedWhere(where), { id: t });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't download this post", { id: t }); }
+  };
   // An Aurora Crush link shows as a button, so the words are shown without the address.
   const crushLinked = findCrushLink(captionText);
   const words = crushLinked ? crushLinked.rest : captionText;
@@ -389,6 +401,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => void toggleSave()}><Bookmark className="w-4 h-4 mr-2" />{saved ? "Unsave post" : "Save post"}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setCollectionOpen(true)}><FolderPlus className="w-4 h-4 mr-2" />Save to collection</DropdownMenuItem>
+              {(allowDownload || (authorId && authorId === me)) && image && <DropdownMenuItem onClick={() => void downloadPost()}><Download className="w-4 h-4 mr-2" />Download</DropdownMenuItem>}
               {authorId && authorId === me && (
                 <>
                   <DropdownMenuSeparator />

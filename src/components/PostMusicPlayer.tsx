@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { Music2, Volume2, VolumeX } from "lucide-react";
-import { searchGlobalMusic } from "@/services/GlobalMusicService";
 import { isBaked } from "@/utils/bakeMusic";
-import { getMusicState, livePos, setMusicVolume, playSong, playUrl, seekMusic, stopMusic, toggleMusic, useMusic } from "@/services/MusicEngine";
+import { getMusicState, livePos, setMusicVolume, seekMusic, stopMusic, toggleMusic, useMusic } from "@/services/MusicEngine";
+import { playSongSource } from "@/services/SongSource";
 
 export interface PostMusic {
   title: string;
@@ -39,16 +39,14 @@ const LivePostMusic = ({ music, autoStart = false, videoRef, paused = false }: {
   const visible = useRef(false);
   const start0 = music.start ?? 0;
   const len0 = music.len ?? 30;
-  const seeked = useRef(false);
   const alive = useRef(true);
   const stopIfStale = () => {
     if ((!alive.current || !visible.current) && getMusicState().track?.key === key) stopMusic();
   };
 
   useEffect(() => {
-    if (!mine || m.paused) { if (!mine) seeked.current = false; return; }
-    if (!seeked.current && start0 > 0) { seekMusic(start0); seeked.current = true; return; }
-    seeked.current = true;
+    // The song already starts at the chosen part; here it only loops back when that part ends.
+    if (!mine || m.paused) return;
     if (m.pos >= start0 + len0) seekMusic(start0);
   }, [mine, m.paused, m.pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -68,7 +66,7 @@ const LivePostMusic = ({ music, autoStart = false, videoRef, paused = false }: {
       if (Math.abs(livePos() - target) > 0.3) seekMusic(target);
     }, 400);
     return () => window.clearInterval(id);
-  }, [videoRef, mine, start0, len0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [videoRef, mine, start0, len0]);
 
   useEffect(() => { if (mine) setMusicVolume(music.volume ?? 1); }, [mine, music.volume]);
   // Story viewer: holding/pausing the picture pauses the song too.
@@ -92,11 +90,10 @@ const LivePostMusic = ({ music, autoStart = false, videoRef, paused = false }: {
     try {
       setMusicVolume(music.volume ?? 1);
       const artist = music.artist ?? "";
-      if (music.stream_url) { await playUrl({ key, title: music.title, artist, artwork: music.art_url, url: music.stream_url }); return; }
-      if (await playSong(music.title, artist, music.art_url, key)) return;
-      const clean = (value: string) => value.replace(/\(.*?\)|\[.*?\]/g, "").trim();
-      const hit = (await searchGlobalMusic(`${clean(music.title)} ${clean(artist)}`.trim(), 5)).find(item => item.streamUrl);
-      if (hit) await playUrl({ key, title: music.title, artist, artwork: music.art_url ?? hit.artwork, url: hit.streamUrl });
+      // Start exactly at the chosen part (and, for videos, where the picture is now), so the song is never late.
+      const v = videoRef?.current;
+      const at = start0 + (v ? v.currentTime % Math.max(1, len0) : 0);
+      await playSongSource({ key, title: music.title, artist, artwork: music.art_url, src: music.stream_url, start: at });
     } catch { /* Keep scrolling quiet if a track cannot be loaded. */ }
     finally { stopIfStale(); }
   };

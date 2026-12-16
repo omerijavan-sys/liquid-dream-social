@@ -35,6 +35,7 @@ import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
 import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
 import { bakeMusic, markBaked, songUrl } from "@/utils/bakeMusic";
+import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
@@ -136,6 +137,13 @@ const ReelsPage = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Map<number, HTMLVideoElement>>(new Map());
+  // Stable ref per reel for its song, so a song that plays alongside the video starts and stays in step with it.
+  const reelRefObjs = useRef(new Map<number, { readonly current: HTMLVideoElement | null }>());
+  const reelVideoRef = (i: number) => {
+    let o = reelRefObjs.current.get(i);
+    if (!o) { o = { get current() { return videoRefs.current.get(i) ?? null; } }; reelRefObjs.current.set(i, o); }
+    return o;
+  };
   const pageRef = useRef(0);
   const startIdRef = useRef<string | null>(new URLSearchParams(window.location.search).get("id"));
   const loadingRef = useRef(false);
@@ -326,16 +334,14 @@ const ReelsPage = () => {
 
   const downloadReel = async (reel: any) => {
     if (!reel.allow_download && reel.user_id !== user?.id) { toast.error("The creator turned off downloads"); return; }
-    const t = toast.loading("Downloading reel…");
+    // Downloads carry a PrimeGram watermark with the creator's @username, like Instagram.
+    const t = toast.loading("Adding the watermark… 0%");
     try {
-      const blob = await (await fetch(reel.video_url)).blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `primegram-reel-${reel.id.slice(0, 8)}.mp4`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      toast.success("Saved to your downloads", { id: t });
-    } catch { toast.error("Couldn't download this reel", { id: t }); }
+      const name = reel.profile?.username || reel.profile?.display_name || "";
+      const where = await downloadWithWatermark(reel.video_url, "video", name, `primegram-reel-${reel.id.slice(0, 8)}`,
+        (p) => toast.loading(`Adding the watermark… ${p}%`, { id: t }));
+      toast.success(savedWhere(where), { id: t });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't download this reel", { id: t }); }
   };
 
   const [reportReelId, setReportReelId] = useState<string | undefined>();
@@ -746,7 +752,7 @@ const ReelsPage = () => {
                 </div>
                 {reel.caption && <div className="pointer-events-auto"><ReelCaption text={reel.caption} /></div>}
                 {reel.location && <p className="mt-1 flex items-center gap-1 text-[11px] text-white/75"><MapPin className="h-3 w-3" />{reel.location}</p>}
-                {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} /></div>}
+                {reel.music_title && <div className="pointer-events-auto mt-2 truncate text-xs text-white/80"><PostMusicPlayer music={{ title: reel.music_title, artist: reel.music_artist, art_url: reel.music_art_url, stream_url: reel.music_url, start: reel.music_start, len: reel.music_len, volume: (reel as { music_volume?: number }).music_volume }} videoRef={reelVideoRef(i)} /></div>}
               </div>
 
               {/* Action rail, right: Instagram-sized icons; Tip and Aurora live in the ⋯ menu. */}

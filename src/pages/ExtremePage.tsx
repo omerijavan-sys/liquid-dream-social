@@ -14,6 +14,7 @@ import { TIP_MIN } from "@/lib/extreme";
 import { TIERS, ICONS_PLAN, tierById, planPrice, planName, isActive, usePremium, type PlanId } from "@/lib/premium";
 import { COIN_KES, toCoins } from "@/lib/coins";
 import { billing, paystackCheckout } from "@/lib/paystackCheckout";
+import { useLinkedAccounts } from "@/lib/linkedAccounts";
 import { useCards, useBilling, cardLabel } from "@/components/PaymentMethods";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -62,9 +63,19 @@ const PeoplePicker = ({ onPick, label }: { onPick: (p: Profile) => void; label: 
 
 type PayWay = { kind: "saved"; cardId: string } | { kind: "card" } | { kind: "mpesa" } | { kind: "coins" };
 
+/** Card and M-Pesa for linked accounts need the updated payment functions; until they are live, linked accounts pay with coins. */
+const LINKED_PAYSTACK = false;
+
 /** Checkout sheet for one plan: saved card or new card (renews monthly), M-Pesa or Prime Coins (one month). */
 const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null; onClose: () => void; balance: number | null; onPaid: () => void }) => {
   const { cards } = useCards();
+  const { user } = useAuth();
+  // Premium can also be bought for accounts linked to this one (Accounts Center), one month each.
+  const { accounts: linked } = useLinkedAccounts(!!plan);
+  const [forIds, setForIds] = useState<string[]>([]);
+  useEffect(() => { if (plan && user) setForIds([user.id]); }, [plan, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onlyMe = forIds.length <= 1 && (!forIds.length || forIds[0] === user?.id);
+  const toggleFor = (id: string) => setForIds(cur => cur.includes(id) ? (cur.length > 1 ? cur.filter(x => x !== id) : cur) : [...cur, id]);
   const [way, setWay] = useState<PayWay>({ kind: "mpesa" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -72,8 +83,12 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
     const d = cards.find(c => c.is_default) ?? cards[0];
     setWay(d ? { kind: "saved", cardId: d.id } : { kind: "card" });
   }, [plan, cards]);
+  // Saved-card plans renew monthly for you only; for other accounts pay once.
+  useEffect(() => { if (!onlyMe && (way.kind === "saved" || !LINKED_PAYSTACK)) setWay(LINKED_PAYSTACK ? { kind: "card" } : { kind: "coins" }); }, [onlyMe]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cardOk = onlyMe || LINKED_PAYSTACK;
   if (!plan) return null;
-  const price = planPrice(plan);
+  const seats = Math.max(1, forIds.length);
+  const price = planPrice(plan) * seats;
   const coins = price / COIN_KES;
   const tier = tierById(plan);
   const pay = async () => {
@@ -82,16 +97,18 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
       if (way.kind === "coins") {
         if (balance !== null && balance < price) throw new Error(`You need ${coins.toLocaleString()} Prime Coins. Buy coins in your wallet first.`);
         if (!(await requestPin())) return;
-        const { data, error } = await supabase.rpc("prime_subscribe", { _tier: plan });
+        const { data, error } = onlyMe
+          ? await supabase.rpc("prime_subscribe", { _tier: plan })
+          : await supabase.rpc("prime_subscribe_many", { _tier: plan, _for: forIds });
         if (error) throw error;
-        toast.success(`${planName(plan)} active until ${new Date(String(data)).toLocaleDateString()}`);
+        toast.success(onlyMe ? `${planName(plan)} active until ${new Date(String(data)).toLocaleDateString()}` : `${planName(plan)} is on for ${seats === 1 ? "your linked account" : `${seats} accounts`}`);
       } else if (way.kind === "saved") {
         await billing("subscribe_saved_card", { tier: plan, card_id: way.cardId });
         toast.success(`Charging your card… ${planName(plan)} unlocks in a moment and renews monthly`);
         await new Promise(r => setTimeout(r, 4000));
       } else {
-        await paystackCheckout({ payment_type: "premium", tier: plan, method: way.kind });
-        toast.success(way.kind === "card" ? `${planName(plan)} is on · renews monthly on this card` : `${planName(plan)} is on for one month`);
+        await paystackCheckout({ payment_type: "premium", tier: plan, method: way.kind, ...(onlyMe ? {} : { for_ids: forIds }) });
+        toast.success(way.kind === "card" && onlyMe ? `${planName(plan)} is on · renews monthly on this card` : `${planName(plan)} is on for one month`);
       }
       onPaid();
       onClose();
@@ -102,19 +119,38 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
     <Dialog open={!!plan} onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent className="border-white/10 bg-[#0b0c0f]/95 text-white backdrop-blur-2xl">
         <DialogTitle className="flex items-center gap-2">{tier && <TickIcon color={tier.tick} className="h-6 w-6" />}{planName(plan)}</DialogTitle>
-        <p className="text-2xl font-black">{price.toLocaleString()} KES<span className="text-sm font-semibold text-white/55">/month</span></p>
+        <p className="text-2xl font-black">{price.toLocaleString()} KES<span className="text-sm font-semibold text-white/55">{seats > 1 ? ` · ${seats} accounts` : "/month"}</span></p>
+        {linked.length > 0 && user && (
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-white/70">Who's it for</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Accounts to get Premium">
+              {[{ user_id: user.id, username: "This account", avatar_url: null as string | null }, ...linked].map(a => {
+                const on = forIds.includes(a.user_id);
+                return (
+                  <button key={a.user_id} type="button" aria-pressed={on} onClick={() => toggleFor(a.user_id)}
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${on ? "border-[#0866FF] bg-[#0866FF]/20" : "border-white/15 bg-white/5 text-white/70"}`}>
+                    {a.avatar_url ? <img src={a.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" /> : null}
+                    {a.user_id === user.id ? "This account" : `@${a.username ?? "linked"}`}
+                    {on && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="space-y-2">
-          {cards.map(c => (
+          {onlyMe && cards.map(c => (
             <button key={c.id} className={opt(way.kind === "saved" && way.cardId === c.id)} onClick={() => setWay({ kind: "saved", cardId: c.id })}>
               <CreditCard className="h-4 w-4 shrink-0" /><span className="flex-1">{cardLabel(c)}</span><span className="text-[10px] text-white/55">Renews monthly</span>
             </button>
           ))}
-          <button className={opt(way.kind === "card")} onClick={() => setWay({ kind: "card" })}>
-            <CreditCard className="h-4 w-4 shrink-0" /><span className="flex-1">{cards.length ? "Another card" : "Debit or credit card"}</span><span className="text-[10px] text-white/55">Renews monthly</span>
-          </button>
-          <button className={opt(way.kind === "mpesa")} onClick={() => setWay({ kind: "mpesa" })}>
+          {cardOk && <button className={opt(way.kind === "card")} onClick={() => setWay({ kind: "card" })}>
+            <CreditCard className="h-4 w-4 shrink-0" /><span className="flex-1">{cards.length && onlyMe ? "Another card" : "Debit or credit card"}</span><span className="text-[10px] text-white/55">{onlyMe ? "Renews monthly" : "One month"}</span>
+          </button>}
+          {cardOk && <button className={opt(way.kind === "mpesa")} onClick={() => setWay({ kind: "mpesa" })}>
             <Smartphone className="h-4 w-4 shrink-0" /><span className="flex-1">M-Pesa</span><span className="text-[10px] text-white/55">One month</span>
-          </button>
+          </button>}
+          {!cardOk && <p className="text-[11px] text-white/60">Paying for a linked account uses Prime Coins for now.</p>}
           <button className={opt(way.kind === "coins")} onClick={() => setWay({ kind: "coins" })}>
             <Coins className="h-4 w-4 shrink-0 text-amber-300" /><span className="flex-1">{coins.toLocaleString()} Prime Coins</span>
             <span className="text-[10px] text-white/55">You have {balance === null ? "…" : toCoins(balance).toLocaleString()}</span>

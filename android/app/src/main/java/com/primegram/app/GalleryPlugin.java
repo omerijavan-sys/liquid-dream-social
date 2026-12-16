@@ -2,6 +2,9 @@ package com.primegram.app;
 
 import android.Manifest;
 import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.media.MediaScannerConnection;
+import android.os.Environment;
 import android.content.ContentUris;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -31,7 +34,8 @@ import java.io.OutputStream;
     name = "Gallery",
     permissions = {
         @Permission(alias = "media", strings = { Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO }),
-        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "write", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
     }
 )
 public class GalleryPlugin extends Plugin {
@@ -156,6 +160,69 @@ public class GalleryPlugin extends Plugin {
                 call.resolve(res);
             } catch (Exception e) {
                 call.reject("Could not open that file: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Saves a downloaded file (written to app cache by the web layer) into the phone's gallery: Pictures/Primegram or Movies/Primegram. */
+    @PluginMethod
+    public void publish(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 29 && getPermissionState("write") != PermissionState.GRANTED) {
+            requestPermissionForAlias("write", call, "publishPerm");
+            return;
+        }
+        doPublish(call);
+    }
+
+    @PermissionCallback
+    private void publishPerm(PluginCall call) {
+        if (getPermissionState("write") == PermissionState.GRANTED) doPublish(call);
+        else call.reject("Storage permission is needed to save to your gallery");
+    }
+
+    private void doPublish(final PluginCall call) {
+        final String path = call.getString("path", "");
+        final String name = call.getString("name", "primegram");
+        final String mime = call.getString("mime", "image/jpeg");
+        new Thread(() -> {
+            File src = new File(path.startsWith("file:") ? Uri.parse(path).getPath() : path);
+            try {
+                if (!src.exists()) { call.reject("File not found"); return; }
+                boolean video = mime.startsWith("video/");
+                ContentResolver cr = getContext().getContentResolver();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/Primegram");
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    Uri coll = video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    Uri item = cr.insert(coll, v);
+                    if (item == null) { call.reject("Couldn't save to the gallery"); return; }
+                    try (InputStream in = new java.io.FileInputStream(src); OutputStream out = cr.openOutputStream(item)) {
+                        if (out == null) throw new Exception("no output");
+                        byte[] buf = new byte[64 * 1024]; int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } catch (Exception e) { cr.delete(item, null, null); throw e; }
+                    v.clear();
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    cr.update(item, v, null, null);
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES), "Primegram");
+                    if (!dir.exists() && !dir.mkdirs()) throw new Exception("Couldn't create the Primegram folder");
+                    File dst = new File(dir, name);
+                    try (InputStream in = new java.io.FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
+                        byte[] buf = new byte[64 * 1024]; int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    MediaScannerConnection.scanFile(getContext(), new String[] { dst.getAbsolutePath() }, new String[] { mime }, null);
+                }
+                //noinspection ResultOfMethodCallIgnored
+                src.delete();
+                JSObject r = new JSObject(); r.put("saved", true); call.resolve(r);
+            } catch (Exception e) {
+                // the web layer keeps the cached file and saves it to Documents instead
+                call.reject("Couldn't save to the gallery: " + e.getMessage());
             }
         }).start();
     }
