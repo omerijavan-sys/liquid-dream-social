@@ -63,6 +63,9 @@ const PeoplePicker = ({ onPick, label }: { onPick: (p: Profile) => void; label: 
 
 type PayWay = { kind: "saved"; cardId: string } | { kind: "card" } | { kind: "mpesa" } | { kind: "coins" };
 
+/** Card and M-Pesa for linked accounts need the updated payment functions; until they are live, linked accounts pay with coins. */
+const LINKED_PAYSTACK = false;
+
 /** Checkout sheet for one plan: saved card or new card (renews monthly), M-Pesa or Prime Coins (one month). */
 const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null; onClose: () => void; balance: number | null; onPaid: () => void }) => {
   const { cards } = useCards();
@@ -81,7 +84,8 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
     setWay(d ? { kind: "saved", cardId: d.id } : { kind: "card" });
   }, [plan, cards]);
   // Saved-card plans renew monthly for you only; for other accounts pay once.
-  useEffect(() => { if (!onlyMe && way.kind === "saved") setWay({ kind: "card" }); }, [onlyMe]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!onlyMe && (way.kind === "saved" || !LINKED_PAYSTACK)) setWay(LINKED_PAYSTACK ? { kind: "card" } : { kind: "coins" }); }, [onlyMe]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cardOk = onlyMe || LINKED_PAYSTACK;
   if (!plan) return null;
   const seats = Math.max(1, forIds.length);
   const price = planPrice(plan) * seats;
@@ -140,12 +144,13 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
               <CreditCard className="h-4 w-4 shrink-0" /><span className="flex-1">{cardLabel(c)}</span><span className="text-[10px] text-white/55">Renews monthly</span>
             </button>
           ))}
-          <button className={opt(way.kind === "card")} onClick={() => setWay({ kind: "card" })}>
+          {cardOk && <button className={opt(way.kind === "card")} onClick={() => setWay({ kind: "card" })}>
             <CreditCard className="h-4 w-4 shrink-0" /><span className="flex-1">{cards.length && onlyMe ? "Another card" : "Debit or credit card"}</span><span className="text-[10px] text-white/55">{onlyMe ? "Renews monthly" : "One month"}</span>
-          </button>
-          <button className={opt(way.kind === "mpesa")} onClick={() => setWay({ kind: "mpesa" })}>
+          </button>}
+          {cardOk && <button className={opt(way.kind === "mpesa")} onClick={() => setWay({ kind: "mpesa" })}>
             <Smartphone className="h-4 w-4 shrink-0" /><span className="flex-1">M-Pesa</span><span className="text-[10px] text-white/55">One month</span>
-          </button>
+          </button>}
+          {!cardOk && <p className="text-[11px] text-white/60">Paying for a linked account uses Prime Coins for now.</p>}
           <button className={opt(way.kind === "coins")} onClick={() => setWay({ kind: "coins" })}>
             <Coins className="h-4 w-4 shrink-0 text-amber-300" /><span className="flex-1">{coins.toLocaleString()} Prime Coins</span>
             <span className="text-[10px] text-white/55">You have {balance === null ? "…" : toCoins(balance).toLocaleString()}</span>
