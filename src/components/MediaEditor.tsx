@@ -139,7 +139,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
       const upload = async (f: File, prefix: string) => {
         const ext = f.name.split(".").pop() || "bin";
         const path = `${uid}/${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`;
-        const { error } = await mediaStorage.upload(path, f, { cacheControl: UPLOAD_CACHE });
+        const { error } = await mediaStorage.upload(path, f, { cacheControl: UPLOAD_CACHE, onProgress: progress });
         if (error) throw error;
         return mediaStorage.getPublicUrl(path).data.publicUrl;
       };

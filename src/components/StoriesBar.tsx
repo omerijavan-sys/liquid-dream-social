@@ -355,7 +355,7 @@ const StoriesBar = () => {
       progress("Uploading story…");
       const ext = file.name.split(".").pop();
       const path = `${uid}/story_${Date.now()}.${ext}`;
-      const { error: uploadErr } = await mediaStorage.upload(path, file, { cacheControl: UPLOAD_CACHE });
+      const { error: uploadErr } = await mediaStorage.upload(path, file, { cacheControl: UPLOAD_CACHE, onProgress: progress });
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
       const { data: post, error } = await supabase.from("posts").insert({

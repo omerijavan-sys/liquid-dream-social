@@ -33,7 +33,7 @@ export async function compressImage(file: File): Promise<File> {
  * Re-encodes a video to H.264/AAC MP4 at up to 1280px using the device's hardware encoder (WebCodecs).
  * Typically 5-10x smaller. Falls back to the original file whenever the browser can't do it or it fails.
  */
-export async function compressVideo(file: File): Promise<File> {
+export async function compressVideo(file: File, onProgress?: (msg: string) => void): Promise<File> {
   const toastId = `compress-${Date.now()}`;
   try {
     if (file.size < SKIP_VIDEO_UNDER || typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return file;
@@ -50,8 +50,10 @@ export async function compressVideo(file: File): Promise<File> {
       audio: { codec: "aac" },
     });
     if (!conversion.isValid) return file;
-    toast.loading("Optimising video…", { id: toastId });
-    conversion.onProgress = (p: number) => toast.loading(`Optimising video… ${Math.round(p * 100)}%`, { id: toastId });
+    // Inside a background upload the progress goes to its bar; elsewhere a toast shows it.
+    const report = onProgress ?? ((msg: string) => { toast.loading(msg, { id: toastId }); });
+    report("Optimizing video… 0%");
+    conversion.onProgress = (p: number) => report(`Optimizing video… ${Math.round(p * 100)}%`);
     await conversion.execute();
     const buffer = (output.target as InstanceType<typeof BufferTarget>).buffer;
     if (!buffer || buffer.byteLength === 0 || buffer.byteLength >= file.size * 0.9) return file;
@@ -62,8 +64,8 @@ export async function compressVideo(file: File): Promise<File> {
   } finally { toast.dismiss(toastId); }
 }
 
-export async function compressForUpload(file: File): Promise<File> {
-  if (file.type.startsWith("video/")) return compressVideo(file);
+export async function compressForUpload(file: File, onProgress?: (msg: string) => void): Promise<File> {
+  if (file.type.startsWith("video/")) return compressVideo(file, onProgress);
   if (file.type.startsWith("image/")) return compressImage(file);
   return file;
 }

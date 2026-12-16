@@ -7,7 +7,32 @@ export const R2_PUBLIC_URL = ((import.meta.env.VITE_R2_PUBLIC_URL as string | un
 /** Paths that had to fall back to Supabase storage (R2 not configured yet), so getPublicUrl points at the right place. */
 const fallbackPaths = new Set<string>();
 
-type UploadOpts = { contentType?: string; cacheControl?: string; upsert?: boolean };
+type UploadOpts = {
+  contentType?: string; cacheControl?: string; upsert?: boolean;
+  /** Progress messages ending in a percentage, e.g. "Uploading video… 40%" (feeds the background upload bar). */
+  onProgress?: (msg: string) => void;
+  /** The file was already optimized by the caller: don't re-encode it. */
+  compressed?: boolean;
+};
+
+/** PUT with upload progress (fetch can't report bytes sent). */
+function putWithProgress(url: string, headers: Record<string, string> | undefined, body: Blob, onPct: (pct: number) => void): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    Object.entries(headers ?? {}).forEach(([k, v]) => { try { xhr.setRequestHeader(k, v); } catch { /* browser-controlled header */ } });
+    let last = -1;
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.floor((e.loaded / e.total) * 100);
+      if (pct !== last) { last = pct; onPct(pct); }
+    };
+    xhr.onload = () => resolve(xhr.status);
+    xhr.onerror = () => reject(new Error("Upload failed: check your connection"));
+    xhr.onabort = () => reject(new Error("Upload cancelled"));
+    xhr.send(body);
+  });
+}
 type Err = { message: string } | null;
 
 /**
@@ -20,7 +45,7 @@ export const mediaStorage = {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return { data: null, error: { message: "Sign in required" } };
       // Shrink big photos/videos on the phone first: faster uploads and far less storage and data used.
-      if (file instanceof File) { file = await compressForUpload(file); if (file.type !== opts.contentType) opts = { ...opts, contentType: file.type || opts.contentType }; }
+      if (file instanceof File && !opts.compressed) { file = await compressForUpload(file, opts.onProgress); if (file.type !== opts.contentType) opts = { ...opts, contentType: file.type || opts.contentType }; }
       const contentType = opts.contentType || file.type || "application/octet-stream";
       const r = await fetch("/api/upload-url", {
         method: "POST",
@@ -34,8 +59,12 @@ export const mediaStorage = {
         return error ? { data: null, error } : { data: { path }, error: null };
       }
       if (!r.ok || !j.url) return { data: null, error: { message: j.error || `Upload failed (${r.status})` } };
-      const put = await fetch(j.url, { method: "PUT", headers: j.headers, body: file });
-      if (!put.ok) return { data: null, error: { message: `Upload failed (${put.status})` } };
+      const report = opts.onProgress;
+      const what = file.type.startsWith("video/") ? "video" : file.type.startsWith("image/") ? "photo" : "file";
+      const status = report
+        ? await putWithProgress(j.url, j.headers, file, (pct) => report(`Uploading ${what}… ${pct}%`))
+        : (await fetch(j.url, { method: "PUT", headers: j.headers, body: file })).status;
+      if (status < 200 || status >= 300) return { data: null, error: { message: `Upload failed (${status})` } };
       return { data: { path }, error: null };
     } catch (e) {
       return { data: null, error: { message: e instanceof Error ? e.message : "Upload failed" } };
