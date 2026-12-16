@@ -18,6 +18,8 @@ export type MusicMix = {
   musicVol?: number;
   /** 0..1, the video's own sound. */
   videoVol?: number;
+  /** Play the audio once instead of looping it under a longer video (a voiceover, not a song). */
+  once?: boolean;
 };
 
 export const BAKED = "baked:";
@@ -48,7 +50,7 @@ const loadMeta = <T extends HTMLMediaElement>(el: T) => new Promise<T>((res, rej
  */
 export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMix, onProgress?: (pct: number) => void, opts: { css?: string; maxSide?: number; bitrate?: number } = {}): Promise<File | null> {
   // Only a direct audio link can be mixed in; YouTube-only songs ("yt:…") play alongside the post instead.
-  if (typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined" || !mix.url || !/^https?:\/\//i.test(mix.url)) return null;
+  if (typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined" || !mix.url || !/^(https?:|blob:)/i.test(mix.url)) return null;
   const css = opts.css && opts.css !== "none" ? opts.css : "none";
   const maxSide = opts.maxSide ?? 1280;
   const srcUrl = URL.createObjectURL(src);
@@ -123,7 +125,7 @@ export async function bakeMusic(src: File, kind: "image" | "video", mix: MusicMi
     timer = window.setInterval(() => {
       paint();
       // keep the song inside the chosen clip, looping it if the video runs longer
-      if (audio.currentTime >= clipStart + clipLen || audio.ended) { audio.currentTime = clipStart; if (audio.paused) void audio.play(); }
+      if (!mix.once && (audio.currentTime >= clipStart + clipLen || audio.ended)) { audio.currentTime = clipStart; if (audio.paused) void audio.play(); }
       const el = picture instanceof HTMLVideoElement ? picture.currentTime : (performance.now() - t0) / 1000;
       onProgress?.(Math.min(99, Math.round((el / dur) * 100)));
     }, 1000 / 30);

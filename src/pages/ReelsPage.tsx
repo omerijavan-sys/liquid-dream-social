@@ -14,7 +14,9 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions, Users } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions, Users, Mic } from "lucide-react";
+import VoiceoverRecorder from "@/features/reels/VoiceoverRecorder";
+import { voiceMix, type Voiceover } from "@/features/reels/voiceover";
 import RemixRecorder, { type RemixSource } from "@/features/reels/RemixRecorder";
 import { canRemixReel, remixCreditLabel, type RemixMode } from "@/features/reels/remix";
 import { useRoles } from "@/hooks/useRole";
@@ -91,6 +93,8 @@ const ReelsPage = () => {
   const [reelPicker, setReelPicker] = useState(false);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [opts, setOpts] = useState(() => { const p = readContentPrefs(); return { allow_comments: p.reelDefaultComments, allow_download: p.reelDefaultDownload, allow_remix: p.reelDefaultRemix, hide_likes: false, visibility: "public" as "public" | "followers", sensitivity: 0 as Sensitivity, is_trial: false }; });
+  const [voice, setVoice] = useState<Voiceover | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [remixSource, setRemixSource] = useState<RemixSource | null>(null);
   const [remixDraft, setRemixDraft] = useState<{ id: string; mode: RemixMode; username: string } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -118,9 +122,10 @@ const ReelsPage = () => {
   const [reelThumb, setReelThumb] = useState<string | null>(null);
   useEffect(() => {
     if (!videoFile) { captionRun.current++; setCaptionLines([]); setCaptionState("idle"); return; }
-    if (autoCaptions) void runCaptions(videoFile);
+    // With a voiceover, the captions come from the narration, not the video's old sound.
+    if (autoCaptions) void runCaptions(voice ? new File([voice.blob], "voiceover", { type: voice.blob.type }) : videoFile);
     else { captionRun.current++; setCaptionLines([]); setCaptionState("idle"); }
-  }, [videoFile, autoCaptions, runCaptions]);
+  }, [videoFile, autoCaptions, runCaptions, voice]);
   useEffect(() => {
     if (!videoFile) { setReelThumb(null); return; }
     let dead = false, url: string | null = null;
@@ -324,6 +329,7 @@ const ReelsPage = () => {
     if (file && !problem) {
       setVideoFile(file);
       setVideoPreview(URL.createObjectURL(file));
+      setVoice(null);
     } else {
       toast.error(problem ?? "Please select a video file");
     }
@@ -331,11 +337,21 @@ const ReelsPage = () => {
 
   const handleCreateReel = () => {
     if (!user || !videoFile) { toast.error("Select a video"); return; }
-    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id, remix: remixDraft, captions: autoCaptions ? normalizeCaptions(captionLines) : [] };
+    const snap = { file: videoFile, filter: reelFilter, caption, musicTitle: reelTrack?.title ?? musicTitle, track: reelTrack, clip: reelClip, opts, uid: user.id, remix: remixDraft, captions: autoCaptions ? normalizeCaptions(captionLines) : [], voice };
+    setVoice(null);
     setRemixDraft(null);
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
     runInBackground("Uploading your reel", async (progress) => {
       let songBaked = false;
+      if (snap.voice) {
+        progress("Adding your voiceover…");
+        const voiceUrl = URL.createObjectURL(snap.voice.blob);
+        try {
+          const withVoice = await bakeMusic(snap.file, "video", voiceMix(snap.voice, voiceUrl), (p) => progress(`Adding your voiceover… ${p}%`), { css: snap.filter });
+          if (!withVoice) throw new Error("Couldn't add your voiceover on this device. Your reel was not posted.");
+          snap.file = withVoice; snap.filter = "none";
+        } finally { URL.revokeObjectURL(voiceUrl); }
+      }
       if (snap.track?.streamUrl) {
         progress("Adding your song…");
         const withSong = await bakeMusic(snap.file, "video", { url: snap.track.streamUrl, start: snap.clip.start, len: snap.clip.len }, (p) => progress(`Adding your song… ${p}%`), { css: snap.filter });
@@ -562,10 +578,11 @@ const ReelsPage = () => {
   const shareReel = (reel: any) => { setShareReelTarget(reel); };
   return (
     <div className="min-h-screen overflow-hidden bg-[#080b14] text-white [background-image:radial-gradient(ellipse_at_24%_16%,rgba(168,85,247,.2),transparent_35%),radial-gradient(ellipse_at_88%_22%,rgba(34,211,238,.18),transparent_33%),radial-gradient(ellipse_at_73%_88%,rgba(212,175,55,.16),transparent_36%)]">
+      {voiceOpen && videoFile && <VoiceoverRecorder file={videoFile} onClose={() => setVoiceOpen(false)} onDone={(v) => { setVoice(v); setVoiceOpen(false); toast.success("Voiceover added"); }} />}
       {remixSource && (
         <RemixRecorder source={remixSource} onClose={() => setRemixSource(null)} onDone={(file, mode) => {
           const src = remixSource; setRemixSource(null);
-          setVideoFile(file); setVideoPreview(URL.createObjectURL(file)); setRemixDraft({ id: src.id, mode, username: src.username });
+          setVoice(null); setVideoFile(file); setVideoPreview(URL.createObjectURL(file)); setRemixDraft({ id: src.id, mode, username: src.username });
           setCreating(true);
           toast.success("Remix recorded. Add a caption, then post it");
         }} />
@@ -851,7 +868,7 @@ const ReelsPage = () => {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background flex flex-col">
             <div className="liquid-glass-elevated safe-area-top">
               <div className="flex items-center gap-3 px-5 py-4 relative z-10">
-                <button onClick={() => { setCreating(false); setVideoFile(null); setVideoPreview(null); setRemixDraft(null); }} className="depth-press"><X className="w-5 h-5 text-foreground" /></button>
+                <button onClick={() => { setCreating(false); setVideoFile(null); setVideoPreview(null); setRemixDraft(null); setVoice(null); }} className="depth-press"><X className="w-5 h-5 text-foreground" /></button>
                 <span className="text-headline text-foreground text-base flex-1">New Reel</span>
                 <button onClick={handleCreateReel} disabled={uploading || !videoFile} className="depth-press px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50">
                   Post
@@ -864,8 +881,12 @@ const ReelsPage = () => {
                 {videoPreview ? (
                   <div className="relative">
                     <video src={videoPreview} style={{ filter: reelFilter }} className="w-full rounded-xl max-h-[65vh] bg-black object-contain" controls playsInline />
+                    <div className="mt-3 flex items-center gap-2 text-sm">
+                      <button type="button" onClick={() => setVoiceOpen(true)} className="flex items-center gap-1.5 rounded-full bg-secondary/60 px-3 py-1.5 font-semibold text-foreground"><Mic className="h-4 w-4" />{voice ? "Re-record voiceover" : "Add voiceover"}</button>
+                      {voice && <button type="button" onClick={() => setVoice(null)} className="text-xs text-muted-foreground underline">Remove voiceover</button>}
+                    </div>
                     <div className="mt-3"><FilterStrip value={reelFilter} onChange={setReelFilter} thumb={reelThumb} /></div>
-                    <button onClick={() => { setVideoFile(null); setVideoPreview(null); setRemixDraft(null); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 flex items-center justify-center"><X className="w-4 h-4 text-foreground" /></button>
+                    <button onClick={() => { setVideoFile(null); setVideoPreview(null); setRemixDraft(null); setVoice(null); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 flex items-center justify-center"><X className="w-4 h-4 text-foreground" /></button>
                   </div>
                 ) : (
                   <button onClick={() => fileRef.current?.click()} className="depth-press w-full py-16 rounded-xl border-2 border-dashed border-border flex flex-col items-center gap-3">
