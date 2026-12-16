@@ -43,6 +43,7 @@ export const FollowButton = ({ targetId, following, requested = false, onChange,
 
 export const PersonRow = ({ p, following, onToggle }: { p: Person; following: boolean; onToggle: (v: boolean) => void }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   return (
     <div className="flex items-center gap-3 py-2">
       <button onClick={() => navigate(`/profile/${p.user_id}`)} aria-label={`Open ${p.username || "user"}'s profile`} className="w-10 h-10 shrink-0 rounded-full bg-secondary overflow-hidden flex items-center justify-center text-sm font-bold">
@@ -52,7 +53,7 @@ export const PersonRow = ({ p, following, onToggle }: { p: Person; following: bo
         <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">{p.username || "user"}<VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} /></p>
         <p className="text-xs text-muted-foreground truncate">{p.display_name}</p>
       </button>
-      <FollowButton targetId={p.user_id} following={following} onChange={onToggle} />
+      {user?.id !== p.user_id && <FollowButton targetId={p.user_id} following={following} onChange={onToggle} />}
     </div>
   );
 };

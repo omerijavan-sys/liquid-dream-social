@@ -45,3 +45,41 @@ export const checkUploadable = async (f: File): Promise<{ error?: string; warn?:
   }
   return { warn: "This video isn't MP4 (H.264), so it may stutter on some Android phones." };
 };
+
+/**
+ * True when an MP4/MOV holds HEVC (H.265) or Dolby Vision video. Many phones record in it, but plenty of other phones and
+ * browsers can't show it: the sound plays over a black screen. Such uploads are always re-encoded to H.264.
+ */
+export const isHevcVideo = async (f: Blob): Promise<boolean> => {
+  try {
+    const span = 4 * 1024 * 1024;
+    const parts = [await readBytes(f, 0, span)];
+    if (f.size > span) parts.push(await readBytes(f, Math.max(span, f.size - span), span));
+    const td = new TextDecoder("latin1");
+    return parts.some((b) => /hvc1|hev1|dvh1|dvhe/.test(td.decode(b)));
+  } catch { return false; }
+};
+
+/** Keeps a working <video>/<audio> in the page (invisible) so phones keep decoding its frames while we record from it. */
+export const holdOffscreen = (el: HTMLMediaElement) => {
+  el.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1";
+  document.body.appendChild(el);
+  return () => { el.remove(); };
+};
+
+/**
+ * Counts the video frames that really reached the screen while recording. A re-encode that saw almost none (the app went
+ * to the background, the decoder stalled, an unsupported codec) would upload sound over black, so callers keep the original.
+ */
+export const watchFrames = (v: HTMLVideoElement) => {
+  type RVFC = { requestVideoFrameCallback?: (cb: () => void) => number };
+  const rv = v as unknown as RVFC;
+  const supported = typeof rv.requestVideoFrameCallback === "function";
+  let frames = 0, on = true;
+  const tick = () => { frames++; if (on) rv.requestVideoFrameCallback!(tick); };
+  if (supported) rv.requestVideoFrameCallback!(tick);
+  return {
+    /** played = seconds of video that were recorded */
+    healthy(played: number) { on = false; if (!supported || !Number.isFinite(played) || played < 1.5) return true; return frames >= played * 4; },
+  };
+};

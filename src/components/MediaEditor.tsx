@@ -13,6 +13,7 @@ import { runInBackground } from "@/utils/backgroundUpload";
 import { composeVideo, detectKeepRanges, type Seg } from "@/utils/compose";
 import { bakeImageFilter } from "@/utils/bakeVideo";
 import { bakeMusic, markBaked } from "@/utils/bakeMusic";
+import { getMusicState, stopMusic } from "@/services/MusicEngine";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import FilterStrip from "@/components/FilterStrip";
 import MusicPicker, { type PickedTrack } from "@/components/MusicPicker";
@@ -52,7 +53,7 @@ const readMeta = (f: File, url: string) => new Promise<number>((res) => {
  * Full-screen editor: filters, adjustments, trim, auto-cut and music for one or many photos/videos.
  * Posts keep every item separate (swipe through them); a reel joins them into one video.
  */
-const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mode: EditorMode; onClose: () => void }) => {
+const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { files: File[]; mode: EditorMode; onClose: () => void; groupId?: string | null }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [items, setItems] = useState<Item[]>([]);
@@ -71,6 +72,12 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
   const { level: premiumLevel } = usePremium();
   const [sticker, setSticker] = useState<StorySticker | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // The caption/options screen sits on top of the editor: stop the video (and the song preview) behind it, resume when you go back.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (step === "options") { v?.pause(); if (getMusicState().track?.key.startsWith("clip|")) stopMusic(); }
+    else if (v?.paused) void v.play().catch(() => undefined);
+  }, [step]);
 
   useEffect(() => {
     let dead = false;
@@ -200,7 +207,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
         const thumb = kind === "video" ? await uploadVideoCover(uid, f) : null;
         media.push({ url: await upload(f, "post"), type: kind, thumb });
       }
-      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked) } as never);
+      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked), ...(groupId ? { group_id: groupId } : {}) } as never);
       if (error) throw error;
       window.dispatchEvent(new Event("prime:posted"));
     });

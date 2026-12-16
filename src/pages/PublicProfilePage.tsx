@@ -1,11 +1,13 @@
 import AdminUserSheet from "@/features/admin/AdminUserSheet";
+import { ProfileLinksView, asLinks } from "@/components/ProfileLinks";
+import PullToRefresh from "@/components/PullToRefresh";
 import { useRoles } from "@/hooks/useRole";
 import ShopTab from "@/features/shop/ShopTab";
 import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import PublicVibe from "@/features/vibe/PublicVibe";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
 import StreakBadge from "@/features/drops/StreakBadge";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import VideoThumb from "@/components/VideoThumb";
 import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
@@ -17,11 +19,12 @@ import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Lo
 import ProfileActionsMenu from "@/components/ProfileActionsMenu";
 import RichText from "@/components/RichText";
 import ProfileCover from "@/components/ProfileCover";
-import { FollowButton } from "@/components/FollowListDialog";
+import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
+import SuggestedPeople from "@/components/SuggestedPeople";
 import StoryHighlights from "@/features/stories/StoryHighlights";
 import { getFollowState } from "@/lib/follow";
 import CommentsSection from "@/components/CommentsSection";
-import { AuraDialog, AnalyticsDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
+import { AuraDialog, AuraSection, AnalyticsDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
@@ -82,7 +85,7 @@ const PublicProfilePage = () => {
   useEffect(() => { if (!userId) return; void supabase.from("posts").select("id", { count: "exact", head: true }).eq("user_id", userId).neq("media_type", "story").then(({ count }) => setPostTotal(count)); }, [userId, contentKey]);
   const { isModerator } = useRoles();
   const [adminOpen, setAdminOpen] = useState(false);
-  const [ptab, setPtab] = useState<"posts" | "reels" | "tagged" | "shop">("posts");
+  const [ptab, setPtab] = useState<"posts" | "reels" | "tagged" | "shop" | "aura">("posts");
   const [followsYou, setFollowsYou] = useState(false);
   const [tagged, setTagged] = useState<ProfilePost[]>([]);
   useEffect(() => {
@@ -106,6 +109,18 @@ const PublicProfilePage = () => {
   const [posts, setPosts] = useState<ProfilePost[]>([]);
   const [followers, setFollowers] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
+  // Tap Followers / Following to see the lists, like Instagram (closed when you open someone else).
+  const [listMode, setListMode] = useState<"followers" | "following" | null>(null);
+  const [myFollowing, setMyFollowing] = useState<Set<string>>(() => new Set());
+  useEffect(() => { setListMode(null); }, [userId]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void supabase.from("follows").select("following_id").eq("follower_id", user.id).then(({ data }) => {
+      if (!cancelled) setMyFollowing(new Set((data ?? []).map((r) => r.following_id)));
+    });
+    return () => { cancelled = true; };
+  }, [user, userId]);
   const [following, setFollowing] = useState(false);
   const [requested, setRequested] = useState(false);
   const [isPrivate, setIsPrivate] = useState(false);
@@ -143,18 +158,21 @@ const PublicProfilePage = () => {
 
   const [subModalOpen, setSubModalOpen] = useState(false);
 
+  const quietReload = useRef(false);
   useEffect(() => {
     if (!userId) {
       setLoading(false);
       return;
     }
     let cancelled = false;
-    setLoading(true);
+    // Pull to refresh reloads quietly, keeping the profile on screen.
+    if (!quietReload.current) setLoading(true);
+    quietReload.current = false;
     const load = async () => {
       const [profileRes, postsRes, followersRes, followingRes, followState, privateRes, followsYouRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified,profile_accent,profile_ring,profile_song,contact_email,contact_phone")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified,profile_accent,profile_ring,profile_song,contact_email,contact_phone,links" as "user_id")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -231,6 +249,7 @@ const PublicProfilePage = () => {
           )}
         </div>
       </header>
+      <PullToRefresh onRefresh={() => { quietReload.current = true; setContentKey((k) => k + 1); return new Promise((r) => setTimeout(r, 700)); }}>
 
       <ProfileAvatarPreview open={avatarOpen} onOpenChange={setAvatarOpen} src={profile?.avatar_url} name={profile?.display_name || profile?.username} glowStyle={glow} />
       {userId && <AuraDialog userId={userId} open={auraOpen} onOpenChange={setAuraOpen} />}
@@ -258,8 +277,8 @@ const PublicProfilePage = () => {
                 </button>
                 <div className="grid flex-1 grid-cols-3 text-center">
                   <div><p className="text-lg font-bold text-foreground">{(postTotal ?? posts.length) + reelTotal}</p><p className="text-caption text-muted-foreground">Posts</p></div>
-                  <div><p className="text-lg font-bold text-foreground">{followers.toLocaleString()}</p><p className="text-caption text-muted-foreground">Followers</p></div>
-                  <div><p className="text-lg font-bold text-foreground">{followingCount.toLocaleString()}</p><p className="text-caption text-muted-foreground">Following</p></div>
+                  <button type="button" onClick={() => (locked ? toast("This account is private") : setListMode("followers"))} className="depth-press" aria-label={`${followers} followers. See who follows ${profile.username || "them"}`}><p className="text-lg font-bold text-foreground">{followers.toLocaleString()}</p><p className="text-caption text-muted-foreground">Followers</p></button>
+                  <button type="button" onClick={() => (locked ? toast("This account is private") : setListMode("following"))} className="depth-press" aria-label={`Following ${followingCount}. See who ${profile.username || "they"} follows`}><p className="text-lg font-bold text-foreground">{followingCount.toLocaleString()}</p><p className="text-caption text-muted-foreground">Following</p></button>
                 </div>
               </div>
               <div className="relative z-10 mt-4">
@@ -272,6 +291,7 @@ const PublicProfilePage = () => {
                 {profile.username && <p className="text-sm text-muted-foreground">@{profile.username}{followsYou && <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Follows you</span>}</p>}
                 {userId && <ListeningNow userId={userId} />}
                 {profile.bio && <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/80"><RichText text={profile.bio} /></p>}
+                <ProfileLinksView links={asLinks((profile as { links?: unknown }).links)} />
                 <ProfileSongPill song={profile.profile_song} level={perkLevel} />
                 {userId && <PublicVibe userId={userId} />}
               </div>
@@ -319,6 +339,7 @@ const PublicProfilePage = () => {
                       )}
                     </div>
                   )}
+                  <SuggestedPeople me={user.id} profileId={userId!} myFollowing={myFollowing} setMyFollowing={setMyFollowing} />
                 </div>
               )}
             </section>
@@ -332,7 +353,7 @@ const PublicProfilePage = () => {
             ) : (<>
             {userId && <StoryHighlights userId={userId} isOwner={user?.id === userId} className="px-4 pb-3 text-foreground" />}
             <div className="flex border-y border-border text-foreground">
-              {([["posts", Grid3X3, "Posts"], ["reels", Film, "Reels"], ["tagged", UserSquare2, "Tagged"], ["shop", ShoppingBag, "Shop"]] as const).map(([id, Icon, label]) => (
+              {([["posts", Grid3X3, "Posts"], ["reels", Film, "Reels"], ["tagged", UserSquare2, "Tagged"], ["shop", ShoppingBag, "Shop"], ["aura", Sparkles, "Aura"]] as const).map(([id, Icon, label]) => (
                 <button key={id} onClick={() => setPtab(id)} className={`flex flex-1 items-center justify-center gap-1.5 py-3 text-xs font-semibold ${ptab === id ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}><Icon className="h-4 w-4" />{label}{id === "reels" ? ` · ${reels.length}` : ""}</button>
               ))}
             </div>
@@ -356,7 +377,8 @@ const PublicProfilePage = () => {
               </>
             )}
             {ptab === "shop" && userId && <ShopTab userId={userId} isOwner={user?.id === userId} />}
-            {ptab === "reels" || ptab === "shop" ? null : (ptab === "tagged" ? tagged : posts).length ? (
+            {ptab === "aura" && userId && <AuraSection userId={userId} />}
+            {ptab === "reels" || ptab === "shop" || ptab === "aura" ? null : (ptab === "tagged" ? tagged : posts).length ? (
               <div className="grid grid-cols-3 gap-0.5 p-0.5">
                 {(ptab === "tagged" ? tagged : posts).map((post, index) => (
                   <motion.button
@@ -417,6 +439,12 @@ const PublicProfilePage = () => {
         username={profile?.username}
         onClose={() => setSelectedPost(null)}
       />
+      </PullToRefresh>
+      {listMode && userId && <FollowListDialog open onOpenChange={(o) => !o && setListMode(null)} mode={listMode} userId={userId} myFollowing={myFollowing} setMyFollowing={(s) => {
+        setMyFollowing(s);
+        // following/unfollowing this profile from its own list keeps the big button in step
+        if (userId) { const now = s.has(userId); if (now !== following) { setFollowing(now); setFollowers((n) => Math.max(0, n + (now ? 1 : -1))); } }
+      }} />}
       <GlassTabBar />
       {creatorPrice !== null && userId && (
         <TipAndSubscribeModal open={subModalOpen} onOpenChange={setSubModalOpen} mode="subscription" creatorId={userId} creatorName={profile?.display_name || profile?.username || "creator"} price={creatorPrice}
