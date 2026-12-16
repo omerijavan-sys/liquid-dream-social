@@ -1,4 +1,5 @@
 import { useState } from "react";
+import OldMediaMover from "@/features/admin/OldMediaMover";
 import ChallengeAdmin from "@/features/challenges/ChallengeAdmin";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { BADGE_OPTIONS, badgePatch, badgeValue, premiumPatch } from "@/features/admin/adminActions";
@@ -502,6 +503,7 @@ const AdminPage = () => {
             )}
 
             <TabsContent value="overview" className="mt-4 space-y-4">
+              {full && <OldMediaMover className={glass} />}
               <Card className={glass}>
                 <CardHeader className="pb-2"><CardTitle className="text-sm">Needs attention</CardTitle></CardHeader>
                 <CardContent className="space-y-1.5">

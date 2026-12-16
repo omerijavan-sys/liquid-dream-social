@@ -151,13 +151,21 @@ const Index = () => {
         // Newest first everywhere: a new post always lands at the top of the feed.
         const sorted = rows;
         const userIds = [...new Set(sorted.map(p => p.user_id))];
-        const { data: profiles } = await supabase
-          .from("profiles")
-          .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_tier, premium_until")
-          .in("user_id", userIds);
+        const groupIds = [...new Set(sorted.map(p => (p as Row).group_id as string | null).filter((g): g is string => !!g))];
+        const [{ data: profiles }, groupCards] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_tier, premium_until")
+            .in("user_id", userIds),
+          // Posts made as a group show the group's name and picture.
+          groupIds.length
+            ? (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: Row[] | null }>)("feed_group_cards", { _ids: groupIds }).then(r => r.data ?? []).catch(() => [] as Row[])
+            : Promise.resolve([] as Row[]),
+        ]);
+        const groupMap = new Map(groupCards.map(g => [g.id as string, g]));
 
         const profileMap = new Map(profiles?.map(p => [p.user_id, p]) || []);
-        const nextPosts = sorted.map(post => ({ ...post, profile: profileMap.get(post.user_id) || null }));
+        const nextPosts = sorted.map(post => ({ ...post, profile: profileMap.get(post.user_id) || null, group: groupMap.get((post as Row).group_id) || null }));
         // Remember the top of the feed so the next app open shows it instantly while fresh posts load.
         if (first) { try { localStorage.setItem(feedCacheKey(currentUserId, feedMode), JSON.stringify(nextPosts.slice(0, 12))); } catch { /* storage full: skip */ } }
         setPosts(current => {
@@ -289,6 +297,7 @@ const Index = () => {
                 image={post.media_url || ""}
                 poster={post.thumbnail_url}
                 mediaType={post.media_type || "image"}
+                group={post.group ?? null}
                 username={post.profile?.username || post.profile?.display_name || "User"}
                 avatar={post.profile?.avatar_url || (post.profile?.display_name || "U")[0].toUpperCase()}
                 caption={post.caption || ""}

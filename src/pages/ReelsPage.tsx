@@ -662,8 +662,9 @@ const ReelsPage = () => {
                       toggleReelPlayback(i);
                     }}
                     onLoadedMetadata={e => { const none = e.currentTarget.videoWidth === 0; if (none !== noPicture.has(reel.id)) setNoPicture(prev => { const n = new Set(prev); if (none) n.add(reel.id); else n.delete(reel.id); return n; }); }}
-                    onWaiting={() => { if (i === currentIndex) { setVideoBuffering(true); recover.current = true; } }}
-                    onStalled={() => { if (i === currentIndex) { setVideoBuffering(true); recover.current = true; } }}
+                    onWaiting={e => { if (i === currentIndex && e.currentTarget.readyState < 3) { setVideoBuffering(true); recover.current = true; } }}
+                    onStalled={e => { if (i === currentIndex && e.currentTarget.readyState < 3) { setVideoBuffering(true); recover.current = true; } }}
+                    onTimeUpdate={e => { if (i === currentIndex && videoBuffering && e.currentTarget.readyState >= 3) setVideoBuffering(false); }}
                     onCanPlay={e => { if (i !== currentIndex) return; setVideoBuffering(false); setVideoError(false); if (recover.current) { recover.current = false; void e.currentTarget.play().catch(() => {}); } }}
                     onPlaying={() => { if (i === currentIndex) { setVideoBuffering(false); setVideoPaused(false); setVideoError(false); } }}
                     onPause={() => { if (i === currentIndex) setVideoPaused(true); }}

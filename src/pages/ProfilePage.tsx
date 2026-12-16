@@ -1,6 +1,6 @@
 import ShopTab from "@/features/shop/ShopTab";
 import AccountSwitcher from "@/components/AccountSwitcher";
-import { ProfileLinksView, asLinks } from "@/components/ProfileLinks";
+import { ProfileLinksSheet, ProfileLinksView, asLinks } from "@/components/ProfileLinks";
 import PullToRefresh from "@/components/PullToRefresh";
 import { collabPostsOf, withCollabPosts } from "@/features/shop/shop";
 import { mediaStorage } from "@/lib/mediaStorage";
@@ -15,7 +15,7 @@ import ProfileAvatarPreview from "@/components/ProfileAvatarPreview";
 import ProfileReelsViewer from "@/components/ProfileReelsViewer";
 import ProfilePostsViewer from "@/components/ProfilePostsViewer";
 import { motion } from "framer-motion";
-import { ArrowLeft, ChevronDown, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ChevronDown, Link2, Menu, Sparkles, BarChart3, BadgeDollarSign, Grid3X3, Bookmark, Heart, Camera, Film, Eye, Pin, UserSquare2, ShoppingBag } from "lucide-react";
 import ProfileMenuSheet from "@/components/ProfileMenuSheet";
 import { listCollections, listSavedPostIds, type SavedCollection } from "@/lib/saves";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -65,6 +65,7 @@ const ProfilePage = () => {
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [collections, setCollections] = useState<SavedCollection[]>([]);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
@@ -275,6 +276,9 @@ const ProfilePage = () => {
         <p className="text-sm font-bold text-white"><span style={{ color: accentOf(profile, myLevel) }}>{profile?.display_name || "User"}</span><VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>
         <p className="mt-1 text-xs text-white/60">{profile?.bio || "No bio yet"}</p>
         <ProfileLinksView links={asLinks((profile as { links?: unknown } | null)?.links)} className="text-xs" />
+        <button type="button" onClick={() => setLinksOpen(true)} className="mt-1 flex items-center gap-1 text-xs font-semibold text-amber-200/90">
+          <Link2 className="h-3.5 w-3.5 -rotate-45" />{asLinks((profile as { links?: unknown } | null)?.links).length ? "Edit links" : "Add link"}
+        </button>
         <ProfileSongPill song={profile?.profile_song} level={myLevel} />
         {user && <ListeningNow userId={user.id} />}
         {user && <PublicVibe userId={user.id} />}
@@ -311,6 +315,8 @@ const ProfilePage = () => {
         </div>
       </div>
       <AccountSwitcher open={switcherOpen} onOpenChange={setSwitcherOpen} />
+      <ProfileLinksSheet open={linksOpen} onOpenChange={setLinksOpen} userId={user.id} initial={asLinks((profile as { links?: unknown } | null)?.links)}
+        onSaved={(l) => setProfile((p) => (p ? ({ ...p, links: l } as typeof p) : p))} />
       <ProfileMenuSheet open={menuOpen} onOpenChange={setMenuOpen} onShowSaved={() => { setTab("saved"); setMenuOpen(false); }} />
       <CreatorPlanDialog open={planOpen} onOpenChange={setPlanOpen} />
       <AuraDialog userId={user.id} open={auraOpen} onOpenChange={setAuraOpen} />

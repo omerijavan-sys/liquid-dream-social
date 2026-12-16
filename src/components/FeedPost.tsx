@@ -9,7 +9,7 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck } from "lucide-react";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
 import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
@@ -68,6 +68,8 @@ interface FeedPostProps {
   mediaItems?: CarouselItem[] | null;
   altText?: string | null;
   pinned?: boolean;
+  /** Posted as a group by one of its admins: the group leads the header, the admin is named underneath. */
+  group?: { id: string; name: string; avatar_url: string | null; is_verified?: boolean } | null;
 }
 
 const HIDDEN_KEY = "primegram:hiddenPosts";
@@ -81,7 +83,7 @@ const Avatar = ({ avatar, username, size = "w-9 h-9 text-sm" }: { avatar: string
     <div className={`${size} rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-semibold`}>{avatar}</div>
   );
 
-const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false }: FeedPostProps) => {
+const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false, group = null }: FeedPostProps) => {
   const { user: authUser } = useAuth();
   const coverImg = poster || undefined;
   const navigate = useNavigate();
@@ -279,6 +281,9 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   const wrapRef = useRef<HTMLDivElement>(null);
   const recoverRef = useRef(false);
   const [near, setNear] = useState(false);
+  // "stalled" also fires while a video plays happily from what it already downloaded (slow servers do this a lot):
+  // only show buffering when it really has nothing left to play.
+  const starved = (v: HTMLVideoElement) => v.readyState < 3 && !v.ended;
   const [noPicture, setNoPicture] = useState(false);
   useEffect(() => {
     if (!isVideo || !wrapRef.current) return;
@@ -341,16 +346,30 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
     >
       <div className="liquid-glass rounded-[1.5rem] overflow-hidden">
         <div className="flex items-center gap-3 p-4 relative z-10">
+          {group ? (
+            <button onClick={() => navigate(`/messages?group=${group.id}`)} aria-label={`${group.name} group`} className="depth-press relative">
+              <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-secondary">{group.avatar_url ? <img src={group.avatar_url} alt="" className="h-full w-full object-cover" /> : <Users className="h-4 w-4" />}</span>
+              <span className="absolute -bottom-1 -right-1 overflow-hidden rounded-full ring-2 ring-background"><Avatar avatar={avatar} username={username} size="w-4 h-4 text-[8px]" /></span>
+            </button>
+          ) : (
           <button onClick={openProfile} aria-label={`Open ${username}'s profile`} className="depth-press">
             <Avatar avatar={avatar} username={username} />
           </button>
+          )}
           <div className="flex-1 min-w-0 text-left">
-            <button onClick={openProfile} className="block max-w-full text-left">
+            {group && (
+              <button onClick={() => navigate(`/messages?group=${group.id}`)} className="block max-w-full text-left">
+                <p className="flex items-center gap-1 truncate text-sm font-semibold text-foreground"><span className="truncate">{group.name}</span>{group.is_verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-label="Verified group" />}<span className="shrink-0 rounded bg-secondary px-1 text-[9px] font-bold uppercase text-muted-foreground">Group</span></p>
+              </button>
+            )}
+            <button onClick={openProfile} className={group ? "block max-w-full text-left text-xs text-muted-foreground" : "block max-w-full text-left"}>
+              {group ? <span className="flex items-center gap-1 truncate">by {username}<VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} premiumUntil={premiumUntil} premiumTier={premiumTier} /></span> : (
               <p className="text-sm font-semibold text-foreground truncate flex items-center gap-1">
                 {username}
                 <VerifiedBadge isVerified={isVerified} isOfficial={isOfficial} badge={badge} premiumUntil={premiumUntil} premiumTier={premiumTier} />
                 <CollabNames collabs={collabs} />
               </p>
+              )}
             </button>
             {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
           </div>
@@ -437,11 +456,11 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
                 loop
                 preload={saver ? "none" : isVisible ? "auto" : "metadata"}
                 style={{ willChange: "transform", transform: "translateZ(0)" }}
-                onStalled={() => { if (isVisible) { setVideoLoading(true); recoverRef.current = true; } }}
+                onStalled={e => { if (isVisible && starved(e.currentTarget)) { setVideoLoading(true); recoverRef.current = true; } }}
                 onCanPlay={e => { setVideoLoading(false); setVideoError(false); if (recoverRef.current) { recoverRef.current = false; void e.currentTarget.play().catch(() => {}); } }}
                 onLoadedData={() => setVideoLoading(false)}
                 onLoadedMetadata={e => setNoPicture(e.currentTarget.videoWidth === 0)}
-                onWaiting={() => { if (isVisible) { setVideoLoading(true); recoverRef.current = true; } }}
+                onWaiting={e => { if (isVisible && starved(e.currentTarget)) { setVideoLoading(true); recoverRef.current = true; } }}
                 onPlaying={() => { setVideoLoading(false); setVideoError(false); }}
                 onTimeUpdate={() => { if (videoLoading) setVideoLoading(false); }}
                 onError={() => { setVideoLoading(false); setVideoError(true); }}

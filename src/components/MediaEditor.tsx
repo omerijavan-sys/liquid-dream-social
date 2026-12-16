@@ -53,7 +53,7 @@ const readMeta = (f: File, url: string) => new Promise<number>((res) => {
  * Full-screen editor: filters, adjustments, trim, auto-cut and music for one or many photos/videos.
  * Posts keep every item separate (swipe through them); a reel joins them into one video.
  */
-const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mode: EditorMode; onClose: () => void }) => {
+const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { files: File[]; mode: EditorMode; onClose: () => void; groupId?: string | null }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [items, setItems] = useState<Item[]>([]);
@@ -207,7 +207,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose }: { files: File[]; mod
         const thumb = kind === "video" ? await uploadVideoCover(uid, f) : null;
         media.push({ url: await upload(f, "post"), type: kind, thumb });
       }
-      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked) } as never);
+      const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked), ...(groupId ? { group_id: groupId } : {}) } as never);
       if (error) throw error;
       window.dispatchEvent(new Event("prime:posted"));
     });

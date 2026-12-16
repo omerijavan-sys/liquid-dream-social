@@ -17,7 +17,7 @@ import { replyWithAi } from "@/services/aiAutoReply";
 import GroupChat from "@/components/GroupChat";
 import NewGroupSheet from "@/components/NewGroupSheet";
 import { themeById } from "@/utils/chatThemes";
-import { Users } from "lucide-react";
+import { BadgeCheck, Users } from "lucide-react";
 import { X, Globe } from "lucide-react";
 import GroupChats from "@/components/GroupChats";
 import AuroraChatTools from "@/components/AuroraChatTools";
@@ -83,16 +83,25 @@ const MessagesPage = () => {
   const lastTypingSent = useRef(0);
   const [chatMode, setChatMode] = useState<"direct" | "groups">("direct");
   const [activeChat, setActiveChat] = useState<ChatUser | null>(null);
-  const [groups, setGroups] = useState<Array<{ id: string; name: string; theme: string }>>([]);
+  type GroupRow = { id: string; name: string; theme: string; avatar_url?: string | null; is_verified?: boolean };
+  const [groups, setGroups] = useState<GroupRow[]>([]);
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const loadGroups = useCallback(async () => {
     if (!user) return;
-    const { data } = await supabase.from("chat_group_members" as never).select("group_id, chat_groups(id, name, theme)").eq("user_id", user.id);
-    const rows = ((data ?? []) as unknown as Array<{ chat_groups: { id: string; name: string; theme: string } | null }>).map(r => r.chat_groups).filter(Boolean) as Array<{ id: string; name: string; theme: string }>;
+    const { data } = await supabase.from("chat_group_members" as never).select("group_id, chat_groups(id, name, theme, avatar_url, is_verified)").eq("user_id", user.id);
+    const rows = ((data ?? []) as unknown as Array<{ chat_groups: GroupRow | null }>).map(r => r.chat_groups).filter(Boolean) as GroupRow[];
     setGroups(rows);
   }, [user]);
   useEffect(() => { void loadGroups(); }, [loadGroups, activeGroup]);
+  // /messages?group=<id> (e.g. tapping a group's post on the feed) opens that group chat if you're a member.
+  useEffect(() => {
+    const gid = new URLSearchParams(window.location.search).get("group");
+    if (!gid || !groups.length) return;
+    window.history.replaceState({}, "", "/messages");
+    if (groups.some((g) => g.id === gid)) setActiveGroup(gid);
+    else toast("This group's chat is for members only");
+  }, [groups]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -836,8 +845,10 @@ const MessagesPage = () => {
       <div className="relative z-10 space-y-2 px-4">
         {!searchUser.trim() && inboxTab === "chats" && groups.map((g) => (
           <button key={g.id} onClick={() => setActiveGroup(g.id)} className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left backdrop-blur-xl">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-black" style={{ background: themeById(g.theme).mine }}><Users className="h-5 w-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-amber-100">{g.name}</span><span className="text-xs text-white/50">Group chat</span></span>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-amber-200/25 text-black" style={g.avatar_url ? undefined : { background: themeById(g.theme).mine }}>
+              {g.avatar_url ? <img src={g.avatar_url} alt="" className="h-full w-full object-cover" /> : <Users className="h-5 w-5" />}
+            </span>
+            <span className="min-w-0 flex-1"><span className="flex items-center gap-1 truncate text-sm font-semibold text-amber-100"><span className="truncate">{g.name}</span>{g.is_verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-label="Verified group" />}</span><span className="text-xs text-white/50">Group chat</span></span>
           </button>
         ))}
         {displayList.length === 0 && (

@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import PostAsPicker from "@/components/PostAsPicker";
 import ComposerExtras, { EMPTY_EXTRAS, type ComposerExtrasValue } from "@/components/ComposerExtras";
 import { usePremium } from "@/lib/premium";
 import { useState, useRef, useEffect } from "react";
@@ -77,6 +78,8 @@ const CreatePostPage = () => {
   const [textOnly, setTextOnly] = useState(false);
   const [caption, setCaption] = useState("");
   const [extras, setExtras] = useState<ComposerExtrasValue>(EMPTY_EXTRAS);
+  // Post as yourself or as a group you're an admin of.
+  const [postAs, setPostAs] = useState<string | null>(null);
   const { level: premiumLevel } = usePremium();
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -570,7 +573,7 @@ const CreatePostPage = () => {
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType: mediaType as "image" | "video", uid: user.id, filter: filterCss, extras, scheduledFor };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType: mediaType as "image" | "video", uid: user.id, filter: filterCss, extras, scheduledFor, groupId: postAs };
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -622,6 +625,7 @@ const CreatePostPage = () => {
         thumbnail_url: thumbnailUrl,
         location: snap.extras.location.trim() || null,
         hide_likes: snap.extras.hideLikes,
+        ...(snap.groupId ? { group_id: snap.groupId } : {}),
         allow_comments: !snap.extras.commentsOff,
         ...(snap.file && snap.extras.altText.trim() ? { alt_text: snap.extras.altText.trim() } : {}),
         ...(snap.scheduledFor ? { created_at: snap.scheduledFor } : {}),
@@ -719,7 +723,7 @@ const CreatePostPage = () => {
 
       <canvas ref={canvasRef} className="hidden" />
       <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} />
-      {fullEditor && file && <MediaEditor files={[file]} mode="post" onClose={() => { setFullEditor(false); resetMedia(); }} />}
+      {fullEditor && file && <MediaEditor files={[file]} mode="post" groupId={postAs} onClose={() => { setFullEditor(false); resetMedia(); }} />}
 
       <div className="p-5 space-y-4">
         {/* PREVIEW MODE */}
@@ -866,6 +870,8 @@ const CreatePostPage = () => {
                 </div>
               )}
             </div>
+
+            <PostAsPicker value={postAs} onChange={setPostAs} me={{ name: user?.user_metadata?.full_name || "You", avatar: user?.user_metadata?.avatar_url }} />
 
             <ComposerExtras value={extras} onChange={setExtras} hasMedia={!!file} me={user?.id} canSchedule={premiumLevel >= 2} onLockedSchedule={() => navigate("/extreme?tab=verified")} />
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { cleanLinks, ProfileLinksView } from "@/components/ProfileLinks";
 
@@ -18,7 +19,7 @@ describe("profile links", () => {
   });
 
   it("shows the first link and reveals the rest", () => {
-    render(<ProfileLinksView links={[{ url: "https://one.co" }, { url: "https://two.co", title: "Two" }]} />);
+    render(<MemoryRouter><ProfileLinksView links={[{ url: "https://one.co" }, { url: "https://two.co", title: "Two" }]} /></MemoryRouter>);
     expect(screen.getByText("one.co")).toBeTruthy();
     expect(screen.queryByText("Two")).toBeNull();
     fireEvent.click(screen.getByText("and 1 more"));
@@ -40,5 +41,14 @@ describe("feed media hold", () => {
     expect(feedMediaHeld()).toBe(false);
     expect(resumed).toHaveBeenCalledTimes(1);
     off(); v.remove();
+  });
+});
+
+describe("linked profiles", () => {
+  it("stores a Primegram profile as a valid https link", async () => {
+    const { profileLink, cleanLinks: clean } = await import("@/components/ProfileLinks");
+    const l = profileLink("11111111-2222-3333-4444-555555555555", "amina");
+    expect(l.title).toBe("@amina");
+    expect(clean([l])).toEqual([l]);
   });
 });
