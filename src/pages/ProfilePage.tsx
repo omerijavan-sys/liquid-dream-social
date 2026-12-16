@@ -151,7 +151,8 @@ const ProfilePage = () => {
         .select("*")
         .eq("user_id", user.id)
         .neq("media_type", "story")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(300);
       // Archived posts live in Settings › Archive; pinned posts (up to 3) come first, like on Instagram.
       const visible = (userPosts || []).filter((p: { archived_at?: string | null }) => !p.archived_at)
         .sort((a: { pinned_at?: string | null }, b: { pinned_at?: string | null }) => Number(!!b.pinned_at) - Number(!!a.pinned_at) || (a.pinned_at && b.pinned_at ? Date.parse(b.pinned_at) - Date.parse(a.pinned_at) : 0));

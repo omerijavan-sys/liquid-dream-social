@@ -57,5 +57,6 @@ export const loadRtcConfig = async (): Promise<RTCConfiguration> => {
     }
   } catch { cached = { at: Date.now() - 9 * 60 * 1000, servers: [] }; }
   const extra = cached?.servers ?? [];
-  return { ...getRtcConfig(), iceServers: [...extra, { urls: [...GOOGLE_STUN_URLS] }, ...TURN_SERVERS] };
+  // With our own relay (Cloudflare or Metered) the free public relay isn't needed: it is slow and can't carry real traffic.
+  return { ...getRtcConfig(), iceServers: [...extra, { urls: [...GOOGLE_STUN_URLS] }, ...(extra.length ? [] : TURN_SERVERS)] };
 };
