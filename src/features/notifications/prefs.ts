@@ -1,3 +1,4 @@
+import { trackEvent } from "@/utils/telemetry";
 import { table } from "../shared/ui";
 
 /** What a person can switch off. Security, verification and moderation alerts can never be muted. */
@@ -39,6 +40,7 @@ export const loadPrefs = async (userId: string): Promise<Prefs> => {
 export const savePrefs = async (userId: string, patch: Partial<Prefs>): Promise<void> => {
   const { error } = await table("notification_prefs").upsert({ user_id: userId, ...patch, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
   if (error) throw new Error(error.message);
+  if (patch.muted?.length) trackEvent("notif_muted");
 };
 
 export type Quiet = { on: boolean; from: string; to: string };

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { readTeenState } from "@/features/teen/teen";
 
 // Lightweight first-party crash + usage logging. No third party, no ads, no personal data: only the route path
 // (never the query string), an error message and the app platform. Stored in `client_events` (admins read only).
@@ -9,6 +10,7 @@ let sent = 0;
 
 const send = (row: { kind: "error" | "page" | "event"; name: string; message?: string; stack?: string; path?: string }) => {
   try {
+    if (readTeenState()?.isTeen) return; // teen accounts are never logged
     if (sent >= 40) return; // hard cap per page load so a crash loop can't flood the table
     const key = `${row.kind}|${row.name}|${row.message ?? ""}`;
     const now = Date.now();

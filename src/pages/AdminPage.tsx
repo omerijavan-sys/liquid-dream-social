@@ -18,6 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { isActive, TIERS } from "@/lib/premium";
 import VerificationAdmin from "@/features/creator/VerificationAdmin";
+import FeaturesAdmin from "@/features/measure/FeaturesAdmin";
 import AppealsAdmin from "@/features/safety/AppealsAdmin";
 import { removeContent } from "@/features/safety/appeals";
 import AdminReceipts from "@/components/admin/AdminReceipts";
@@ -454,7 +455,7 @@ const AdminPage = () => {
   const pendingPayouts = (withdrawals ?? []).filter((w: any) => w.status === "pending").length;
   type Sub = { id: string; label: string; count?: number; show?: boolean };
   const sections = ([
-    { id: "home", label: "Overview", icon: LayoutDashboard, tabs: [{ id: "overview", label: "Overview" }] },
+    { id: "home", label: "Overview", icon: LayoutDashboard, tabs: [{ id: "overview", label: "Overview" }, { id: "features", label: "Features & flags", show: full }] },
     { id: "people", label: "People", icon: Users, tabs: [
       { id: "users", label: "Users" },
       { id: "bans", label: "Bans", count: (bans ?? []).length || undefined },
@@ -743,6 +744,7 @@ const AdminPage = () => {
               <p className="text-xs text-muted-foreground">To ban someone from anywhere, find them in the Users tab. Banned accounts are locked out on their next app load.</p>
             </TabsContent>
 
+            {full && <TabsContent value="features" className="mt-4"><FeaturesAdmin glass={glass} /></TabsContent>}
             <TabsContent value="appeals" className="mt-4"><AppealsAdmin glass={glass} /></TabsContent>
             {full && <TabsContent value="verification" className="mt-4"><VerificationAdmin glass={glass} /></TabsContent>}
 

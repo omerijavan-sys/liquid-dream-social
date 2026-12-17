@@ -1,3 +1,4 @@
+import { trackEvent } from "@/utils/telemetry";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readTeenState } from "@/features/teen/teen";
 import { useNavigate } from "react-router-dom";
@@ -387,7 +388,7 @@ export const TagsPanel = () => {
     if (error) { undo(); toast.error("Couldn't save"); }
   };
   const toggle = (v: boolean) => { setAllow(v); void save({ allow_tags: v }, () => setAllow(!v)); };
-  const toggleApprove = (v: boolean) => { setApprove(v); void save({ approve_tags: v }, () => setApprove(!v)); };
+  const toggleApprove = (v: boolean) => { if (v) trackEvent("tag_approval_on"); setApprove(v); void save({ approve_tags: v }, () => setApprove(!v)); };
   const untag = async (postId: string) => {
     if (!user) return;
     const { error } = await supabase.from("post_tags").delete().eq("post_id", postId).eq("user_id", user.id);

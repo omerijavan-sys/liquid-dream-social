@@ -3046,6 +3046,11 @@ export type Database = {
       set_discoverable: { Args: { _on: boolean }; Returns: boolean }
       find_contacts: { Args: { _hashes: string[] }; Returns: { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean }[] }
       share_preview: { Args: { _kind: string; _id: string }; Returns: Json }
+      my_flags: { Args: Record<PropertyKey, never>; Returns: Json }
+      set_flag: { Args: { _key: string; _enabled: boolean; _rollout: number; _description?: string }; Returns: undefined }
+      delete_flag: { Args: { _key: string }; Returns: undefined }
+      feature_usage: { Args: { _days?: number }; Returns: { name: string; events: number; users: number; last_at: string }[] }
+      flag_effect: { Args: { _flag: string; _event: string; _days?: number }; Returns: Json }
       remove_content: { Args: { _table: string; _id: string; _reason: string }; Returns: string }
       submit_appeal: { Args: { _kind: string; _action: string | null; _message: string }; Returns: string }
       decide_appeal: { Args: { _id: string; _reverse: boolean; _reply: string }; Returns: string }

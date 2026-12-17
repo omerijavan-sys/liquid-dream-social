@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { trackEvent } from "@/utils/telemetry";
 import { ArrowLeft, Wallet } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
@@ -12,6 +13,7 @@ const EarningsPage = () => {
   const [days, setDays] = useState<number>(30);
   const [rows, setRows] = useState<EarningRow[] | null>(null);
   const [receipts, setReceipts] = useState<Receipt[] | null>(null);
+  useEffect(() => { trackEvent("earnings_view"); }, []);
 
   useEffect(() => {
     setRows(null);
