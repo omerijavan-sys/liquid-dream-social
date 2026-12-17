@@ -45,6 +45,20 @@
                 <data android:scheme="com.primegram.app" android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Web links: primegramx.co.ke posts, reels, profiles and invites open in the app (verified through /.well-known/assetlinks.json) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="primegramx.co.ke" />
+                <data android:host="www.primegramx.co.ke" />
+                <data android:path="/" />
+                <data android:pathPrefix="/reels" />
+                <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/invite/" />
+            </intent-filter>
+
         </activity>
 
         <!-- Launcher icons: exactly one alias is enabled at a time (see AppIconPlugin). -->

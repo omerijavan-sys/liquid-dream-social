@@ -1,5 +1,6 @@
 import RouteSeo from "./components/RouteSeo";
 import ServiceStatusGate from "@/components/ServiceStatusGate";
+import QuietHoursSync from "./features/notifications/QuietHoursSync";
 import AppealsPage from "./features/safety/AppealsPage";
 import BanGate from "./components/BanGate";
 import MfaGate from "./features/security/MfaGate";
@@ -16,10 +17,12 @@ import AuroraVoiceHost from "@/components/AuroraVoiceHost";
 import ReferralClaimer from "@/features/referrals/ReferralClaimer";
 import ShareReceiver from "@/features/connect/ShareReceiver";
 import BackButtonHandler from "@/components/BackButtonHandler";
+import DeepLinkHandler from "@/features/links/DeepLinkHandler";
 import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 const LivePage = lazy(() => import("@/pages/LivePage"));
+const FindFriendsPage = lazy(() => import("@/features/contacts/FindFriendsPage"));
 const FundraisersPage = lazy(() => import("@/features/fundraisers/FundraisersPage"));
 const InsightsPage = lazy(() => import("@/features/creator/InsightsPage"));
 const EarningsPage = lazy(() => import("@/features/creator/EarningsPage"));
@@ -150,7 +153,9 @@ const MainApp = () => (
         <BanGate />
         <MfaGate />
         <LoginRecorder />
+        <QuietHoursSync />
         <NativeAuthBridge />
+        <DeepLinkHandler />
         <BackButtonHandler />
         <NativeMediaPicker />
         <PostMusicGuard />
@@ -199,6 +204,7 @@ const MainApp = () => (
             <Route path="/appeals" element={<ProtectedRoute><AppealsPage /></ProtectedRoute>} />
             <Route path="/earnings" element={<ProtectedRoute><EarningsPage /></ProtectedRoute>} />
             <Route path="/get-verified" element={<ProtectedRoute><VerificationRequestPage /></ProtectedRoute>} />
+            <Route path="/find-friends" element={<ProtectedRoute><FindFriendsPage /></ProtectedRoute>} />
             <Route path="/fundraisers" element={<ProtectedRoute><FundraisersPage /></ProtectedRoute>} />
             <Route path="/fundraisers/new" element={<ProtectedRoute><StartFundraiserPage /></ProtectedRoute>} />
             <Route path="/fundraisers/:id" element={<ProtectedRoute><FundraiserPage /></ProtectedRoute>} />

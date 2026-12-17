@@ -101,6 +101,10 @@ Deno.serve(async (req) => {
       ]);
       const sender = await nameOf(gm.sender_id);
       targets = (mem ?? []).map((m: { user_id: string }) => m.user_id).filter((u: string) => u !== gm.sender_id);
+      // Respect each member's muted groups and quiet hours (notification_prefs). If the check fails, send as before.
+      const { data: wanted } = await db.rpc("push_filter", { _users: targets, _cat: "groups" });
+      if (Array.isArray(wanted)) targets = wanted as string[];
+      if (!targets.length) return ok({ skipped: "everyone muted" });
       const body = `${sender}: ${gm.media_type ? "📎 Media" : (gm.content || "").slice(0, 100)}`;
       const sg = JSON.stringify(await suggest(sender, gm.media_type ? "" : (gm.content || "")));
       build = (tok) => ({ data: { type: "group", title: g?.name ?? "Group", body, group: gm.group_id, tag: `grp-${gm.group_id}`, suggestions: sg, tok }, android: { priority: "HIGH" } });

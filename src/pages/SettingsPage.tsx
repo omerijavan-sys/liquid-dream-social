@@ -6,6 +6,7 @@ import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/com
 import { motion, AnimatePresence } from "framer-motion";
 import { BarChart3, ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import NotificationPrefsPanel from "@/features/notifications/NotificationPrefsPanel";
 import { ArchivePanel, DownloadDataPanel, HiddenWordsPanel, LikeCountsPanel, PeopleListPanel, TagsPanel, TimeManagementPanel, YourActivityPanel } from "@/features/settings/InstagramPanels";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -366,6 +367,7 @@ const SettingsPage = () => {
                 >Send test</button>
               </div>
             </div>
+            <NotificationPrefsPanel />
             {Object.entries(notifToggles).map(([key, val]) => (
               <div key={key} className="liquid-glass rounded-2xl p-4 flex items-center justify-between relative z-10">
                 <span className="text-sm text-foreground capitalize">{key.replace(/([A-Z])/g, " $1")} Notifications</span>
@@ -718,6 +720,7 @@ const SettingsPage = () => {
                   { key: "earnings", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Earnings", desc: "What you earned from tips, subscriptions, gifts and fundraisers", onClick: () => navigate("/earnings") },
                   { key: "appeals", icon: Shield, tint: "bg-rose-500/20 text-rose-300", label: "Appeals", desc: "See why something of yours was removed and ask for a second look", onClick: () => navigate("/appeals") },
                   { key: "getverified", icon: BadgeCheck, tint: "bg-sky-500/20 text-sky-300", label: "Get the blue tick", desc: "Apply with an ID. Admins review it and delete it after", onClick: () => navigate("/get-verified") },
+                  { key: "findfriends", icon: UserPlus, tint: "bg-indigo-500/20 text-indigo-300", label: "Find friends", desc: readTeenState()?.isTeen ? "Not available for teen accounts" : "Find people from your contacts. Adults only, off by default", onClick: () => navigate("/find-friends") },
                   { key: "fundraisers", icon: HeartHandshake, tint: "bg-emerald-500/20 text-emerald-300", label: "Fundraisers", desc: "Donate to a cause, or start your own (adults with payouts)", onClick: () => navigate("/fundraisers") },
                   { key: "blend", icon: Blend, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Blend", desc: "A shared reel feed with a friend. They must accept", onClick: () => navigate("/blend") },
                   { key: "friendmap", icon: MapPin, tint: "bg-rose-500/20 text-rose-300", label: "Friend Map", desc: readTeenState()?.isTeen ? "Not available for teen accounts" : "Share your area with people you pick. Off by default", onClick: () => navigate("/friend-map") },

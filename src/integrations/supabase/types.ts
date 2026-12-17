@@ -1225,6 +1225,12 @@ export type Database = {
         }
         Relationships: []
       }
+      notification_prefs: {
+        Row: { user_id: string; muted: string[]; quiet_on: boolean; quiet_from: number; quiet_to: number; calls_in_quiet: boolean; updated_at: string }
+        Insert: { user_id: string; muted?: string[]; quiet_on?: boolean; quiet_from?: number; quiet_to?: number; calls_in_quiet?: boolean; updated_at?: string }
+        Update: { user_id?: string; muted?: string[]; quiet_on?: boolean; quiet_from?: number; quiet_to?: number; calls_in_quiet?: boolean; updated_at?: string }
+        Relationships: []
+      }
       post_tags: {
         Row: {
           created_at: string
@@ -3036,6 +3042,10 @@ export type Database = {
       use_recovery_code: { Args: { _code: string }; Returns: boolean }
       record_login: { Args: { _device: string; _label: string }; Returns: boolean }
       my_devices: { Args: Record<PropertyKey, never>; Returns: { device_id: string; label: string; first_seen: string; last_seen: string }[] }
+      contact_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      set_discoverable: { Args: { _on: boolean }; Returns: boolean }
+      find_contacts: { Args: { _hashes: string[] }; Returns: { user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; is_verified: boolean }[] }
+      share_preview: { Args: { _kind: string; _id: string }; Returns: Json }
       remove_content: { Args: { _table: string; _id: string; _reason: string }; Returns: string }
       submit_appeal: { Args: { _kind: string; _action: string | null; _message: string }; Returns: string }
       decide_appeal: { Args: { _id: string; _reverse: boolean; _reply: string }; Returns: string }
