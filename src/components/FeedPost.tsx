@@ -10,7 +10,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck, Download } from "lucide-react";
-import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
+import { downloadMedia, runDownload } from "@/utils/download";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
 import { isSaved, loadSaved, setSaved as storeSaved, subscribeSaved } from "@/lib/saves";
@@ -140,15 +140,11 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   };
 
   const isVideo = mediaType === "video";
-  // Downloads carry a PrimeGram watermark with the creator's @username.
-  const downloadPost = async () => {
-    const t = toast.loading(isVideo ? "Adding the watermark… 0%" : "Downloading…");
-    try {
-      const where = await downloadWithWatermark(image, isVideo ? "video" : "image", username, `primegram-${String(postId ?? Date.now()).slice(0, 8)}`,
-        (p) => toast.loading(`Adding the watermark… ${p}%`, { id: t }));
-      toast.success(savedWhere(where), { id: t });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't download this post", { id: t }); }
-  };
+  // The original file is saved as-is. "Downloading…" shows briefly, then the save finishes in the background.
+  const downloadPost = () => runDownload(
+    () => downloadMedia(image, isVideo ? "video" : "image", `primegram-${String(postId ?? Date.now()).slice(0, 8)}`),
+    "Couldn't download this post",
+  );
   // An Aurora Crush link shows as a button, so the words are shown without the address.
   const crushLinked = findCrushLink(captionText);
   const words = crushLinked ? crushLinked.rest : captionText;
