@@ -341,8 +341,8 @@ const PublicProfilePage = () => {
                       {subscribedUntil && (
                         <button
                           onClick={async () => {
-                            if (!window.confirm("Unsubscribe? You keep access only until you resubscribe, and there is no refund for the current month.")) return;
-                            const { error } = await supabase.rpc("creator_unsubscribe" as any, { _creator_id: userId } as any);
+                            if (!window.confirm("Unsubscribe? Your access to their subscriber-only posts ends now, and there is no refund for the current month.")) return;
+                            const { error } = await supabase.rpc("creator_cancel_subscription", { _creator_id: userId! });
                             if (error) toast.error(error.message); else { setSubscribedUntil(null); toast.success("Unsubscribed"); }
                           }}
                           className="depth-press h-9 shrink-0 rounded-xl liquid-glass px-3 text-sm font-semibold text-red-300"
