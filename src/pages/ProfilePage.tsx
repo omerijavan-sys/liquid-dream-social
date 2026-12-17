@@ -29,6 +29,7 @@ import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
+import ImageCropDialog from "@/features/profile/ImageCropDialog";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import StoryHighlights from "@/features/stories/StoryHighlights";
 import { PremiumRing, ProfileSongPill, accentOf, type ProfileSong } from "@/components/ProfilePerks";
@@ -197,17 +198,24 @@ const ProfilePage = () => {
     toast.success(kind === "reels" ? "Reel deleted" : "Post deleted");
   };
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Picking a photo opens the cropper first; only the part the person framed is uploaded.
+  const [cropping, setCropping] = useState<{ kind: "avatar" | "cover"; file: File } | null>(null);
+
+  const handleAvatarPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !user) return;
+    e.target.value = "";
+    if (file) setCropping({ kind: "avatar", file });
+  };
+
+  const uploadAvatar = async (file: File) => {
+    if (!user) return;
     try {
-      const ext = file.name.split(".").pop();
-      const path = `${user.id}/avatar_${Date.now()}.${ext}`;
+      const path = `${user.id}/avatar_${Date.now()}.jpg`;
       const { error: uploadErr } = await mediaStorage.upload(path, file);
       if (uploadErr) throw uploadErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
-      
-      await supabase.from("profiles").update({ avatar_url: publicUrl }).eq("user_id", user.id);
+      const { error } = await supabase.from("profiles").update({ avatar_url: publicUrl }).eq("user_id", user.id);
+      if (error) throw error;
       setProfile(prev => prev ? { ...prev, avatar_url: publicUrl } : prev);
       toast.success("Profile picture updated!");
     } catch (err: any) {
@@ -218,8 +226,7 @@ const ProfilePage = () => {
   const uploadCover = async (file: File) => {
     if (!user) return;
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const path = `${user.id}/cover_${Date.now()}.${ext}`;
+      const path = `${user.id}/cover_${Date.now()}.jpg`;
       const { error: upErr } = await mediaStorage.upload(path, file);
       if (upErr) throw upErr;
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
@@ -259,11 +266,11 @@ const ProfilePage = () => {
 
       <PullToRefresh onRefresh={() => { window.dispatchEvent(new Event("prime:posted")); window.dispatchEvent(new Event("prime:stories-changed")); return new Promise((r) => setTimeout(r, 700)); }}>
       <div className="prime-profile-header relative px-3 pb-3 pt-4 md:px-5" style={profile?.cover_url ? { paddingTop: 120 } : undefined}>
-        <ProfileCover url={profile?.cover_url} onPick={uploadCover} />
+        <ProfileCover url={profile?.cover_url} onPick={(file) => setCropping({ kind: "cover", file })} />
         <div className="relative z-10">
         <div className="mb-3 flex items-center gap-4">
           <div className="relative">
-            <input ref={avatarRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+            <input ref={avatarRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarPick} />
             <button onClick={() => setAvatarOpen(true)} aria-label="View profile picture" className="depth-press relative">
               <PremiumRing ring={profile?.profile_ring} level={myLevel}>
               <div style={glow} className={`prime-profile-avatar flex h-16 w-16 items-center justify-center overflow-hidden rounded-full ${Object.keys(glow).length ? "aura-glow" : ""}`}>
@@ -414,6 +421,13 @@ const ProfilePage = () => {
         </div>
         </div>
       )}
+      <ImageCropDialog
+        file={cropping?.file ?? null}
+        shape={cropping?.kind === "cover" ? "wide" : "round"}
+        title={cropping?.kind === "cover" ? "Choose your cover" : "Choose your profile photo"}
+        onCancel={() => setCropping(null)}
+        onDone={async (cropped) => { const kind = cropping?.kind; setCropping(null); if (kind === "cover") await uploadCover(cropped); else await uploadAvatar(cropped); }}
+      />
       <ProfileAvatarPreview open={avatarOpen} onOpenChange={setAvatarOpen} src={profile?.avatar_url} name={profile?.display_name || profile?.username} glowStyle={glow} />
       <ProfileReelsViewer
         open={selectedReelId !== null}
