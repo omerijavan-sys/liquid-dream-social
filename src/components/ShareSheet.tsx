@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link2, Send, Share2, Sparkles, Search } from "lucide-react";
+import { Link2, Loader2, Send, Share2, Sparkles, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { shareToWhatsApp } from "@/features/shared/whatsappShare";
+import { shareVideoToWhatsAppStatus } from "@/features/shared/whatsappStatus";
 import WaIcon from "@/features/shared/WaIcon";
 
 export interface ShareTarget {
@@ -25,6 +26,7 @@ const ShareSheet = ({ target, open, onOpenChange }: { target: ShareTarget; open:
   const [query, setQuery] = useState("");
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [waBusy, setWaBusy] = useState(false);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -80,6 +82,13 @@ const ShareSheet = ({ target, open, onOpenChange }: { target: ShareTarget; open:
 
   // The real photo/video goes to WhatsApp (ready for Status), with the sharer's invite link in the caption.
   const toWhatsApp = async () => {
+    if (waBusy) return;
+    if (target.kind === "post" && target.mediaType === "video" && target.mediaUrl) {
+      setWaBusy(true);
+      try { await shareVideoToWhatsAppStatus({ id: target.id, url: target.mediaUrl, username: target.username, caption: target.caption }); }
+      finally { setWaBusy(false); }
+      return;
+    }
     const kind = target.mediaType === "video" || target.kind === "reel" ? "video" : target.mediaUrl ? "image" : null;
     if (!kind || !target.mediaUrl) { await shareToWhatsApp({ kind: "image", caption: target.caption, link: target.link, source: target.kind }); return; }
     toast("Opening WhatsApp…");
@@ -97,13 +106,13 @@ const ShareSheet = ({ target, open, onOpenChange }: { target: ShareTarget; open:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
         <DialogTitle>Share {target.kind}</DialogTitle>
-        <button onClick={() => void toWhatsApp()} className="depth-press flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-3 text-sm font-semibold text-white">
-          <WaIcon className="h-5 w-5" />Share to WhatsApp Status
+        <button onClick={() => void toWhatsApp()} disabled={waBusy} aria-busy={waBusy} className="depth-press flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-3 text-sm font-semibold text-white disabled:opacity-70">
+          {waBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <WaIcon className="h-5 w-5" />}{waBusy ? "Preparing video…" : "Share to WhatsApp Status"}
         </button>
         <div className="grid grid-cols-3 gap-2">
           <button disabled={busy} onClick={() => void addToStory()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Sparkles className="h-5 w-5 text-primary" />Your story</button>
           <button onClick={() => void copyLink()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Link2 className="h-5 w-5 text-primary" />Copy link</button>
-          <button onClick={() => void nativeShare()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Share2 className="h-5 w-5 text-primary" />More apps</button>
+          <button onClick={() => void nativeShare()} className="depth-press flex flex-col items-center gap-1 rounded-xl border border-border/40 p-3 text-xs"><Share2 className="h-5 w-5 text-primary" />Share via other apps</button>
         </div>
         <div>
           <div className="mb-2 flex items-center gap-2 rounded-xl bg-secondary/50 px-3 py-2">

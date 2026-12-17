@@ -22,6 +22,7 @@ import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 const LivePage = lazy(() => import("@/pages/LivePage"));
+const PostPage = lazy(() => import("@/pages/PostPage"));
 const FindFriendsPage = lazy(() => import("@/features/contacts/FindFriendsPage"));
 const FundraisersPage = lazy(() => import("@/features/fundraisers/FundraisersPage"));
 const InsightsPage = lazy(() => import("@/features/creator/InsightsPage"));
@@ -184,6 +185,7 @@ const MainApp = () => (
           <Suspense fallback={<SplashLoader />}>
           <Routes>
             <Route path="/invite/:code" element={<InvitePage />} />
+            <Route path="/post/:id" element={<PostPage />} />
             <Route path="/welcome" element={<AuthRoute><WelcomePage /></AuthRoute>} />
             <Route path="/auth" element={<AuthRoute><AuthPage /></AuthRoute>} />
             <Route path="/" element={<HomeRoute />} />

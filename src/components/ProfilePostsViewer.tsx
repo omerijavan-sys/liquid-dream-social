@@ -9,6 +9,7 @@ import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import CommentsSection from "@/components/CommentsSection";
 import RichText from "@/components/RichText";
 import ShareSheet from "@/components/ShareSheet";
+import { postUrl } from "@/features/shared/whatsappStatus";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import type { ViewerPost } from "@/components/MediaViewer";
 
@@ -51,7 +52,7 @@ export default function ProfilePostsViewer({
     mediaType: activePost.media_type,
     caption: activePost.caption,
     username,
-    link: `${window.location.origin}/?post=${activePost.id}`,
+    link: postUrl(activePost.id),
   }) : null, [activePost, username]);
 
   useEffect(() => {

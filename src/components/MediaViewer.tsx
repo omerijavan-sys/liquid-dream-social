@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useMute } from "@/contexts/MuteContext";
 import CommentsSection from "@/components/CommentsSection";
 import ShareSheet from "@/components/ShareSheet";
+import { postUrl } from "@/features/shared/whatsappStatus";
 import PostMusicPlayer, { type PostMusic } from "@/components/PostMusicPlayer";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -68,7 +69,7 @@ const MediaViewer = ({ post, onClose }: { post: ViewerPost | null; onClose: () =
   };
 
   const tapVideo = () => { const v = videoRef.current; if (!v) return; if (v.paused) { void v.play(); setPaused(false); } else { v.pause(); setPaused(true); } };
-  const link = post ? `${window.location.origin}/?post=${post.id}` : "";
+  const link = post ? postUrl(post.id) : "";
 
   return (
     <>

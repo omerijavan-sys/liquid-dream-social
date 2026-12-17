@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import MediaViewer from "@/components/MediaViewer";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import ShareSheet from "@/components/ShareSheet";
+import { postUrl } from "@/features/shared/whatsappStatus";
 import type { PostMusic } from "@/components/PostMusicPlayer";
 import { BOOSTS } from "@/lib/extreme";
 import ReportDialog from "@/components/ReportDialog";
@@ -151,7 +152,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   // An Aurora Crush link shows as a button, so the words are shown without the address.
   const crushLinked = findCrushLink(captionText);
   const words = crushLinked ? crushLinked.rest : captionText;
-  const postLink = postId ? `${window.location.origin}/?post=${postId}` : window.location.origin;
+  const postLink = postId ? postUrl(postId) : window.location.origin;
 
   // Load my like + follow state and the real comment count.
   useEffect(() => {

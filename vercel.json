@@ -43,6 +43,10 @@
       "destination": "/api/share?kind=reel&id=:id"
     },
     {
+      "source": "/post/:id",
+      "destination": "/api/share?kind=post&id=:id"
+    },
+    {
       "source": "/profile/:userId",
       "destination": "/api/share?kind=profile&id=:userId"
     },

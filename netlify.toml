@@ -27,6 +27,11 @@
   status = 200
 
 [[redirects]]
+  from = "/post/:id"
+  to = "/.netlify/functions/share?kind=post&id=:id"
+  status = 200
+
+[[redirects]]
   from = "/api/upload-url"
   to = "/.netlify/functions/upload-url"
   status = 200

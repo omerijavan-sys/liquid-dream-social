@@ -5,6 +5,7 @@ import vercel from "../../vercel.json";
 
 const SHELL = `<html><head><title>Primegram X</title>
 <meta name="description" content="Old">
+<meta property="og:type" content="website" />
 <meta property="og:title" content="Old" />
 <meta property="og:description" content="Old" />
 <meta property="og:url" content="https://primegramx.co.ke/" />
@@ -27,7 +28,7 @@ describe("preview helpers", () => {
     expect(isKind("story")).toBe(false);
   });
   it("keeps the address people were given", () => {
-    expect(canonicalPath("post", ID)).toBe(`/?post=${ID}`);
+    expect(canonicalPath("post", ID)).toBe(`/post/${ID}`);
     expect(canonicalPath("reel", ID)).toBe(`/reels?r=${ID}`);
     expect(canonicalPath("profile", ID)).toBe(`/profile/${ID}`);
   });
@@ -36,11 +37,11 @@ describe("preview helpers", () => {
     expect(cleanPreview({ kind: "story", title: "x" })).toBeNull();
     expect(cleanPreview({ kind: "post", title: "   " })).toBeNull();
     const p = cleanPreview({ kind: "post", title: "Amina on Primegram X", description: "  hello\n\nworld  ", image: "http://insecure/x.png" });
-    expect(p).toEqual({ kind: "post", title: "Amina on Primegram X", description: "hello world", image: null });
+    expect(p).toEqual({ kind: "post", title: "Amina on Primegram X", description: "hello world", image: null, video: null });
     expect(cleanPreview({ kind: "reel", title: "t", description: "", image: "https://cdn.example.com/a.jpg" })?.description).toBe("Open on Primegram X.");
   });
   it("puts the text and picture into the page, escaped", () => {
-    const p = { kind: "post" as const, title: 'Amina "A" <b>', description: "x & y", image: "https://cdn.example.com/a.jpg?x=1&y=2" };
+    const p = { kind: "post" as const, video: null, title: 'Amina "A" <b>', description: "x & y", image: "https://cdn.example.com/a.jpg?x=1&y=2" };
     const out = applyPreview(SHELL, p, `https://primegramx.co.ke/?post=${ID}`, "https://primegramx.co.ke/og-banner.png");
     expect(out).toContain("<title>Amina &quot;A&quot; &lt;b&gt;</title>");
     expect(out).toContain('<meta property="og:description" content="x &amp; y"');
@@ -51,7 +52,7 @@ describe("preview helpers", () => {
     expect(out).not.toContain("<b>");
   });
   it("falls back to the banner when there's no picture, and survives $ in text", () => {
-    const out = applyPreview(SHELL, { kind: "profile", title: "Costs $& more", description: "$1 $` $'", image: null }, "https://primegramx.co.ke/profile/x", "https://primegramx.co.ke/og-banner.png");
+    const out = applyPreview(SHELL, { kind: "profile", title: "Costs $& more", description: "$1 $` $'", image: null, video: null }, "https://primegramx.co.ke/profile/x", "https://primegramx.co.ke/og-banner.png");
     expect(out).toContain('og:image" content="https://primegramx.co.ke/og-banner.png"');
     expect(out).toContain("Costs $&amp; more");
     expect(out).toContain('content="$1 $` $\'"');
@@ -64,6 +65,7 @@ describe("Android deep links", () => {
     expect(deepLinkTarget(`https://primegramx.co.ke/?post=${ID}`)).toBe(`/?post=${ID}`);
     expect(deepLinkTarget(`https://www.primegramx.co.ke/reels?r=${ID}`)).toBe(`/reels?r=${ID}`);
     expect(deepLinkTarget(`https://primegramx.co.ke/profile/${ID}`)).toBe(`/profile/${ID}`);
+    expect(deepLinkTarget(`https://primegramx.co.ke/post/${ID}`)).toBe(`/post/${ID}`);
     expect(deepLinkTarget("https://primegramx.co.ke/invite/ABC123")).toBe("/invite/ABC123");
   });
   it("ignores everything else", () => {
@@ -87,5 +89,16 @@ describe("vercel rewrites", () => {
     expect(idx("/profile/:userId")).toBeLessThan(idx("/(.*)"));
     expect(idx("/.well-known/assetlinks.json")).toBeLessThan(idx("/(.*)"));
     expect(rw[idx("/")].has).toBeTruthy();
+  });
+  it("adds video tags and app links for video posts, and ignores non-https videos", () => {
+    expect(cleanPreview({ kind: "post", title: "t", video: "http://x/v.mp4" })?.video).toBeNull();
+    const p = cleanPreview({ kind: "post", title: "t", image: "https://cdn.example.com/t.jpg", video: "https://cdn.example.com/v.mp4" })!;
+    const out = applyPreview(SHELL, p, `https://primegramx.co.ke/post/${ID}`, "https://primegramx.co.ke/og-banner.png");
+    expect(out).toContain('<meta property="og:video" content="https://cdn.example.com/v.mp4"');
+    expect(out).toContain('<meta property="og:video:type" content="video/mp4"');
+    expect(out).toContain('<meta property="og:type" content="video.other"');
+    expect(out).toContain('<meta property="al:android:package" content="com.primegram.app"');
+    expect(out.indexOf("og:video")).toBeLessThan(out.indexOf("</head>"));
+    expect(applyPreview(SHELL, { ...p, video: null }, "https://x/post/1", "https://x/b.png")).not.toContain("og:video");
   });
 });
