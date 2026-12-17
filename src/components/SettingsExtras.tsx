@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { trackEvent } from "@/utils/telemetry";
 import RecoveryCodes from "@/features/security/RecoveryCodes";
 import SignInHistory from "@/features/security/SignInHistory";
 import { clampTeenLevel, readTeenState } from "@/features/teen/teen";
@@ -148,6 +149,7 @@ const TwoFactor = () => {
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: enroll.id, code: code.trim() });
       if (error) throw error;
       toast.success("Two-factor authentication enabled");
+      trackEvent("mfa_enabled");
       setEnroll(null); setCode(""); await refresh(); setNewCodes(true);
     } catch (e) { toast.error(errMsg(e, "Invalid code")); }
     setBusy(false);

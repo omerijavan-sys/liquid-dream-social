@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { trackEvent } from "@/utils/telemetry";
 import { ArrowLeft, CalendarClock, Eye, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { toast } from "sonner";
+import { useFlag } from "@/features/measure/flags";
 import { useAuth } from "@/contexts/AuthContext";
 import { RANGES, groupByDay, loadInsights, loadScheduled, peakHours, peakLabel, percent, type Insights, type Scheduled } from "./insights";
 
@@ -28,6 +30,10 @@ const InsightsPage = () => {
   const hourBars = useMemo(() => (data?.hours ?? []).map((v, h) => ({ h: `${h}:00`, v, top: peaks.includes(h) })), [data, peaks]);
   const agenda = useMemo(() => groupByDay(scheduled ?? []), [scheduled]);
   const audienceTotal = data?.audience?.bands.reduce((a, b) => a + b.n, 0) ?? 0;
+  const flagOn = useFlag("insights");
+  useEffect(() => { trackEvent("insights_view"); }, []);
+
+  if (!flagOn) return <div className="min-h-screen bg-background p-6 text-center text-sm text-muted-foreground">Insights are not available right now.</div>;
 
   return (
     <div className="min-h-screen bg-background pb-10">

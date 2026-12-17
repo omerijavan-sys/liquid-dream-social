@@ -1,3 +1,4 @@
+import { trackEvent } from "@/utils/telemetry";
 import { useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { readTimePrefs } from "@/features/settings/timeManagement";
@@ -28,7 +29,7 @@ const QuietHoursSync = () => {
       busy = true;
       try {
         const { error } = await table("notification_prefs").upsert({ user_id: user.id, ...quietPayload(q), updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-        if (!error) { try { localStorage.setItem(KEY, sig); } catch { /* ignore */ } }
+        if (!error) { try { localStorage.setItem(KEY, sig); } catch { /* ignore */ } if (q.on) trackEvent("quiet_hours_on"); }
       } finally { busy = false; }
     };
     void run();

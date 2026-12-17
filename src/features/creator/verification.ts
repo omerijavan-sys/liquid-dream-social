@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { trackEvent } from "@/utils/telemetry";
 import { rpc, table } from "../shared/ui";
 
 export const CATEGORIES: [string, string][] = [
@@ -71,6 +72,7 @@ export const submitRequest = async (userId: string, f: FormInput): Promise<void>
     await supabase.storage.from("verification-docs").remove([path]).catch(() => undefined);
     throw new Error(error.message);
   }
+  trackEvent("verify_request_sent");
 };
 
 /** Admin: decide a request, then delete the ID document the server handed back. */

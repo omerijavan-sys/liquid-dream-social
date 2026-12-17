@@ -1,3 +1,4 @@
+import { trackEvent } from "@/utils/telemetry";
 import { rpc, table } from "../shared/ui";
 
 export type RemovalAction = {
@@ -34,6 +35,7 @@ export const canAppealRemoval = (a: RemovalAction, appeals: Appeal[], now = Date
 export const submitAppeal = async (kind: "ban" | "removal", action: string | null, message: string): Promise<void> => {
   const { error } = await rpc("submit_appeal", { _kind: kind, _action: action, _message: message.trim() });
   if (error) throw new Error(error.message);
+  trackEvent("appeal_sent");
 };
 
 export const loadMyRemovals = async (): Promise<RemovalAction[]> => {

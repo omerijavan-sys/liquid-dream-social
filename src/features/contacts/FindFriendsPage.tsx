@@ -3,6 +3,7 @@ import { ArrowLeft, BadgeCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
+import { useFlag } from "@/features/measure/flags";
 import { readTeenState } from "@/features/teen/teen";
 import { inviteLink, useReferral } from "@/features/referrals/referral";
 import { nativeShare } from "@/features/shared/share";
@@ -12,6 +13,7 @@ import { contactPicker, fromPicker, hashContacts, parseContacts } from "./hash";
 const FindFriendsPage = () => {
   const navigate = useNavigate();
   const teen = !!readTeenState()?.isTeen;
+  const flagOn = useFlag("find_friends");
   const [status, setStatus] = useState<Status | null>(null);
   const [text, setText] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -53,7 +55,8 @@ const FindFriendsPage = () => {
         <h1 className="flex-1 text-base font-semibold text-foreground">Find friends</h1>
       </div>
       <div className="mx-auto max-w-md space-y-3 p-4">
-        {teen ? <p className="rounded-2xl border border-border/40 bg-card/40 p-4 text-sm text-muted-foreground">Finding friends from contacts isn't available for teen accounts.</p>
+        {!flagOn ? <p className="rounded-2xl border border-border/40 bg-card/40 p-4 text-sm text-muted-foreground">Find friends is not available right now.</p>
+          : teen ? <p className="rounded-2xl border border-border/40 bg-card/40 p-4 text-sm text-muted-foreground">Finding friends from contacts isn't available for teen accounts.</p>
           : !status ? <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
           : !status.adult ? <p className="rounded-2xl border border-border/40 bg-card/40 p-4 text-sm text-muted-foreground">Finding friends from contacts is for adults. Add your birthday in your profile settings to use it.</p>
           : (

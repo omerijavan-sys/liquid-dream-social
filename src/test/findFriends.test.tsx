@@ -9,6 +9,7 @@ const authValue = { user: { id: "me" } };
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 let teen = false;
 vi.mock("@/features/teen/teen", () => ({ readTeenState: () => (teen ? { isTeen: true } : null) }));
+vi.mock("@/features/measure/flags", () => ({ useFlag: () => true }));
 vi.mock("@/features/referrals/referral", () => ({ inviteLink: (c: string) => `https://x/invite/${c}`, useReferral: () => ({ code: undefined }) }));
 
 import { fromPicker, hashContacts, normalizeEmail, normalizePhone, parseContacts, sha256Hex } from "@/features/contacts/hash";

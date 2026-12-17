@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { trackEvent } from "@/utils/telemetry";
 import { rpc } from "../shared/ui";
 
 /** Does this signed-in session still have to enter its authenticator code? */
@@ -38,6 +39,7 @@ export const redeemRecoveryCode = async (code: string): Promise<boolean> => {
 export const makeRecoveryCodes = async (): Promise<string[]> => {
   const { data, error } = await rpc<string[]>("generate_recovery_codes");
   if (error || !data) throw new Error(error?.message ?? "Couldn't make recovery codes");
+  trackEvent("recovery_codes_made");
   return data;
 };
 
