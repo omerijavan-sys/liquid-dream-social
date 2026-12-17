@@ -438,22 +438,30 @@ const ReelsPage = () => {
   const [newComment, setNewComment] = useState("");
   const [auroraReel, setAuroraReel] = useState<{ reel: (typeof reels)[number]; index: number } | null>(null);
 
+  // Only look up reels we haven't looked up yet: scrolling used to re-query every loaded reel on each new batch.
+  const statsDone = useRef<{ uid: string; ids: Set<string> }>({ uid: "", ids: new Set() });
   useEffect(() => {
     if (!user || !reelIdKey) return;
-    const reelIds = reelIdKey.split(",");
+    if (statsDone.current.uid !== user.id) statsDone.current = { uid: user.id, ids: new Set() };
+    const done = statsDone.current.ids;
+    const reelIds = reelIdKey.split(",").filter(id => !done.has(id));
+    if (!reelIds.length) return;
+    reelIds.forEach(id => done.add(id));
+    const union = <T,>(prev: Set<T>, add: Iterable<T>) => { const n = new Set(prev); for (const v of add) n.add(v); return n; };
     supabase.from("reel_likes").select("reel_id").eq("user_id", user.id).in("reel_id", reelIds)
-      .then(({ data }) => setLiked(new Set((data || []).map(d => d.reel_id))));
+      .then(({ data }) => setLiked(prev => union(prev, (data || []).map(d => d.reel_id))));
     supabase.from("reel_comments").select("reel_id").in("reel_id", reelIds).then(({ data }) => {
       const c: Record<string, number> = {};
       (data || []).forEach(d => { c[d.reel_id] = (c[d.reel_id] || 0) + 1; });
-      setCommentCounts(c);
+      setCommentCounts(prev => ({ ...prev, ...Object.fromEntries(reelIds.map(id => [id, c[id] || 0])) }));
     });
     const q = (name: string) => (supabase.from as unknown as (t: string) => any)(name); // eslint-disable-line @typescript-eslint/no-explicit-any
-    void q("reel_saves").select("reel_id").eq("user_id", user.id).in("reel_id", reelIds).then(({ data }: { data: { reel_id: string }[] | null }) => setSaved(new Set((data || []).map(d => d.reel_id))));
+    void q("reel_saves").select("reel_id").eq("user_id", user.id).in("reel_id", reelIds).then(({ data }: { data: { reel_id: string }[] | null }) => setSaved(prev => union(prev, (data || []).map(d => d.reel_id))));
     void q("reel_reposts").select("reel_id, user_id").in("reel_id", reelIds).then(({ data }: { data: { reel_id: string; user_id: string }[] | null }) => {
       const c: Record<string, number> = {}; const mine = new Set<string>();
       (data || []).forEach(d => { c[d.reel_id] = (c[d.reel_id] || 0) + 1; if (d.user_id === user.id) mine.add(d.reel_id); });
-      setRepostCounts(c); setReposted(mine);
+      setRepostCounts(prev => ({ ...prev, ...Object.fromEntries(reelIds.map(id => [id, c[id] || 0])) }));
+      setReposted(prev => union(prev, mine));
     });
   }, [user, reelIdKey]);
 
@@ -714,13 +722,13 @@ const ReelsPage = () => {
                 {reel.video_url && Math.abs(i - anchor) <= 2 && (
                   <video
                     ref={el => { if (el) { videoRefs.current.set(i, el); el.volume = Math.max(0, Math.min(1, (reel as { video_volume?: number }).video_volume ?? 1)); } else videoRefs.current.delete(i); }}
-                    src={currentIndex >= 0 && (i === currentIndex || i === currentIndex + 1) ? reel.video_url : undefined}
+                    src={i === anchor || i === anchor + 1 ? reel.video_url : undefined}
                     className={`h-full w-full bg-black object-contain ${noPicture.has(reel.id) ? "opacity-0" : ""}`}
                     loop
                     {...INLINE_VIDEO_ATTRS}
                     muted={muted}
                     poster={reel.thumbnail_url || BLANK_POSTER}
-                    preload={i === currentIndex ? "auto" : i === currentIndex + 1 ? "metadata" : "none"}
+                    preload={i === anchor ? "auto" : i === anchor + 1 ? "metadata" : "none"}
                     aria-label={`Video by ${reel.profile?.display_name || "user"}; press Enter or Space to play or pause`}
                     tabIndex={0}
                     onKeyDown={event => {

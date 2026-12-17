@@ -29,6 +29,7 @@ export default function ProfileReelsViewer({
   const { muted, toggleMuted } = useMute();
   const listRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const videoRefs = useRef<Map<number, HTMLVideoElement>>(new Map());
   const startIndex = Math.max(0, reels.findIndex((reel) => reel.id === initialReelId));
 
   useEffect(() => {
@@ -36,6 +37,21 @@ export default function ProfileReelsViewer({
     setActiveIndex(startIndex);
     listRef.current?.children[startIndex]?.scrollIntoView({ block: "start" });
   }, [open, startIndex, reels.length]);
+
+  // `autoPlay` only works when a <video> first mounts, so reels opened further down never started. Drive playback here:
+  // the visible reel plays, every other one is paused.
+  useEffect(() => {
+    if (!open) return;
+    videoRefs.current.forEach((video, index) => {
+      if (index !== activeIndex) { video.pause(); return; }
+      video.muted = muted;
+      void video.play().catch(() => {
+        // Sound was refused by the browser: play muted rather than show a frozen frame.
+        video.muted = true;
+        void video.play().catch(() => {});
+      });
+    });
+  }, [open, activeIndex, muted, reels.length]);
 
   return (
     <Dialog open={open && reels.length > 0} onOpenChange={(open) => !open && onClose()}>
@@ -61,17 +77,22 @@ export default function ProfileReelsViewer({
         >
           {reels.map((reel, index) => (
             <section key={reel.id} className="relative flex h-dvh snap-start items-center justify-center bg-black">
-              <video
-                src={reel.video_url}
-                poster={reel.thumbnail_url || undefined}
-                autoPlay={index === activeIndex}
-                loop
-                playsInline
-                {...INLINE_VIDEO_ATTRS}
-                muted={muted || index !== activeIndex}
-                preload={index === activeIndex ? "auto" : "metadata"}
-                className="h-full w-full object-contain"
-              />
+              {Math.abs(index - activeIndex) <= 1 ? (
+                <video
+                  ref={(el) => { if (el) videoRefs.current.set(index, el); else videoRefs.current.delete(index); }}
+                  src={reel.video_url}
+                  poster={reel.thumbnail_url || undefined}
+                  loop
+                  playsInline
+                  {...INLINE_VIDEO_ATTRS}
+                  muted={muted || index !== activeIndex}
+                  preload={index === activeIndex ? "auto" : "metadata"}
+                  onLoadedData={(event) => { if (index === activeIndex) void event.currentTarget.play().catch(() => {}); }}
+                  className="h-full w-full object-contain"
+                />
+              ) : reel.thumbnail_url ? (
+                <img src={reel.thumbnail_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
+              ) : null}
               {reel.caption && <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-16 text-sm">{reel.caption}</p>}
             </section>
           ))}

@@ -32,6 +32,7 @@ export default function ProfilePostsViewer({
   const { user } = useAuth();
   const { muted } = useMute();
   const listRef = useRef<HTMLDivElement>(null);
+  const videoRefs = useRef<Map<number, HTMLVideoElement>>(new Map());
   const [activeIndex, setActiveIndex] = useState(0);
   const [liked, setLiked] = useState(false);
   const [likes, setLikes] = useState(0);
@@ -102,6 +103,16 @@ export default function ProfilePostsViewer({
     }
   };
 
+  // `autoPlay` only works when a <video> first mounts, so posts opened further down never started: drive playback here.
+  useEffect(() => {
+    if (!open) return;
+    videoRefs.current.forEach((video, index) => {
+      if (index !== activeIndex) { video.pause(); return; }
+      video.muted = muted;
+      void video.play().catch(() => { video.muted = true; void video.play().catch(() => {}); });
+    });
+  }, [open, activeIndex, muted, posts.length]);
+
   return (
     <>
       <Dialog open={open && posts.length > 0} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -123,7 +134,11 @@ export default function ProfilePostsViewer({
             {posts.map((post, index) => (
               <section key={post.id} className="relative flex h-dvh snap-start items-center justify-center bg-black">
                 {post.media_type === "video" && post.media_url ? (
-                  <video src={post.media_url} poster={post.thumbnail_url || undefined} autoPlay={index === activeIndex} loop playsInline {...INLINE_VIDEO_ATTRS} muted={muted || index !== activeIndex} preload={index === activeIndex ? "auto" : "metadata"} className="h-full w-full object-contain" />
+                  Math.abs(index - activeIndex) <= 1 ? (
+                    <video ref={(el) => { if (el) videoRefs.current.set(index, el); else videoRefs.current.delete(index); }} src={post.media_url} poster={post.thumbnail_url || undefined} loop playsInline {...INLINE_VIDEO_ATTRS} muted={muted || index !== activeIndex} preload={index === activeIndex ? "auto" : "metadata"} onLoadedData={(event) => { if (index === activeIndex) void event.currentTarget.play().catch(() => {}); }} className="h-full w-full object-contain" />
+                  ) : post.thumbnail_url ? (
+                    <img src={post.thumbnail_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
+                  ) : null
                 ) : post.media_url ? (
                   <img src={post.media_url} alt={post.caption ? `Post by ${username || "user"}: ${post.caption}` : `Post by ${username || "user"}`} className="max-h-full max-w-full object-contain" />
                 ) : (

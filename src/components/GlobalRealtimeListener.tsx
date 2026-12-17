@@ -99,7 +99,11 @@ const GlobalRealtimeListener = () => {
       else setRing(null);
     };
     void refreshRings();
-    const ringPoll = setInterval(refreshRings, 5000);
+    // Realtime delivers rings instantly; this poll is only a safety net, so skip it while the app is in the background
+    // and catch up as soon as it is shown again. A ring lasts 45s, so 15s still never misses one.
+    const ringPoll = setInterval(() => { if (document.visibilityState === "visible") void refreshRings(); }, 15000);
+    const onShown = () => { if (document.visibilityState === "visible") void refreshRings(); };
+    document.addEventListener("visibilitychange", onShown);
 
     const inbox = supabase
       .channel(`inbox-${user.id}`)
@@ -167,6 +171,7 @@ const GlobalRealtimeListener = () => {
 
     return () => {
       clearInterval(ringPoll);
+      document.removeEventListener("visibilitychange", onShown);
       supabase.removeChannel(calls);
       supabase.removeChannel(inbox);
       supabase.removeChannel(updates);
