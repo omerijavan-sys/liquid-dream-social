@@ -40,7 +40,7 @@ import { countReelView } from "@/utils/reelViews";
 import FilterStrip from "@/components/FilterStrip";
 import { bakeVideoFilter, compressVideo } from "@/utils/bakeVideo";
 import { bakeMusic, markBaked, songUrl } from "@/utils/bakeMusic";
-import { downloadWithWatermark, savedWhere } from "@/utils/watermark";
+import { downloadMedia, runDownload } from "@/utils/download";
 import { captureVideoThumb } from "@/utils/videoThumb";
 import { uploadVideoCover } from "@/utils/videoThumb";
 import { suggestCaptions } from "@/utils/aiCaption";
@@ -381,16 +381,10 @@ const ReelsPage = () => {
     toast.info("Uploading in the background — keep browsing");
   };
 
-  const downloadReel = async (reel: any) => {
+  const downloadReel = (reel: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!reel.allow_download && reel.user_id !== user?.id) { toast.error("The creator turned off downloads"); return; }
-    // Downloads carry a PrimeGram watermark with the creator's @username, like Instagram.
-    const t = toast.loading("Adding the watermark… 0%");
-    try {
-      const name = reel.profile?.username || reel.profile?.display_name || "";
-      const where = await downloadWithWatermark(reel.video_url, "video", name, `primegram-reel-${reel.id.slice(0, 8)}`,
-        (p) => toast.loading(`Adding the watermark… ${p}%`, { id: t }));
-      toast.success(savedWhere(where), { id: t });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Couldn't download this reel", { id: t }); }
+    // The original file is saved as-is. "Downloading…" shows briefly, then the save finishes in the background.
+    runDownload(() => downloadMedia(reel.video_url, "video", `primegram-reel-${reel.id.slice(0, 8)}`), "Couldn't download this reel");
   };
 
   const [reportReelId, setReportReelId] = useState<string | undefined>();
