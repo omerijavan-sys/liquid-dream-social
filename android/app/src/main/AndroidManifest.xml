@@ -54,6 +54,7 @@
                 <data android:host="primegramx.co.ke" />
                 <data android:host="www.primegramx.co.ke" />
                 <data android:path="/" />
+                <data android:pathPrefix="/post/" />
                 <data android:pathPrefix="/reels" />
                 <data android:pathPrefix="/profile/" />
                 <data android:pathPrefix="/invite/" />
