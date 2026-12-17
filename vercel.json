@@ -21,6 +21,36 @@
       "destination": "/api/invite?code=:code"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "post",
+          "value": "(?<id>[0-9a-fA-F-]{36})"
+        }
+      ],
+      "destination": "/api/share?kind=post&id=:id"
+    },
+    {
+      "source": "/reels",
+      "has": [
+        {
+          "type": "query",
+          "key": "r",
+          "value": "(?<id>[0-9a-fA-F-]{36})"
+        }
+      ],
+      "destination": "/api/share?kind=reel&id=:id"
+    },
+    {
+      "source": "/profile/:userId",
+      "destination": "/api/share?kind=profile&id=:userId"
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api/assetlinks"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -17,6 +17,7 @@ import AuroraVoiceHost from "@/components/AuroraVoiceHost";
 import ReferralClaimer from "@/features/referrals/ReferralClaimer";
 import ShareReceiver from "@/features/connect/ShareReceiver";
 import BackButtonHandler from "@/components/BackButtonHandler";
+import DeepLinkHandler from "@/features/links/DeepLinkHandler";
 import NativeAuthBridge from "@/components/NativeAuthBridge";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
@@ -153,6 +154,7 @@ const MainApp = () => (
         <LoginRecorder />
         <QuietHoursSync />
         <NativeAuthBridge />
+        <DeepLinkHandler />
         <BackButtonHandler />
         <NativeMediaPicker />
         <PostMusicGuard />
