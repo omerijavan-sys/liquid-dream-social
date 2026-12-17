@@ -6,6 +6,7 @@ import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/com
 import { motion, AnimatePresence } from "framer-motion";
 import { BarChart3, ArrowLeft, BadgeCheck, Moon, Lock, Bell, HelpCircle, LogOut, ChevronRight, User, Shield, Palette, Sun, Users, WalletCards, Heart, Music2, Fingerprint, Disc3, Sparkles, Search, Ban, Bookmark, Archive, Activity, Clock, Star, BellOff, MessageCircle, AtSign, MessageSquareWarning, EyeOff, HeartOff, Download, Accessibility, Signal, Info, FileText, UserPlus, Rocket, CircleUserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import NotificationPrefsPanel from "@/features/notifications/NotificationPrefsPanel";
 import { ArchivePanel, DownloadDataPanel, HiddenWordsPanel, LikeCountsPanel, PeopleListPanel, TagsPanel, TimeManagementPanel, YourActivityPanel } from "@/features/settings/InstagramPanels";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -366,6 +367,7 @@ const SettingsPage = () => {
                 >Send test</button>
               </div>
             </div>
+            <NotificationPrefsPanel />
             {Object.entries(notifToggles).map(([key, val]) => (
               <div key={key} className="liquid-glass rounded-2xl p-4 flex items-center justify-between relative z-10">
                 <span className="text-sm text-foreground capitalize">{key.replace(/([A-Z])/g, " $1")} Notifications</span>

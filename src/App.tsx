@@ -1,5 +1,6 @@
 import RouteSeo from "./components/RouteSeo";
 import ServiceStatusGate from "@/components/ServiceStatusGate";
+import QuietHoursSync from "./features/notifications/QuietHoursSync";
 import AppealsPage from "./features/safety/AppealsPage";
 import BanGate from "./components/BanGate";
 import MfaGate from "./features/security/MfaGate";
@@ -150,6 +151,7 @@ const MainApp = () => (
         <BanGate />
         <MfaGate />
         <LoginRecorder />
+        <QuietHoursSync />
         <NativeAuthBridge />
         <BackButtonHandler />
         <NativeMediaPicker />

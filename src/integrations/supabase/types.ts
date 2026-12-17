@@ -1225,6 +1225,12 @@ export type Database = {
         }
         Relationships: []
       }
+      notification_prefs: {
+        Row: { user_id: string; muted: string[]; quiet_on: boolean; quiet_from: number; quiet_to: number; calls_in_quiet: boolean; updated_at: string }
+        Insert: { user_id: string; muted?: string[]; quiet_on?: boolean; quiet_from?: number; quiet_to?: number; calls_in_quiet?: boolean; updated_at?: string }
+        Update: { user_id?: string; muted?: string[]; quiet_on?: boolean; quiet_from?: number; quiet_to?: number; calls_in_quiet?: boolean; updated_at?: string }
+        Relationships: []
+      }
       post_tags: {
         Row: {
           created_at: string
