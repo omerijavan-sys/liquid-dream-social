@@ -362,44 +362,58 @@ export const TimeManagementPanel = () => {
   );
 };
 
-/** Tags and mentions: who can tag you, and posts you're tagged in. */
+/** Tags and mentions: who can tag you, whether tags need your OK, and posts you're tagged in. */
 export const TagsPanel = () => {
   const { user } = useAuth();
   const [allow, setAllow] = useState(true);
-  const [tagged, setTagged] = useState<{ post_id: string; caption: string | null }[]>([]);
+  const [approve, setApprove] = useState(false);
+  const [tagged, setTagged] = useState<{ post_id: string; caption: string | null; approved: boolean }[]>([]);
+  const tbl = (t: string) => (supabase.from as unknown as (t: string) => any)(t); // eslint-disable-line @typescript-eslint/no-explicit-any
   useEffect(() => {
     if (!user) return;
-    void supabase.from("user_settings").select("allow_tags").eq("user_id", user.id).maybeSingle().then(({ data }) => setAllow(data?.allow_tags ?? true));
+    void tbl("user_settings").select("allow_tags, approve_tags").eq("user_id", user.id).maybeSingle().then(({ data }: { data: { allow_tags?: boolean; approve_tags?: boolean } | null }) => { setAllow(data?.allow_tags ?? true); setApprove(data?.approve_tags ?? false); });
     void (async () => {
-      const { data } = await supabase.from("post_tags").select("post_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
-      const ids = (data ?? []).map((d) => d.post_id);
+      const { data } = await tbl("post_tags").select("post_id, approved").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
+      const rows = (data ?? []) as { post_id: string; approved: boolean }[];
+      const ids = rows.map((d) => d.post_id);
       const { data: p } = ids.length ? await supabase.from("posts").select("id, caption").in("id", ids) : { data: [] };
-      setTagged((p ?? []).map((x) => ({ post_id: x.id, caption: x.caption })));
+      const ok = new Map(rows.map((r) => [r.post_id, r.approved]));
+      setTagged((p ?? []).map((x) => ({ post_id: x.id, caption: x.caption, approved: ok.get(x.id) ?? true })));
     })();
   }, [user]);
-  const toggle = async (v: boolean) => {
+  const save = async (patch: { allow_tags?: boolean; approve_tags?: boolean }, undo: () => void) => {
     if (!user) return;
-    setAllow(v);
-    const { error } = await supabase.from("user_settings").upsert({ user_id: user.id, allow_tags: v, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-    if (error) { setAllow(!v); toast.error("Couldn't save"); }
+    const { error } = await tbl("user_settings").upsert({ user_id: user.id, ...patch, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) { undo(); toast.error("Couldn't save"); }
   };
+  const toggle = (v: boolean) => { setAllow(v); void save({ allow_tags: v }, () => setAllow(!v)); };
+  const toggleApprove = (v: boolean) => { setApprove(v); void save({ approve_tags: v }, () => setApprove(!v)); };
   const untag = async (postId: string) => {
     if (!user) return;
     const { error } = await supabase.from("post_tags").delete().eq("post_id", postId).eq("user_id", user.id);
     if (error) toast.error("Couldn't remove the tag"); else setTagged((cur) => cur.filter((t) => t.post_id !== postId));
   };
+  const accept = async (postId: string) => {
+    const { error } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ error: unknown }>)("approve_tag", { _post: postId });
+    if (error) toast.error("Couldn't approve the tag"); else setTagged((cur) => cur.map((t) => (t.post_id === postId ? { ...t, approved: true } : t)));
+  };
   return (
     <div className="space-y-3">
       <div className={`${card} flex items-center justify-between gap-3`}>
         <span><span className="block text-sm font-semibold text-foreground">Allow tags from everyone</span><span className="block text-xs text-muted-foreground">When off, only people you follow can tag you. People you've blocked can never tag you.</span></span>
-        <Switch checked={allow} onCheckedChange={(v) => void toggle(v)} aria-label="Allow tags from everyone" />
+        <Switch checked={allow} onCheckedChange={toggle} aria-label="Allow tags from everyone" />
+      </div>
+      <div className={`${card} flex items-center justify-between gap-3`}>
+        <span><span className="block text-sm font-semibold text-foreground">Approve tags first</span><span className="block text-xs text-muted-foreground">New tags stay hidden from your profile until you approve them.</span></span>
+        <Switch checked={approve} onCheckedChange={toggleApprove} aria-label="Approve tags first" />
       </div>
       <div className={card}>
         <p className="mb-2 text-sm font-semibold text-foreground">Posts you're tagged in</p>
         {tagged.length === 0 ? <p className="text-sm text-muted-foreground">You're not tagged in any posts.</p> : tagged.map((t) => (
           <div key={t.post_id} className="flex items-center gap-3 border-t border-white/10 py-2 first:border-0">
-            <p className="min-w-0 flex-1 truncate text-sm text-foreground">{t.caption || "Post"}</p>
-            <Button size="sm" variant="secondary" onClick={() => void untag(t.post_id)}>Remove me</Button>
+            <p className="min-w-0 flex-1 truncate text-sm text-foreground">{t.caption || "Post"}{!t.approved && <span className="ml-2 text-xs text-amber-400">Waiting for you</span>}</p>
+            {!t.approved && <Button size="sm" onClick={() => void accept(t.post_id)}>Approve</Button>}
+            <Button size="sm" variant="secondary" onClick={() => void untag(t.post_id)}>{t.approved ? "Remove me" : "Decline"}</Button>
           </div>
         ))}
       </div>
