@@ -20,6 +20,7 @@ import { ArrowLeft, Film, Sparkles, BarChart3, BadgeDollarSign, Eye, Grid3X3, Lo
 import ProfileActionsMenu from "@/components/ProfileActionsMenu";
 import RichText from "@/components/RichText";
 import ProfileCover from "@/components/ProfileCover";
+import { VIDEO_COVER_LEVEL } from "@/features/profile/videoCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import SuggestedPeople from "@/components/SuggestedPeople";
 import StoryHighlights from "@/features/stories/StoryHighlights";
@@ -45,6 +46,8 @@ type Profile = {
   bio: string | null;
   avatar_url: string | null;
   cover_url?: string | null;
+  cover_video_url?: string | null;
+  cover_video_poster?: string | null;
   is_verified: boolean | null;
   email_verified?: boolean | null;
   phone_verified?: boolean | null;
@@ -181,7 +184,7 @@ const PublicProfilePage = () => {
       const [profileRes, postsRes, followersRes, followingRes, followState, privateRes, followsYouRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("user_id,username,display_name,bio,avatar_url,cover_url,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified,profile_accent,profile_ring,profile_song,contact_email,contact_phone,links" as "user_id")
+          .select("user_id,username,display_name,bio,avatar_url,cover_url,cover_video_url,cover_video_poster,is_verified,is_official,badge,premium_tier,premium_until,email_verified,phone_verified,profile_accent,profile_ring,profile_song,contact_email,contact_phone,links" as "user_id")
           .eq("user_id", userId)
           .maybeSingle(),
         supabase
@@ -271,8 +274,8 @@ const PublicProfilePage = () => {
           <p className="py-16 text-center text-sm text-muted-foreground">This profile is unavailable.</p>
         ) : (
           <>
-            <section className="relative p-5" style={profile.cover_url ? { paddingTop: 130 } : undefined}>
-              <ProfileCover url={profile.cover_url} />
+            <section className="relative p-5" style={profile.cover_url || (perkLevel >= VIDEO_COVER_LEVEL && profile.cover_video_url) ? { paddingTop: 130 } : undefined}>
+              <ProfileCover url={profile.cover_url} videoUrl={perkLevel >= VIDEO_COVER_LEVEL ? profile.cover_video_url : null} posterUrl={profile.cover_video_poster} />
               <div className="relative z-10 flex items-center gap-5">
                 <button type="button" onClick={() => setAvatarOpen(true)} aria-label="View profile picture" className="depth-press shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
 <PremiumRing ring={profile.profile_ring} level={perkLevel}>
