@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Scissors, VolumeX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Move, Scissors, VolumeX, ZoomIn } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   MAX_COVER_SECONDS, clampCoverRange, fmtSeconds, frameAt, initialCoverRange, loadVideo, posterOf, trimCoverClip,
-  CoverTrimError, type CoverRange,
+  CoverTrimError, cropIsWholeFrame, evenCrop, type CoverRange,
 } from "./videoCover";
+import { MAX_ZOOM, MIN_ZOOM, centeredView, clampView, cropRect, zoomView, type CropView } from "./cropMath";
 
 type Props = {
   /** The video the person just picked. Nothing is shown while this is null. */
@@ -31,10 +32,18 @@ export default function VideoCoverDialog({ file, onCancel, onDone }: Props) {
   const rangeRef = useRef(range);
   rangeRef.current = range;
 
+  // Framing: the clip is cropped to the same 16:9 banner as a cover photo. Drag to move, pinch or slide to zoom.
+  const frameW = Math.min(336, (typeof window === "undefined" ? 400 : window.innerWidth) - 48);
+  const frame = useMemo(() => ({ w: frameW, h: (frameW * 9) / 16 }), [frameW]);
+  const [vid, setVid] = useState<{ w: number; h: number } | null>(null);
+  const [view, setView] = useState<CropView>({ zoom: 1, x: 0, y: 0 });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; zoom: number } | null>(null);
+
   useEffect(() => {
-    if (!file) { setUrl(null); setDuration(0); setThumbs([]); setFailed(null); setBusy(null); return; }
+    if (!file) { setUrl(null); setDuration(0); setThumbs([]); setFailed(null); setBusy(null); setVid(null); return; }
     const u = URL.createObjectURL(file);
-    setUrl(u); setDuration(0); setThumbs([]); setFailed(null);
+    setUrl(u); setDuration(0); setThumbs([]); setFailed(null); setVid(null);
     return () => URL.revokeObjectURL(u);
   }, [file]);
 
@@ -61,9 +70,34 @@ export default function VideoCoverDialog({ file, onCancel, onDone }: Props) {
   const onMeta = (e: React.SyntheticEvent<HTMLVideoElement>) => {
     const d = e.currentTarget.duration;
     if (!Number.isFinite(d) || d <= 0) { setFailed("This video couldn't be opened. Try a different one."); return; }
+    const size = { w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight };
+    if (size.w && size.h) { setVid(size); setView(centeredView(size, frame)); }
     setDuration(d);
     setRange(initialCoverRange(d));
   };
+
+  const panMove = (e: React.PointerEvent) => {
+    if (!vid || busy || !pointers.current.has(e.pointerId)) return;
+    const prev = pointers.current.get(e.pointerId)!;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2 && pinch.current) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.current.dist > 0) setView((v) => zoomView(vid, frame, v, pinch.current!.zoom * (dist / pinch.current!.dist)));
+      return;
+    }
+    setView((v) => clampView(vid, frame, { ...v, x: v.x + (e.clientX - prev.x), y: v.y + (e.clientY - prev.y) }));
+  };
+  const panDown = (e: React.PointerEvent) => {
+    if (busy) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.zoom };
+    }
+  };
+  const panUp = (e: React.PointerEvent) => { pointers.current.delete(e.pointerId); if (pointers.current.size < 2) pinch.current = null; };
 
   // Loop just the chosen part in the preview.
   const onTime = (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -113,7 +147,9 @@ export default function VideoCoverDialog({ file, onCancel, onDone }: Props) {
     setBusy("Cutting your clip… 0%"); setFailed(null);
     videoRef.current?.pause();
     try {
-      const clip = await trimCoverClip(file, range, (p) => setBusy(`Cutting your clip… ${p}%`));
+      const rect = vid ? evenCrop(cropRect(vid, frame, view), vid) : undefined;
+      const crop = rect && vid ? { rect, whole: cropIsWholeFrame(rect, vid) } : undefined;
+      const clip = await trimCoverClip(file, range, (p) => setBusy(`Cutting your clip… ${p}%`), crop);
       setBusy("Getting a still for slow connections…");
       const poster = await posterOf(clip);
       setBusy("Uploading…");
@@ -125,6 +161,7 @@ export default function VideoCoverDialog({ file, onCancel, onDone }: Props) {
     }
   };
 
+  const scale = vid ? Math.max(frame.w / vid.w, frame.h / vid.h) * view.zoom : 1;
   const pct = (t: number) => (duration ? (t / duration) * 100 : 0);
   const len = range.end - range.start;
 
@@ -133,21 +170,39 @@ export default function VideoCoverDialog({ file, onCancel, onDone }: Props) {
       <DialogContent className="max-w-sm border-white/10 bg-[#0b0c10]/90 text-white backdrop-blur-2xl">
         <DialogTitle>Choose your video cover</DialogTitle>
         <DialogDescription className="text-white/60">
-          Drag the frame to pick up to {MAX_COVER_SECONDS} seconds. It loops without sound behind your profile, and everyone who visits sees it.
+          Drag the picture to frame it, then drag the bar below to pick up to {MAX_COVER_SECONDS} seconds. It loops without sound behind your profile, and everyone who visits sees it.
         </DialogDescription>
 
-        <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black ring-2 ring-white/20">
+        <div
+          role="img" aria-label="Cover preview. Drag to move the video inside the frame."
+          data-testid="video-crop-frame"
+          onPointerDown={panDown} onPointerMove={panMove} onPointerUp={panUp} onPointerCancel={panUp}
+          onWheel={(e) => { if (vid && !busy) setView((v) => zoomView(vid, frame, v, v.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); }}
+          className="relative mx-auto touch-none select-none overflow-hidden rounded-xl bg-black ring-2 ring-white/20 cursor-grab active:cursor-grabbing"
+          style={{ width: frame.w, height: frame.h }}
+        >
           {url && (
             <video
               ref={videoRef} src={url} muted playsInline autoPlay preload="auto" disablePictureInPicture
               onLoadedMetadata={onMeta} onTimeUpdate={onTime} onError={() => setFailed("This video couldn't be opened. Try a different one.")}
-              className="h-full w-full object-cover"
+              className="pointer-events-none absolute left-0 top-0 max-w-none"
+              style={vid ? { width: vid.w * scale, height: vid.h * scale, transform: `translate(${view.x}px, ${view.y}px)` } : { width: "100%", height: "100%", objectFit: "cover" }}
             />
           )}
+          {vid && <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md"><Move className="size-3" />Drag to frame</span>}
           {!duration && !failed && <Loader2 className="absolute inset-0 m-auto size-6 animate-spin text-white/70" />}
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md"><VolumeX className="size-3" />Plays muted</span>
           {duration > 0 && <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-md">{len.toFixed(1)}s</span>}
         </div>
+
+        <label className="flex items-center gap-3 text-xs text-white/70">
+          <ZoomIn className="size-4 shrink-0" aria-hidden />
+          <input
+            type="range" aria-label="Zoom" min={MIN_ZOOM} max={MAX_ZOOM} step={0.01} value={view.zoom} disabled={!vid || !!busy}
+            onChange={(e) => vid && setView((v) => zoomView(vid, frame, v, Number(e.target.value)))}
+            className="w-full accent-amber-300"
+          />
+        </label>
 
         {/* Timeline: stills along the video, with the chosen part framed. */}
         <div
