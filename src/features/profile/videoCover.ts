@@ -64,6 +64,22 @@ export function coverOutputSize(w: number, h: number): { width: number; height: 
   return { width: even(w), height: even(h) };
 }
 
+export type CoverCrop = { left: number; top: number; width: number; height: number };
+
+/** Turns the cropper's frame position into a whole-pixel, even-sized crop inside the video (display pixels). */
+export function evenCrop(r: { sx: number; sy: number; sw: number; sh: number }, video: { w: number; h: number }): CoverCrop {
+  const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
+  const width = Math.min(even(r.sw), even(video.w));
+  const height = Math.min(even(r.sh), even(video.h));
+  const left = Math.min(Math.max(0, Math.round(r.sx)), video.w - width);
+  const top = Math.min(Math.max(0, Math.round(r.sy)), video.h - height);
+  return { left, top, width, height };
+}
+
+/** True when the crop keeps (almost) the whole picture, so a device that can't crop can still use the video as it is. */
+export const cropIsWholeFrame = (c: CoverCrop | undefined, video: { w: number; h: number }) =>
+  !c || (c.width >= video.w * 0.98 && c.height >= video.h * 0.98);
+
 export class CoverTrimError extends Error {}
 
 /**
@@ -71,13 +87,13 @@ export class CoverTrimError extends Error {}
  * Uses the phone's own encoder (WebCodecs). On a device that can't do that, a video that is already
  * short and small enough is used as it is; anything else gets a clear error.
  */
-export async function trimCoverClip(file: File, range: CoverRange, onProgress?: (pct: number) => void): Promise<File> {
+export async function trimCoverClip(file: File, range: CoverRange, onProgress?: (pct: number) => void, crop?: { rect: CoverCrop; whole: boolean }): Promise<File> {
   const len = range.end - range.start;
   if (!(len > 0) || len > MAX_COVER_SECONDS + 0.05) throw new CoverTrimError(`Pick up to ${MAX_COVER_SECONDS} seconds`);
   const asIs = () => {
     // Already a short, small MP4/WebM that starts where they chose: nothing to cut.
-    if (range.start < 0.1 && file.size <= MAX_COVER_BYTES && /^video\/(mp4|webm)$/.test(file.type)) return file;
-    throw new CoverTrimError("This device can't cut videos. Update the app or your browser, or pick a clip that's already 10 seconds or shorter.");
+    if (range.start < 0.1 && (!crop || crop.whole) && file.size <= MAX_COVER_BYTES && /^video\/(mp4|webm)$/.test(file.type)) return file;
+    throw new CoverTrimError("This device can't cut videos. Update the app or your browser, or pick a clip that's already 10 seconds or shorter and leave it uncropped.");
   };
   if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return asIs();
 
@@ -85,13 +101,13 @@ export async function trimCoverClip(file: File, range: CoverRange, onProgress?: 
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack();
   if (!track) throw new CoverTrimError("This file has no video in it");
-  const { width } = coverOutputSize(track.displayWidth, track.displayHeight);
+  const { width } = crop ? coverOutputSize(crop.rect.width, crop.rect.height) : coverOutputSize(track.displayWidth, track.displayHeight);
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   const conversion = await Conversion.init({
     input, output,
     tracks: "primary",
     trim: { start: range.start, end: range.end },
-    video: { width, codec: "avc", quality: QUALITY_MEDIUM, frameRate: COVER_FPS },
+    video: { width, codec: "avc", quality: QUALITY_MEDIUM, frameRate: COVER_FPS, ...(crop && !crop.whole ? { crop: crop.rect } : {}) },
     audio: { discard: true },
     showWarnings: false,
   });
