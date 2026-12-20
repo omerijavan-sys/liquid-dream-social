@@ -455,6 +455,37 @@ video[controls]::-webkit-media-controls-panel { display: flex !important; }
 .aura-glow { animation: auraPulse 2.6s ease-in-out infinite; }
 .aura-glow-icon { filter: drop-shadow(0 0 6px rgba(251,191,36,.9)); animation: auraPulse 2.6s ease-in-out infinite; }
 
+/* Aura points in the profile stats row: a glass pill with a spinning rim in the Aura level's colours and a shimmering
+   number. Only transform and background-position animate, so it stays light on phones. */
+.aura-stat {
+  position: relative; display: inline-flex; padding: 1.5px; border-radius: 9999px; overflow: hidden; isolation: isolate;
+  box-shadow: 0 0 12px var(--aura-glow), 0 0 26px -6px var(--aura-glow);
+}
+.aura-stat::before {
+  content: ""; position: absolute; inset: -150% -40%; z-index: -1;
+  background: conic-gradient(from 0deg, var(--aura-a), var(--aura-b), transparent 30%, var(--aura-a) 50%, var(--aura-b), transparent 80%, var(--aura-a));
+  animation: auraStatSpin var(--aura-speed, 4s) linear infinite;
+}
+.aura-stat--hot { animation: auraPulse 2.6s ease-in-out infinite; }
+.aura-stat__core {
+  position: relative; display: inline-flex; align-items: center; border-radius: 9999px; padding: 0 8px; min-width: 2.25rem; justify-content: center;
+  background: linear-gradient(160deg, rgba(30,27,46,.92), rgba(8,9,13,.9));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.28), inset 0 -4px 8px rgba(255,255,255,.04);
+}
+.aura-stat__spark { width: 8px; height: 8px; fill: var(--aura-b); filter: drop-shadow(0 0 3px var(--aura-a)); animation: auraStatTwinkle 2.2s ease-in-out infinite; }
+.aura-stat__num {
+  font-weight: 800; line-height: 1.5rem; font-variant-numeric: tabular-nums; color: transparent;
+  background: linear-gradient(90deg, var(--aura-a), #fff 45%, var(--aura-b) 55%, var(--aura-a)); background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: auraStatShimmer 3.6s ease-in-out infinite;
+}
+@keyframes auraStatSpin { to { transform: rotate(360deg); } }
+@keyframes auraStatShimmer { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+@keyframes auraStatTwinkle { 0%, 100% { opacity: .55; transform: scale(.8) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .aura-stat::before, .aura-stat--hot, .aura-stat__spark, .aura-stat__num { animation: none; }
+  .aura-stat__num { background-position: 50% 0; }
+}
+
 
 /* iOS-style liquid glass for controls that sit over playing video. No backdrop-filter on purpose (it drops frames on phones):
    the glass look comes from a translucent gradient, a bright rim, an inner top highlight and a soft shadow. */
