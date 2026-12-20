@@ -192,7 +192,7 @@ export const AuraDialog = ({ userId, open, onOpenChange }: { userId: string; ope
                 </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">Posts earn {AURA.like} aura per like, reels {AURA.reelLike}; every comment is {AURA.comment} and every viewer is {AURA.view}. Aura can also be bought in Boost Aura packs. When your aura levels up, your profile picture glows.</p>
+            <p className="text-xs text-muted-foreground">Posts earn {AURA.like} aura per like, reels {AURA.reelLike}; each person who comments adds {AURA.comment} and every viewer adds {AURA.view}. Only other people count: your own likes, views and comments earn nothing, and new accounts start counting after their first day. Aura can also be bought in Boost Aura packs. When your aura levels up, your profile picture glows.</p>
             <div className="space-y-2">
               {ranked.length === 0 && <p className="text-sm text-muted-foreground">No posts yet. Post something to start earning aura.</p>}
               {ranked.map((p, i) => (
