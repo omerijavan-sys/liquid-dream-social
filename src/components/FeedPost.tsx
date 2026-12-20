@@ -70,6 +70,8 @@ interface FeedPostProps {
   mediaItems?: CarouselItem[] | null;
   altText?: string | null;
   pinned?: boolean;
+  /** Shown because its owner paid to boost it: a small "Boosted" label (or "Trending" for a Trending boost). */
+  boosted?: "starter" | "explore" | "trending" | string | null;
   /** Posted as a group by one of its admins: the group leads the header, the admin is named underneath. */
   group?: { id: string; name: string; avatar_url: string | null; is_verified?: boolean } | null;
   /** The creator allows downloads (their own posts can always be downloaded). */
@@ -87,7 +89,7 @@ const Avatar = ({ avatar, username, size = "w-9 h-9 text-sm" }: { avatar: string
     <div className={`${size} rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-semibold`}>{avatar}</div>
   );
 
-const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false, group = null, allowDownload = true }: FeedPostProps) => {
+const FeedPost = ({ image, poster, mediaType = "image", username, avatar, caption, likes, comments, timeAgo, index, autoPlay = true, postId, isVerified, isOfficial, badge, premiumUntil, premiumTier, authorId, music, views = 0, mediaItems, allowComments = true, hideLikes = false, location = null, altText = null, pinned = false, group = null, allowDownload = true, boosted = null }: FeedPostProps) => {
   const { user: authUser } = useAuth();
   const coverImg = poster || undefined;
   const navigate = useNavigate();
@@ -382,6 +384,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             </button>
             {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
           </div>
+          {boosted && <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{boosted === "trending" ? "Trending" : "Boosted"}</span>}
           {isPinned && <Pin className="h-4 w-4 rotate-45 text-muted-foreground" aria-label="Pinned" />}
           {products.length > 0 && (
             <button type="button" onClick={() => setShopOpen(true)} aria-label={`View ${products.length} products`} className="depth-press flex h-8 items-center gap-1 rounded-full bg-primary/15 px-2.5 text-xs font-semibold text-primary">
