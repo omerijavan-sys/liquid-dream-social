@@ -45,7 +45,7 @@
                 <data android:scheme="com.primegram.app" android:host="auth-callback" />
             </intent-filter>
 
-            <!-- Web links: primegramx.co.ke posts, reels, profiles and invites open in the app (verified through /.well-known/assetlinks.json) -->
+            <!-- Web links: primegramx.co.ke posts, reels, profiles, invites and app sign-in approvals open in the app (verified through /.well-known/assetlinks.json) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -58,6 +58,8 @@
                 <data android:pathPrefix="/reels" />
                 <data android:pathPrefix="/profile/" />
                 <data android:pathPrefix="/invite/" />
+                <!-- Aurora apps' "Continue with Primegram" opens the sign-in approval here, where the person is already signed in -->
+                <data android:path="/connect" />
             </intent-filter>
 
         </activity>
