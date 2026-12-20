@@ -30,6 +30,8 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import VerificationBadges from "@/components/VerificationBadges";
 import ProfileCover from "@/components/ProfileCover";
 import ImageCropDialog from "@/features/profile/ImageCropDialog";
+import VideoCoverDialog from "@/features/profile/VideoCoverDialog";
+import { VIDEO_COVER_LEVEL } from "@/features/profile/videoCover";
 import FollowListDialog, { FollowButton } from "@/components/FollowListDialog";
 import StoryHighlights from "@/features/stories/StoryHighlights";
 import { PremiumRing, ProfileSongPill, accentOf, type ProfileSong } from "@/components/ProfilePerks";
@@ -44,6 +46,8 @@ interface Profile {
   bio: string | null;
   avatar_url: string | null;
   cover_url?: string | null;
+  cover_video_url?: string | null;
+  cover_video_poster?: string | null;
   is_verified?: boolean | null;
   email_verified?: boolean | null;
   phone_verified?: boolean | null;
@@ -148,7 +152,7 @@ const ProfilePage = () => {
     const fetchData = async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, username, bio, avatar_url, cover_url, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified, profile_accent, profile_ring, profile_song, links" as "display_name")
+        .select("display_name, username, bio, avatar_url, cover_url, cover_video_url, cover_video_poster, is_verified, is_official, badge, premium_tier, premium_until, email_verified, phone_verified, profile_accent, profile_ring, profile_song, links" as "display_name")
         .eq("user_id", user.id)
         .single();
       if (data) setProfile(data as unknown as Profile);
@@ -237,6 +241,44 @@ const ProfilePage = () => {
     } catch (err: any) { toast.error(err.message || "Failed to upload cover"); }
   };
 
+  // Video cover (Premium Pro and up): the picked video opens the trimmer; only the chosen clip is uploaded.
+  const [coverVideoFile, setCoverVideoFile] = useState<File | null>(null);
+  const canVideoCover = myLevel >= VIDEO_COVER_LEVEL;
+  const showVideoCover = canVideoCover && !!profile?.cover_video_url;
+  const uploadVideoCover = async (clip: File, poster: File | null, report: (msg: string) => void) => {
+    if (!user) return;
+    const stamp = Date.now();
+    const clipPath = `${user.id}/cover_video_${stamp}.mp4`;
+    const { error: upErr } = await mediaStorage.upload(clipPath, clip, { contentType: "video/mp4", compressed: true, onProgress: report });
+    if (upErr) throw new Error(upErr.message);
+    let posterUrl: string | null = null;
+    if (poster) {
+      const posterPath = `${user.id}/cover_poster_${stamp}.jpg`;
+      const { error } = await mediaStorage.upload(posterPath, poster, { contentType: "image/jpeg", compressed: true });
+      if (!error) posterUrl = mediaStorage.getPublicUrl(posterPath).data.publicUrl;
+    }
+    const videoUrl = mediaStorage.getPublicUrl(clipPath).data.publicUrl;
+    const { data, error } = await supabase.from("profiles").update({ cover_video_url: videoUrl, cover_video_poster: posterUrl } as never)
+      .eq("user_id", user.id).select("cover_video_url").maybeSingle();
+    if (error) throw new Error(error.message);
+    // The server quietly keeps the old cover when the plan doesn't include video covers.
+    if ((data as { cover_video_url?: string | null } | null)?.cover_video_url !== videoUrl) {
+      setCoverVideoFile(null);
+      toast.error("Video covers come with Premium Pro");
+      return;
+    }
+    setProfile(prev => prev ? { ...prev, cover_video_url: videoUrl, cover_video_poster: posterUrl } : prev);
+    setCoverVideoFile(null);
+    toast.success("Video cover is live");
+  };
+  const removeVideoCover = async () => {
+    if (!user) return;
+    const { error } = await supabase.from("profiles").update({ cover_video_url: null, cover_video_poster: null } as never).eq("user_id", user.id);
+    if (error) { toast.error("Couldn't remove the video cover"); return; }
+    setProfile(prev => prev ? { ...prev, cover_video_url: null, cover_video_poster: null } : prev);
+    toast.success(profile?.cover_url ? "Back to your cover photo" : "Video cover removed");
+  };
+
   if (!user) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -265,8 +307,17 @@ const ProfilePage = () => {
       </div>
 
       <PullToRefresh onRefresh={() => { window.dispatchEvent(new Event("prime:posted")); window.dispatchEvent(new Event("prime:stories-changed")); return new Promise((r) => setTimeout(r, 700)); }}>
-      <div className="prime-profile-header relative px-3 pb-3 pt-4 md:px-5" style={profile?.cover_url ? { paddingTop: 120 } : undefined}>
-        <ProfileCover url={profile?.cover_url} onPick={(file) => setCropping({ kind: "cover", file })} />
+      <div className="prime-profile-header relative px-3 pb-3 pt-4 md:px-5" style={profile?.cover_url || showVideoCover ? { paddingTop: 120 } : undefined}>
+        <ProfileCover
+          url={profile?.cover_url}
+          videoUrl={showVideoCover ? profile?.cover_video_url : null}
+          posterUrl={profile?.cover_video_poster}
+          onPick={(file) => setCropping({ kind: "cover", file })}
+          onPickVideo={setCoverVideoFile}
+          videoAllowed={canVideoCover}
+          onLocked={() => { toast("Video covers come with Premium Pro"); navigate("/extreme"); }}
+          onRemoveVideo={() => void removeVideoCover()}
+        />
         <div className="relative z-10">
         <div className="mb-3 flex items-center gap-4">
           <div className="relative">
@@ -428,6 +479,7 @@ const ProfilePage = () => {
         onCancel={() => setCropping(null)}
         onDone={async (cropped) => { const kind = cropping?.kind; setCropping(null); if (kind === "cover") await uploadCover(cropped); else await uploadAvatar(cropped); }}
       />
+      <VideoCoverDialog file={coverVideoFile} onCancel={() => setCoverVideoFile(null)} onDone={uploadVideoCover} />
       <ProfileAvatarPreview open={avatarOpen} onOpenChange={setAvatarOpen} src={profile?.avatar_url} name={profile?.display_name || profile?.username} glowStyle={glow} />
       <ProfileReelsViewer
         open={selectedReelId !== null}

@@ -1559,6 +1559,8 @@ export type Database = {
           badge: string | null
           bio: string | null
           cover_url: string | null
+          cover_video_poster: string | null
+          cover_video_url: string | null
           created_at: string
           display_name: string | null
           id: string
@@ -1591,6 +1593,8 @@ export type Database = {
           badge?: string | null
           bio?: string | null
           cover_url?: string | null
+          cover_video_poster?: string | null
+          cover_video_url?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -1623,6 +1627,8 @@ export type Database = {
           badge?: string | null
           bio?: string | null
           cover_url?: string | null
+          cover_video_poster?: string | null
+          cover_video_url?: string | null
           created_at?: string
           display_name?: string | null
           id?: string

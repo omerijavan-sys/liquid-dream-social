@@ -30,6 +30,7 @@ export const TIERS: { id: TierId; name: string; price: number; tick: string; tic
       "Schedule posts up to 30 days ahead",
       "Insights: reach, likes, comments, profile visits and followers gained",
       "Links in your stories",
+      "Video profile cover: a 10-second clip that loops behind your profile",
       "HD uploads: sharper photos and videos",
       "3 free Starter boosts every month",
       "Colour-glass app icons",
