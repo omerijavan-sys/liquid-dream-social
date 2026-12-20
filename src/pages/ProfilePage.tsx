@@ -427,7 +427,7 @@ const ProfilePage = () => {
           ))}
         </div>
       )}
-      {tab === "aura" ? <AuraSection userId={user.id} /> : tab === "shop" ? <ShopTab userId={user.id} isOwner /> : shown.length === 0 ? (
+      {tab === "aura" ? <AuraSection userId={user.id} canBoost /> : tab === "shop" ? <ShopTab userId={user.id} isOwner /> : shown.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center px-6">
           <div className="w-16 h-16 rounded-3xl liquid-glass flex items-center justify-center mb-4">
             <Camera className="w-8 h-8 text-muted-foreground relative z-10" />

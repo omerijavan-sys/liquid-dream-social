@@ -24,6 +24,17 @@ const readHistory = (): string[] => { try { return JSON.parse(localStorage.getIt
 const featureUltra = <T extends Parameters<typeof levelOfProfile>[0]>(rows: T[]) =>
   rows.map((r, i) => ({ r, i, top: levelOfProfile(r) >= 4 ? 0 : 1 })).sort((a, b) => a.top - b.top || a.i - b.i).map(x => x.r);
 
+/** Posts boosted with Explore Top or Trending, best first, loaded through the normal privacy rules. */
+const exploreBoosts = async (): Promise<any[]> => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    const { data: picks } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: { post_id: string }[] | null }>)("active_boosts", { _placement: "explore", _limit: 6 });
+    if (!picks?.length) return [];
+    const { data } = await supabase.from("posts").select("*").in("id", picks.map((b) => b.post_id)).eq("is_adult", false);
+    const byId = new Map((data ?? []).map((r) => [r.id, r]));
+    return picks.map((b) => byId.get(b.post_id)).filter(Boolean);
+  } catch { return []; }
+};
+
 const SearchPage = () => {
   const [aiTerms, setAiTerms] = useState<string[]>([]);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
@@ -52,8 +63,13 @@ const SearchPage = () => {
       const level = user ? await syncSensitiveLevelFromAccount(user.id) : readSensitiveLevel();
       let qb = supabase.from("posts").select("*").neq("media_type", "story");
       if (readContentPrefs().safeSearch) qb = qb.eq("is_adult", false);
-      const { data } = await withSensitivityLimit(qb, level).order("created_at", { ascending: false }).limit(60);
-      setPostResults(await dropDeadMedia(data || [], postMediaUrls));
+      const [{ data }, boostedRows] = await Promise.all([
+        withSensitivityLimit(qb, level).order("created_at", { ascending: false }).limit(60),
+        exploreBoosts(),
+      ]);
+      // Explore and Trending boosts lead the Explore grid; the rest follows newest first.
+      const boostedIds = new Set(boostedRows.map((r) => r.id));
+      setPostResults(await dropDeadMedia([...boostedRows, ...(data || []).filter((r) => !boostedIds.has(r.id))], postMediaUrls));
     })();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 

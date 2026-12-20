@@ -1,6 +1,6 @@
 import HomeReelCard from "@/components/HomeReelCard";
 import { dropDeadMedia, postMediaUrls } from "@/lib/oldMedia";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, Fragment } from "react";
 import TopNavBar, { type FeedMode } from "@/components/TopNavBar";
 import GlassTabBar from "@/components/GlassTabBar";
 import { FeedSkeleton } from "@/components/PostSkeleton";
@@ -35,6 +35,30 @@ const getMutedPostIds = async (me: string): Promise<Set<string>> => {
   return new Set((data ?? []).filter((m) => m.mute_posts !== false).map((m) => m.muted_id));
 };
 
+/** Where paid post boosts sit in For you: before the 2nd, 6th and 11th post. */
+const BOOST_SLOTS = [1, 5, 10];
+const FEED_PROFILE_COLUMNS = "user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_tier, premium_until";
+
+/**
+ * Posts their owners paid to boost, ready for the For you feed (best boost first). The server picks boosts that are still
+ * running and that this person hasn't seen yet; the posts then load through the normal privacy rules.
+ */
+const fetchBoostedPosts = async (skipAuthor: (userId: string) => boolean): Promise<any[]> => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    const { data: picks } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: { post_id: string; tier: string }[] | null }>)("active_boosts", { _placement: "feed", _limit: BOOST_SLOTS.length });
+    if (!picks?.length) return [];
+    const tierOf = new Map(picks.map((b) => [b.post_id, b.tier]));
+    const { data: rows } = await supabase.from("posts").select("*").in("id", [...tierOf.keys()]);
+    const usable = (rows ?? []).filter((r) => !skipAuthor(r.user_id) && !(r as { group_id?: string | null }).group_id);
+    const live = await dropDeadMedia(usable, postMediaUrls);
+    if (!live.length) return [];
+    const { data: profiles } = await supabase.from("profiles").select(FEED_PROFILE_COLUMNS).in("user_id", [...new Set(live.map((r) => r.user_id))]);
+    const profileMap = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+    const byId = new Map(live.map((r) => [r.id, r]));
+    return picks.map((b) => byId.get(b.post_id)).filter(Boolean).map((r) => ({ ...r!, profile: profileMap.get(r!.user_id) || null, group: null, _boost: tierOf.get(r!.id) }));
+  } catch { return []; /* boosts are extra: the feed loads without them */ }
+};
+
 /** /?post=<id> (share links, notifications, your activity) opens that post on top of Home. */
 const PostDeepLink = () => {
   const [params, setParams] = useSearchParams();
@@ -56,6 +80,46 @@ const PostDeepLink = () => {
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const feedCacheKey = (uid: string | undefined, mode: string) => `primegram:feed-cache:${uid ?? "guest"}:${mode}`;
 
+/** FeedPost props for a feed row (normal posts and boosted ones). */
+const feedPostProps = (post: any, i: number): React.ComponentProps<typeof FeedPost> => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+  image: post.media_url || "",
+  poster: post.thumbnail_url,
+  mediaType: post.media_type || "image",
+  group: post.group ?? null,
+  username: post.profile?.username || post.profile?.display_name || "User",
+  avatar: post.profile?.avatar_url || (post.profile?.display_name || "U")[0].toUpperCase(),
+  caption: post.caption || "",
+  likes: post.likes_count || 0,
+  comments: 0,
+  timeAgo: timeAgo(post.created_at),
+  index: i,
+  postId: post.id,
+  authorId: post.user_id,
+  badge: post.profile?.badge,
+  premiumUntil: post.profile?.premium_until,
+  premiumTier: post.profile?.premium_tier,
+  isVerified: post.profile?.is_verified,
+  isOfficial: post.profile?.is_official,
+  views: post.views_count || 0,
+  mediaItems: post.media_items ?? null,
+  allowComments: post.allow_comments !== false,
+  allowDownload: post.allow_download !== false,
+  hideLikes: !!post.hide_likes,
+  location: post.location ?? null,
+  altText: post.alt_text ?? null,
+  boosted: post._boost ?? null,
+  music: post.music_title ? {
+    title: post.music_title,
+    artist: post.music_artist,
+    art_url: post.music_art_url,
+    stream_url: post.music_url,
+    youtube_id: post.music_youtube_id,
+    start: post.music_start,
+    len: post.music_len,
+    volume: post.music_volume,
+  } : null,
+});
+
 const Index = () => {
   const [feedMode, setFeedModeState] = useState<FeedMode>(() => {
     const saved = localStorage.getItem(MODE_KEY);
@@ -63,6 +127,7 @@ const Index = () => {
   });
   const setFeedMode = (m: FeedMode) => { localStorage.setItem(MODE_KEY, m); setFeedModeState(m); window.scrollTo({ top: 0 }); };
   const [posts, setPosts] = useState<any[]>([]);
+  const [boosted, setBoosted] = useState<any[]>([]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
   const { user } = useAuth();
@@ -122,6 +187,9 @@ const Index = () => {
         feedMode === "for_you" ? pageRange(postsBase()) : Promise.resolve(null),
       ]);
       if (followsError) throw followsError;
+      // Paid post boosts get fixed spots in For you (loaded alongside, never holding up the feed).
+      if (first && feedMode === "for_you") void fetchBoostedPosts((id) => blockedIds.has(id) || muted.has(id)).then(setBoosted);
+      else if (first) setBoosted([]);
       const followedIds = [...new Set((follows ?? []).map(follow => follow.following_id))];
       // For you: newest first, mixing everyone, people you follow and what's trending. Following / Favorites: only those people, newest first.
       const onlyIds = feedMode === "following" ? [...followedIds, ...(currentUserId ? [currentUserId] : [])] : feedMode === "favorites" ? [...favorites] : null;
@@ -156,7 +224,7 @@ const Index = () => {
         const [{ data: profiles }, groupCards] = await Promise.all([
           supabase
             .from("profiles")
-            .select("user_id, display_name, username, avatar_url, is_verified, is_official, badge, premium_tier, premium_until")
+            .select(FEED_PROFILE_COLUMNS)
             .in("user_id", userIds),
           // Posts made as a group show the group's name and picture.
           groupIds.length
@@ -247,6 +315,16 @@ const Index = () => {
     await fetchPosts(true);
   });
 
+  // Paid boosts sit in fixed spots in For you; the same post isn't shown twice.
+  const boostsOn = feedMode === "for_you" && boosted.length > 0;
+  const boostedIds = new Set(boosted.map((b) => b.id));
+  const shownPosts = boostsOn ? posts.filter((p) => p._reel || !boostedIds.has(p.id)) : posts;
+  const boostSlot = (i: number) => {
+    const k = boostsOn ? BOOST_SLOTS.indexOf(i) : -1;
+    const b = k >= 0 ? boosted[k] : null;
+    return b ? <FeedPost key={`boost-${b.id}`} {...feedPostProps(b, i)} /> : null;
+  };
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(ellipse_at_12%_8%,hsl(280_70%_45%_/_0.18),transparent_32%),radial-gradient(ellipse_at_92%_18%,hsl(190_80%_45%_/_0.14),transparent_30%),hsl(var(--background))]">
       <TopNavBar feedMode={feedMode} onFeedModeChange={setFeedMode} />
@@ -284,56 +362,19 @@ const Index = () => {
               <p className="text-sm text-muted-foreground">{feedMode === "favorites" ? "Add people to Favorites from a post's ⋯ menu or Settings › Favorites. Their posts show up here." : feedMode === "following" ? "Follow people to see their posts here, newest first." : "No posts yet. Create your first post to get started."}</p>
             </div>
           ) : (
-            posts.map((post, i) => post._reel ? (
-              <div key={`reel-${post.id}`}>
+            shownPosts.map((post, i) => <Fragment key={`${post._reel ? "reel-" : ""}${post.id}`}>{boostSlot(i)}{post._reel ? (
+              <div>
                 {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
                 {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
                 <HomeReelCard reel={post} timeAgo={timeAgo(post.created_at)} />
               </div>
             ) : (
-              <div key={post.id}>
+              <div>
               {i === 3 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedPeopleStrip /></div>}
               {i === 8 && feedMode === "for_you" && <div className="-mx-4 mb-6"><SuggestedReelsStrip /></div>}
-              <FeedPost
-                key={post.id}
-                image={post.media_url || ""}
-                poster={post.thumbnail_url}
-                mediaType={post.media_type || "image"}
-                group={post.group ?? null}
-                username={post.profile?.username || post.profile?.display_name || "User"}
-                avatar={post.profile?.avatar_url || (post.profile?.display_name || "U")[0].toUpperCase()}
-                caption={post.caption || ""}
-                likes={post.likes_count || 0}
-                comments={0}
-                timeAgo={timeAgo(post.created_at)}
-                index={i}
-                postId={post.id}
-                authorId={post.user_id}
-                badge={(post.profile as any)?.badge}
-                premiumUntil={(post.profile as any)?.premium_until}
-                premiumTier={(post.profile as any)?.premium_tier}
-                isVerified={post.profile?.is_verified}
-                isOfficial={post.profile?.is_official}
-                views={post.views_count || 0}
-                mediaItems={(post as any).media_items ?? null}
-                allowComments={(post as any).allow_comments !== false}
-                allowDownload={(post as { allow_download?: boolean }).allow_download !== false}
-                hideLikes={!!(post as any).hide_likes}
-                location={(post as any).location ?? null}
-                altText={(post as any).alt_text ?? null}
-                music={post.music_title ? {
-                  title: post.music_title,
-                  artist: post.music_artist,
-                  art_url: post.music_art_url,
-                  stream_url: post.music_url,
-                  youtube_id: post.music_youtube_id,
-                  start: (post as any).music_start,
-                  len: (post as any).music_len,
-                  volume: (post as any).music_volume,
-                } : null}
-              />
+              <FeedPost key={post.id} {...feedPostProps(post, i)} />
               </div>
-            ))
+            )}</Fragment>)
           )}
           {posts.length > 0 && (
             <div ref={endRef} className="flex min-h-12 items-center justify-center py-4">

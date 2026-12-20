@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { BadgeDollarSign, BarChart3, Sparkles, Eye, Heart, MessageCircle, Users, Film } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import BoostAuraDialog, { AURA_REFRESH_EVENT } from "@/components/BoostAuraDialog";
 
 interface ReelRow { id: string; caption: string | null; thumbnail_url: string | null; video_url: string; likes_count: number | null; views_count: number | null; created_at: string; source_post_id: string | null }
 interface PostRow { id: string; caption: string | null; media_url: string | null; media_type: string | null; likes_count: number | null; views_count: number | null; created_at: string }
@@ -30,6 +31,12 @@ export const auraGlowStyle = (aura: number): React.CSSProperties => {
 /** Aura points + global rank for a user (cheap server-side calculation). */
 export function useAuraRank(userId: string | undefined) {
   const [v, setV] = useState<{ aura: number; rank: number; total: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const again = () => setTick((t) => t + 1);
+    window.addEventListener(AURA_REFRESH_EVENT, again);
+    return () => window.removeEventListener(AURA_REFRESH_EVENT, again);
+  }, []);
   useEffect(() => {
     if (!userId) return;
     let dead = false;
@@ -37,7 +44,7 @@ export function useAuraRank(userId: string | undefined) {
       const r = data?.[0]; if (!dead && r) setV({ aura: Number(r.aura), rank: r.rank, total: r.total_users });
     });
     return () => { dead = true; };
-  }, [userId]);
+  }, [userId, tick]);
   return v;
 }
 
@@ -152,7 +159,8 @@ export const AuraDialog = ({ userId, open, onOpenChange }: { userId: string; ope
   }, [open]);
   const items = useItems(s);
   const ranked = useMemo(() => [...items].sort((a, b) => b.aura - a.aura), [items]);
-  const total = ranked.reduce((n, p) => n + p.aura, 0);
+  // The server's Aura includes bought Aura points; fall back to adding up posts while it loads.
+  const total = rank?.aura ?? ranked.reduce((n, p) => n + p.aura, 0);
   const level = levelFor(total);
   const next = LEVELS.find(l => l.min > total);
   const max = ranked[0]?.aura || 1;
@@ -184,7 +192,7 @@ export const AuraDialog = ({ userId, open, onOpenChange }: { userId: string; ope
                 </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">Posts earn {AURA.like} aura per like, reels {AURA.reelLike}; every comment is {AURA.comment} and every viewer is {AURA.view}. When your aura levels up, your profile picture glows.</p>
+            <p className="text-xs text-muted-foreground">Posts earn {AURA.like} aura per like, reels {AURA.reelLike}; every comment is {AURA.comment} and every viewer is {AURA.view}. Aura can also be bought in Boost Aura packs. When your aura levels up, your profile picture glows.</p>
             <div className="space-y-2">
               {ranked.length === 0 && <p className="text-sm text-muted-foreground">No posts yet. Post something to start earning aura.</p>}
               {ranked.map((p, i) => (
@@ -335,8 +343,9 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
  * The profile's Aura tab: just the person's aura points and aura score (0–100, from their rank among all creators),
  * on a card that glows brighter and warmer the higher their aura level.
  */
-export const AuraSection = ({ userId }: { userId: string }) => {
+export const AuraSection = ({ userId, canBoost = false }: { userId: string; canBoost?: boolean }) => {
   const r = useAuraRank(userId);
+  const [boostOpen, setBoostOpen] = useState(false);
   if (!r) return <p className="py-16 text-center text-sm text-muted-foreground">Reading aura…</p>;
   const level = levelFor(r.aura);
   const i = LEVELS.indexOf(level);
@@ -363,6 +372,15 @@ export const AuraSection = ({ userId }: { userId: string }) => {
         </div>
         <p className="mt-2 text-xs opacity-85">{next ? `${(next.min - r.aura).toLocaleString()} points to ${next.name}` : "Max level reached"}</p>
       </div>
+      {canBoost && (
+        <>
+          <button type="button" onClick={() => setBoostOpen(true)}
+            className="depth-press mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 py-3 text-sm font-semibold text-foreground">
+            <Sparkles className="h-4 w-4 text-primary" /> Boost Aura
+          </button>
+          <BoostAuraDialog open={boostOpen} onOpenChange={setBoostOpen} />
+        </>
+      )}
     </div>
   );
 };

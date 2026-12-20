@@ -789,6 +789,7 @@ const AdminPage = () => {
                   ["Last 30 days", revenue?.last30],
                   ["Primegram plans", revenue?.by_kind?.plan],
                   ["Post boosts", revenue?.by_kind?.boost],
+                  ["Aura packs", revenue?.by_kind?.aura],
                   ["Fees on tips & creator subs", revenue?.by_kind?.fee],
                   ["Payments processed", revenue?.gross_volume],
                   ["Paystack fees (cost)", revenue?.paystack_fees],
@@ -805,7 +806,7 @@ const AdminPage = () => {
                 {(revenue?.months ?? []).map((m: any) => <div key={m.m} className="flex justify-between"><span>{m.m}</span><span className="font-medium">{kes(m.amount)}</span></div>)}
               </CardContent></Card>
               <Card className={glass}><CardHeader className="pb-2"><CardTitle className="text-sm">Recent earnings</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
-                {(revenue?.recent ?? []).length === 0 && <p className="text-muted-foreground">Nothing yet. Plans, boosts and platform fees show here automatically.</p>}
+                {(revenue?.recent ?? []).length === 0 && <p className="text-muted-foreground">Nothing yet. Plans, boosts, Aura packs and platform fees show here automatically.</p>}
                 {(revenue?.recent ?? []).map((r: any, i: number) => (
                   <div key={i} className="flex items-center justify-between gap-3 border-b border-white/10 pb-2">
                     <div className="min-w-0"><p className="truncate">{r.source}</p><p className="text-xs text-muted-foreground">{r.username ? `@${r.username} · ` : ""}{new Date(r.at).toLocaleString()}</p></div>
