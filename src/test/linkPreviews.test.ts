@@ -67,12 +67,14 @@ describe("Android deep links", () => {
     expect(deepLinkTarget(`https://primegramx.co.ke/profile/${ID}`)).toBe(`/profile/${ID}`);
     expect(deepLinkTarget(`https://primegramx.co.ke/post/${ID}`)).toBe(`/post/${ID}`);
     expect(deepLinkTarget("https://primegramx.co.ke/invite/ABC123")).toBe("/invite/ABC123");
+    expect(deepLinkTarget("https://primegramx.co.ke/connect?app=aurora-chat")).toBe("/connect?app=aurora-chat");
   });
   it("ignores everything else", () => {
     expect(deepLinkTarget("https://evil.example.com/?post=" + ID)).toBeNull();
     expect(deepLinkTarget("https://primegramx.co.ke.evil.com/reels")).toBeNull();
     expect(deepLinkTarget("http://primegramx.co.ke/reels")).toBeNull();
     expect(deepLinkTarget("https://primegramx.co.ke/primegram.apk")).toBeNull();
+    expect(deepLinkTarget("https://primegramx.co.ke/connect/extra")).toBeNull();
     expect(deepLinkTarget("https://primegramx.co.ke/api/download")).toBeNull();
     expect(deepLinkTarget("com.primegram.app://auth-callback?code=1")).toBeNull();
     expect(deepLinkTarget("nonsense")).toBeNull();
