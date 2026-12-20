@@ -5,7 +5,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * POST /api/upload-url  { path, contentType, size }  (Authorization: Bearer <Supabase access token>)
  * Verifies the caller with Supabase Auth, then returns a short-lived presigned PUT URL for Cloudflare R2.
  * The path must start with the caller's own user id, the same rule the old Supabase storage policy enforced.
- * R2 keys live only in Vercel env vars: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
+ * R2 keys live only in the host's env vars (Netlify or Vercel): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
  */
 const SB_URL = Netlify.env.get("VITE_SUPABASE_URL") || "https://nrtvvddlnreqskzqksss.supabase.co";
 const SB_KEY = Netlify.env.get("VITE_SUPABASE_PUBLISHABLE_KEY") || "";

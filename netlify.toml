@@ -37,6 +37,37 @@
   status = 200
 
 [[redirects]]
+  from = "/api/migrate-media"
+  to = "/.netlify/functions/migrate-media"
+  status = 200
+
+[[redirects]]
+  from = "/.well-known/assetlinks.json"
+  to = "/.netlify/functions/assetlinks"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/profile/:userId"
+  to = "/.netlify/functions/share?kind=profile&id=:userId"
+  status = 200
+
+# Shared links like /?post=<id> and /reels?r=<id> get a link preview too. force is needed because / is a real file.
+[[redirects]]
+  from = "/"
+  query = {post = ":id"}
+  to = "/.netlify/functions/share?kind=post&id=:id"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/reels"
+  query = {r = ":id"}
+  to = "/.netlify/functions/share?kind=reel&id=:id"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
