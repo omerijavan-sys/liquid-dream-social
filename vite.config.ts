@@ -36,6 +36,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: { chunkSizeWarningLimit: 900 },
+    // Module workers, so the VeriPulse model worker can load transformers.js with import().
+    worker: { format: "es" },
     plugins: [react(), versionFile(), mode === "development" && componentTagger(), mcpPlugin()].filter(Boolean),
     resolve: {
       alias: {

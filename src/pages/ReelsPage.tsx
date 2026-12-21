@@ -48,6 +48,8 @@ import { readSensitiveLevel, sensitivityCeiling, syncSensitiveLevelFromAccount, 
 import { readContentPrefs, saveContentPrefs } from "@/components/SettingsExtras";
 import { generateCaptions, normalizeCaptions, type Caption } from "@/features/reels/captions";
 import ReelAurora from "@/features/reels/ReelAurora";
+import VeriPulseLabel from "@/components/VeriPulseLabel";
+import { checkAndSaveAiFor } from "@/lib/veripulse/check";
 import { UPLOAD_CACHE, INLINE_VIDEO_ATTRS, validateVideoFile, checkUploadable } from "@/utils/media";
 
 const REEL_BATCH_SIZE = 20;
@@ -346,6 +348,7 @@ const ReelsPage = () => {
     setVoice(null);
     setRemixDraft(null);
     setCreating(false); setCaption(""); setMusicTitle(""); setReelTrack(null); setReelClip({ start: 0, len: 30 }); setVideoFile(null); setVideoPreview(null); setSuggestions([]); setReelFilter("none");
+    const original = snap.file; // VeriPulse reads AI-tool tags from the untouched file
     runInBackground("Uploading your reel", async (progress) => {
       let songBaked = false;
       if (snap.voice) {
@@ -377,6 +380,7 @@ const ReelsPage = () => {
       const { data: { publicUrl } } = mediaStorage.getPublicUrl(path);
       const { error } = await supabase.from("reels").insert({ user_id: snap.uid, caption: snap.caption || null, music_title: snap.musicTitle || null, music_artist: snap.track?.artist ?? null, music_art_url: snap.track?.artUrl ?? null, music_url: songBaked ? markBaked(snap.track?.streamUrl) : snap.track?.streamUrl ?? null, ...(snap.track ? { music_start: snap.clip.start, music_len: snap.clip.len } : {}), video_url: publicUrl, thumbnail_url, ...snap.opts, ...(snap.remix ? { remix_of: snap.remix.id, remix_mode: snap.remix.mode } : {}), ...(snap.captions.length ? { captions: snap.captions } : {}) } as any);
       if (error) throw error;
+      checkAndSaveAiFor("reel", snap.uid, publicUrl, [original]);
     }, () => { void fetchReels(true); });
     toast.info("Uploading in the background — keep browsing");
   };
@@ -802,6 +806,7 @@ const ReelsPage = () => {
                     {reel.profile?.username || reel.profile?.display_name || "user"}
                   </button>
                   <VerifiedBadge isVerified={reel.profile?.is_verified} isOfficial={reel.profile?.is_official} badge={reel.profile?.badge} premiumUntil={reel.profile?.premium_until} premiumTier={reel.profile?.premium_tier} />
+                  <VeriPulseLabel kind="reel" id={reel.id} onDark />
                   {user && reel.user_id !== user.id && !followingIds.has(reel.user_id) && (
                     <div onClick={e => e.stopPropagation()} className="shrink-0 [&_button]:h-7 [&_button]:rounded-lg [&_button]:border [&_button]:border-white/40 [&_button]:bg-transparent [&_button]:text-white">
                       <FollowButton
