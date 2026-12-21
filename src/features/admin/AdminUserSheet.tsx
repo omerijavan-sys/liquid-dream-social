@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Ban, ExternalLink, Loader2, Shield, Star, X } from "lucide-react";
+import { Ban, BadgeCheck, Check, Crown, ExternalLink, Loader2, Shield, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,15 +10,29 @@ import { isActive, TIERS } from "@/lib/premium";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import {
   ADMIN_PROFILE_COLS, BADGE_OPTIONS, badgePatch, badgeValue, banUser, isBanned, premiumPatch,
-  setFoundingCreator, unbanUser, updateProfileAsAdmin, type AdminProfile,
+  setBlueTick, setFoundingCreator, unbanUser, updateProfileAsAdmin, type AdminProfile,
 } from "@/features/admin/adminActions";
 
+type Props = {
+  userId: string;
+  onClose: () => void;
+  /** Called after any change, so a list behind the sheet can refresh. */
+  onChanged?: () => void;
+  /** Hide "Open in admin console" when the sheet is already opened from the console. */
+  inConsole?: boolean;
+};
+
+const chip = (on: boolean) =>
+  `flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+    on ? "border-primary bg-primary/20 text-foreground" : "border-border bg-secondary/50 text-muted-foreground hover:text-foreground"
+  }`;
+
 /**
- * Admin tools for one person, right where you meet them in the app (their profile or one of their posts),
- * so admins don't have to go to the admin console. Minor admins get ban/unban; full admins also get
- * badges, Premium and founding creator.
+ * Admin options for one person: opened by tapping them in the admin console's user grid, or from their
+ * profile, post or reel in the app. Minor admins can give or remove the blue tick and ban or unban;
+ * full admins also get badges, Premium plans and founding creator.
  */
-const AdminUserSheet = ({ userId, onClose }: { userId: string; onClose: () => void }) => {
+const AdminUserSheet = ({ userId, onClose, onChanged, inConsole }: Props) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isAdmin, isModerator } = useRoles();
@@ -38,58 +52,101 @@ const AdminUserSheet = ({ userId, onClose }: { userId: string; onClose: () => vo
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
-    try { await fn(); toast.success(ok); await load(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "That didn't work"); }
+    try { await fn(); toast.success(ok); await load(); onChanged?.(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : (e as { message?: string })?.message ?? "That didn't work"); }
     finally { setBusy(false); }
   };
 
   if (!isModerator) return null;
-  const name = p?.username ? `@${p.username}` : "this user";
+  const handle = p?.username ? `@${p.username}` : "this user";
   const self = user?.id === userId;
   const founding = !!p?.founding_creator_until && new Date(p.founding_creator_until) > new Date();
-  const select = "w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground";
+  const premium = p && isActive(p.premium_until) ? p.premium_tier ?? "standard" : "";
+  const label = "mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50" onClick={onClose}>
-      <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-background p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <span className="flex items-center gap-2 font-semibold text-foreground"><Shield className="h-5 w-5 text-red-400" />Admin · {name}</span>
-          <button type="button" onClick={onClose} aria-label="Close admin tools"><X className="h-5 w-5 text-foreground" /></button>
+      <div role="dialog" aria-label={`Admin options for ${handle}`}
+        className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-background p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <span className="flex items-center gap-2 text-sm font-semibold text-foreground"><Shield className="h-4 w-4 text-red-400" />{isAdmin ? "Admin" : "Minor admin"}</span>
+          <button type="button" onClick={onClose} aria-label="Close admin options"><X className="h-5 w-5 text-foreground" /></button>
         </div>
         {!p ? <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div> : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-2xl bg-secondary/60 p-3">
-              {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-11 w-11 rounded-full object-cover" /> : <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary font-semibold">{(p.username || "U")[0].toUpperCase()}</span>}
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1 truncate text-sm font-semibold text-foreground">{name}<VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} /></p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {isActive(p.premium_until) ? `Premium ${p.premium_tier ?? ""} until ${new Date(p.premium_until!).toLocaleDateString()}` : "No Premium"}
+          <div className="space-y-5">
+            <div className="flex flex-col items-center gap-2 text-center">
+              {p.avatar_url
+                ? <img src={p.avatar_url} alt="" className="h-20 w-20 rounded-full object-cover" />
+                : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary text-2xl font-semibold">{(p.display_name || p.username || "U")[0].toUpperCase()}</span>}
+              <div>
+                <p className="flex items-center justify-center gap-1 text-base font-semibold text-foreground">
+                  {p.display_name || handle}
+                  <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} />
+                </p>
+                {p.display_name && p.username && <p className="text-xs text-muted-foreground">{handle}</p>}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {premium ? `Premium ${premium} until ${new Date(p.premium_until!).toLocaleDateString()}` : "No Premium"}
                   {banned ? " · Banned" : ""}{founding ? " · Founding creator" : ""}
                 </p>
               </div>
             </div>
 
+            {/* Minor admins: the blue tick is the one thing they can grant. Admins get it in the badge list. */}
+            {!isAdmin && !self && (
+              <section>
+                <p className={label}>Blue tick</p>
+                <button type="button" disabled={busy}
+                  onClick={() => {
+                    if (p.is_verified && !window.confirm(`Remove the blue tick from ${handle}?`)) return;
+                    void run(() => setBlueTick(userId, !p.is_verified), p.is_verified ? "Blue tick removed" : "Blue tick given");
+                  }}
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold disabled:opacity-50 ${p.is_verified ? "bg-secondary text-foreground" : "bg-[#0866FF] text-white"}`}>
+                  <BadgeCheck className="h-4 w-4" />{p.is_verified ? "Remove blue tick" : "Give blue tick"}
+                </button>
+              </section>
+            )}
+
             {isAdmin && (
               <>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted-foreground">Premium (comes with its badge)</span>
-                  <select aria-label="Premium tier" disabled={busy} className={select} value={isActive(p.premium_until) ? p.premium_tier ?? "standard" : ""}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (!v && !window.confirm(`Remove Premium and its badge from ${name}?`)) return;
-                      void run(() => updateProfileAsAdmin(userId, premiumPatch(v, p.badge)), v ? "Premium and badge granted for 30 days" : "Premium removed");
-                    }}>
-                    <option value="">No Premium</option>
-                    {TIERS.map((t) => <option key={t.id} value={t.id}>{t.name} · {t.tickName} badge + 30 days</option>)}
-                  </select>
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-muted-foreground">Badge</span>
-                  <select aria-label="Badge" disabled={busy} className={select} value={badgeValue(p)}
-                    onChange={(e) => void run(() => updateProfileAsAdmin(userId, badgePatch(e.target.value)), "Badge updated")}>
-                    {BADGE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                </label>
+                <section>
+                  <p className={label}>Badge</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {BADGE_OPTIONS.map(([v, l]) => {
+                      const on = badgeValue(p) === v;
+                      return (
+                        <button key={v || "none"} type="button" disabled={busy || on} aria-pressed={on} className={chip(on)}
+                          onClick={() => void run(() => updateProfileAsAdmin(userId, badgePatch(v)), v ? `${l} given` : "Badge removed")}>
+                          {on && <Check className="h-3.5 w-3.5" />}{l}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section>
+                  <p className={label}>Subscription (free for 30 days, comes with its badge)</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" disabled={busy || !premium} aria-pressed={!premium} className={chip(!premium)}
+                      onClick={() => {
+                        if (!window.confirm(`Remove Premium and its badge from ${handle}?`)) return;
+                        void run(() => updateProfileAsAdmin(userId, premiumPatch("", p.badge)), "Premium removed");
+                      }}>
+                      {!premium && <Check className="h-3.5 w-3.5" />}No Premium
+                    </button>
+                    {TIERS.map((t) => {
+                      const on = premium === t.id;
+                      return (
+                        <button key={t.id} type="button" disabled={busy} aria-pressed={on} className={chip(on)}
+                          title={on ? "Tap to restart 30 days" : `${t.tickName} + 30 days`}
+                          onClick={() => void run(() => updateProfileAsAdmin(userId, premiumPatch(t.id, p.badge)), `${t.name} given for 30 days`)}>
+                          {on ? <Check className="h-3.5 w-3.5" /> : <Crown className="h-3.5 w-3.5" />}{t.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
                 <button type="button" disabled={busy} onClick={() => void run(() => setFoundingCreator(userId, !founding), founding ? "Founding creator removed" : "Founding creator for 90 days: no fees")}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
                   <Star className={`h-4 w-4 ${founding ? "fill-amber-300 text-amber-300" : ""}`} />{founding ? "Remove founding creator" : "Make founding creator (90 days, no fees)"}
@@ -99,20 +156,22 @@ const AdminUserSheet = ({ userId, onClose }: { userId: string; onClose: () => vo
 
             {!self && (banned ? (
               <button type="button" disabled={busy} onClick={() => void run(() => unbanUser(userId), "Ban lifted")}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">Unban {name}</button>
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">Unban {handle}</button>
             ) : (
               <button type="button" disabled={busy} onClick={() => {
-                const r = window.prompt(`Reason for banning ${name}:`, "Violated community rules");
+                const r = window.prompt(`Reason for banning ${handle}:`, "Violated community rules");
                 if (r) void run(() => banUser(userId, r, user?.id), "User banned");
               }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive py-2.5 text-sm font-semibold text-destructive-foreground disabled:opacity-50">
-                <Ban className="h-4 w-4" />Ban {name}
+                <Ban className="h-4 w-4" />Ban {handle}
               </button>
             ))}
 
-            <button type="button" onClick={() => { onClose(); navigate(`/admin?tab=users&q=${encodeURIComponent(p.username ?? "")}`); }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-sm font-semibold text-foreground">
-              <ExternalLink className="h-4 w-4" />Open in admin console
-            </button>
+            {!inConsole && (
+              <button type="button" onClick={() => { onClose(); navigate(`/admin?tab=users&q=${encodeURIComponent(p.username ?? "")}`); }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-sm font-semibold text-foreground">
+                <ExternalLink className="h-4 w-4" />Open in admin console
+              </button>
+            )}
           </div>
         )}
       </div>
