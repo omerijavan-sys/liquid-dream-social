@@ -220,6 +220,15 @@ Deno.serve(async (req) => {
       const expected = await hmacSha512Hex(secret, raw);
       if (!safeEqual(expected, signature.toLowerCase())) return json({ error: "Invalid signature" }, 401);
       const event = JSON.parse(raw);
+      // Aurora AI's payments (aai_ references) belong to Aurora AI: pass them on unchanged, with Paystack's signature,
+      // to aurora-ai-paystack-webhook, which checks the signature again and asks Paystack before granting anything.
+      if (/^aai_[0-9a-f]{32}$/.test(String(event.data?.reference ?? ""))) {
+        const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/aurora-ai-paystack-webhook`, {
+          method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": signature }, body: raw,
+        }).catch((e) => { console.error("aurora ai forward", e); return null; });
+        // if Aurora AI couldn't take it, let Paystack send it again later
+        return r?.ok ? json({ received: true, forwarded: true }) : json({ error: "Try again" }, 502);
+      }
       if (event.event === "charge.success") await processCharge(admin, event.data);
       else if (["subscription.create", "subscription.disable", "subscription.not_renew", "invoice.payment_failed"].includes(event.event)) {
         await processSubscription(admin, event.event, event.data);

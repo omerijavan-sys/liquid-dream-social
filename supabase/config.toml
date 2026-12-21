@@ -7,6 +7,10 @@ verify_jwt = false
 [functions.aurora-ai-chat]
 verify_jwt = false
 
+# Aurora AI's payments: Primegram's paystack-webhook passes them on with Paystack's signature, which this function checks.
+[functions.aurora-ai-paystack-webhook]
+verify_jwt = false
+
 # Prime Store developers use their Prime Store key; admins send their Primegram session. The database decides who may do what.
 [functions.store-upload]
 verify_jwt = false
