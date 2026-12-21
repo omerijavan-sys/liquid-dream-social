@@ -86,3 +86,9 @@ export const deleteContent = async (table: "posts" | "reels" | "post_comments", 
   if (error) throw error;
   if (count === 0) throw new Error("You can't remove this (staff content is protected).");
 };
+
+/** Give or remove someone's blue tick. Full admins and minor admins can do this; the server checks who may. */
+export const setBlueTick = async (userId: string, on: boolean) => {
+  const { error } = await supabase.rpc("admin_set_blue_tick" as never, { _user: userId, _on: on } as never);
+  if (error) throw error;
+};
