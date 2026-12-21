@@ -3,6 +3,7 @@ import VideoThumb from "@/components/VideoThumb";
 import { toast } from "sonner";
 import { BadgeDollarSign, BarChart3, Sparkles, Eye, Heart, MessageCircle, Users, Film } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import BoostAuraDialog, { AURA_REFRESH_EVENT } from "@/components/BoostAuraDialog";
 
@@ -177,10 +178,10 @@ export const AuraDialog = ({ userId, open, onOpenChange }: { userId: string; ope
             </div>
             <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
               <p className="text-xs uppercase tracking-widest text-muted-foreground">Aura rank</p>
-              <p className="text-3xl font-extrabold text-foreground">{rank ? `#${rank.rank.toLocaleString()}` : "…"}<span className="ml-2 text-sm font-medium text-muted-foreground">{rank ? `of ${rank.total.toLocaleString()} creators` : ""}</span></p>
+              <p className="text-3xl font-extrabold text-foreground">{rank ? `#${rank.rank.toLocaleString()}` : "…"}<span className="ml-2 text-sm font-medium text-muted-foreground">{rank ? `of ${rank.total.toLocaleString()} people` : ""}</span></p>
               {board.length > 0 && (
                 <div className="mt-3 space-y-1.5">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Top aura on Primegram</p>
+                  <p className="flex items-center text-[11px] font-semibold text-muted-foreground">Top aura on Primegram<Link to="/aura-leaderboard" onClick={() => onOpenChange(false)} className="ml-auto font-bold text-primary">See everyone</Link></p>
                   {board.map((b, i) => (
                     <div key={b.user_id} className={`flex items-center gap-2 rounded-lg px-2 py-1 text-sm ${b.user_id === userId ? "bg-primary/20" : ""}`}>
                       <span className="w-5 text-center font-bold text-primary">{i + 1}</span>

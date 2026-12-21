@@ -65,6 +65,7 @@ const SportsPage = lazy(() => import("./pages/SportsPage"));
 const MoviesPage = lazy(() => import("./pages/MoviesPage"));
 const DiscoverPage = lazy(() => import("./pages/DiscoverPage"));
 const TopCreatorsPage = lazy(() => import("./pages/TopCreatorsPage"));
+const AuraLeaderboardPage = lazy(() => import("./pages/AuraLeaderboardPage"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const ConnectPage = lazy(() => import("./pages/ConnectPage"));
 const ExtremePage = lazy(() => import("./pages/ExtremePage"));
@@ -224,6 +225,7 @@ const MainApp = () => (
             <Route path="/movies" element={<ProtectedRoute><MoviesPage /></ProtectedRoute>} />
             <Route path="/discover" element={<ProtectedRoute><DiscoverPage /></ProtectedRoute>} />
             <Route path="/top" element={<ProtectedRoute><TopCreatorsPage /></ProtectedRoute>} />
+            <Route path="/aura-leaderboard" element={<ProtectedRoute><AuraLeaderboardPage /></ProtectedRoute>} />
             <Route path="/extreme" element={<ProtectedRoute><ExtremePage /></ProtectedRoute>} />
             <Route path="/crush" element={<ProtectedRoute><CrushPage /></ProtectedRoute>} />
             <Route path="/meet" element={<ProtectedRoute><MeetPage /></ProtectedRoute>} />
