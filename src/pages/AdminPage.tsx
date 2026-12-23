@@ -2,7 +2,7 @@ import { useState } from "react";
 import OldMediaMover from "@/features/admin/OldMediaMover";
 import ChallengeAdmin from "@/features/challenges/ChallengeAdmin";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { BADGE_OPTIONS, badgePatch, badgeValue, premiumPatch } from "@/features/admin/adminActions";
+import AdminUserSheet from "@/features/admin/AdminUserSheet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
-import { isActive, TIERS } from "@/lib/premium";
 import VerificationAdmin from "@/features/creator/VerificationAdmin";
 import FeaturesAdmin from "@/features/measure/FeaturesAdmin";
 import AppealsAdmin from "@/features/safety/AppealsAdmin";
@@ -30,7 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-/** Admin-only: add or remove minor admins (they manage users and their posts; no badges, revenue or payouts). */
+/** Admin-only: add or remove minor admins (blue ticks, bans and post removals; no other badges, plans, revenue or payouts). */
 const TeamPanel = ({ profiles, glass }: { profiles: any[]; glass: string }) => {
   const qc = useQueryClient();
   const [term, setTerm] = useState("");
@@ -45,7 +44,7 @@ const TeamPanel = ({ profiles, glass }: { profiles: any[]; glass: string }) => {
   const ids = new Set((team ?? []).map((t: any) => t.user_id));
   const results = term.trim().length < 2 ? [] : profiles.filter((p) => !ids.has(p.user_id) && `${p.username ?? ""} ${p.display_name ?? ""}`.toLowerCase().includes(term.trim().toLowerCase())).slice(0, 8);
   const setOn = async (userId: string, on: boolean, name: string) => {
-    if (on && !window.confirm(`Make @${name} a minor admin? They will be able to ban users and remove posts, but not grant badges or see revenue.`)) return;
+    if (on && !window.confirm(`Make @${name} a minor admin? They will be able to give or remove blue ticks, ban users and remove posts, but not grant other badges or subscriptions, or see revenue.`)) return;
     const { error } = await (supabase.rpc as any)("admin_set_minor_admin", { _user: userId, _on: on });
     if (error) return toast.error(error.message);
     toast.success(on ? `@${name} is now a minor admin` : `@${name} removed from the team`);
@@ -56,7 +55,7 @@ const TeamPanel = ({ profiles, glass }: { profiles: any[]; glass: string }) => {
     <div className="space-y-4">
       <Card className={glass}><CardContent className="space-y-2 p-4 text-sm text-muted-foreground">
         <p className="font-semibold text-foreground">Minor admins</p>
-        <p>Can manage users (ban / unban) and remove their posts, reels, comments and reports. Cannot grant badges, see revenue, withdrawals, health, audit logs or support tickets, and cannot act on admins or other minor admins.</p>
+        <p>Can give or remove blue ticks, ban or unban users, and remove their posts, reels, comments and reports. Cannot grant any other badge or subscription, see revenue, withdrawals, health, audit logs or support tickets, and cannot act on admins or other minor admins.</p>
       </CardContent></Card>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -138,6 +137,7 @@ const AdminPage = () => {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => params.get("q") ?? "");
+  const [picked, setPicked] = useState<string | null>(null);
   const tab = params.get("tab") ?? "overview";
   const setTab = (t: string) => setParams((prev) => { const n = new URLSearchParams(prev); n.set("tab", t); n.delete("q"); return n; }, { replace: true });
 
@@ -357,16 +357,6 @@ const AdminPage = () => {
     qc.invalidateQueries({ queryKey: ["admin", table] });
   };
 
-  const setBadges = async (
-    userId: string,
-    patch: { is_verified?: boolean; is_official?: boolean; badge?: string | null; premium_tier?: string | null; premium_until?: string | null; icons_until?: string | null },
-  ) => {
-    const { error } = await supabase.from("profiles").update(patch).eq("user_id", userId);
-    if (error) return toast.error(error.message);
-    toast.success("Profile updated");
-    qc.invalidateQueries({ queryKey: ["admin", "profiles"] });
-  };
-
   const banUser = async (userId: string, reason: string, reportId?: string) => {
     if (!window.confirm("Ban this user? They will be locked out of the app immediately.")) return;
     const { error } = await supabase.from("user_bans" as never).upsert({ user_id: userId, reason, banned_by: user?.id } as never);
@@ -575,64 +565,37 @@ const AdminPage = () => {
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search users"
+                  placeholder="Search by name or username"
                   className="pl-9"
                 />
               </div>
-              {filtered.map((p: any) => (
-                <Card key={p.id} className={glass}>
-                  <CardContent className="p-3 flex items-center gap-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarImage src={p.avatar_url || undefined} alt={p.username || "user"} />
-                      <AvatarFallback>{(p.username || "U")[0].toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate flex items-center gap-1">
-                        @{p.username || "unknown"}
+              <p className="text-xs text-muted-foreground">
+                {full ? "Tap someone to give a badge, blue tick or subscription, or to ban them." : "Tap someone to give or remove their blue tick, or to ban them."}
+              </p>
+              {filtered.length === 0 && <p className="text-sm text-muted-foreground">Nobody matches that search.</p>}
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+                {filtered.map((p: any) => {
+                  const isBanned = (bans ?? []).some((b: any) => b.user_id === p.user_id);
+                  return (
+                    <button key={p.user_id} type="button" onClick={() => setPicked(p.user_id)}
+                      className={`flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-center transition-colors hover:bg-white/10 ${glass}`}>
+                      <Avatar className="h-14 w-14">
+                        <AvatarImage src={p.avatar_url || undefined} alt="" className="object-cover" />
+                        <AvatarFallback>{(p.display_name || p.username || "U")[0].toUpperCase()}</AvatarFallback>
+                      </Avatar>
+                      <span className="flex w-full items-center justify-center gap-0.5 text-xs font-medium">
+                        <span className="truncate">{p.display_name || p.username || "Unknown"}</span>
                         <VerifiedBadge isVerified={p.is_verified} isOfficial={p.is_official} badge={p.badge} premiumUntil={p.premium_until} premiumTier={p.premium_tier} />
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {p.display_name || "—"}
-                      </p>
-                    </div>
-                    {full && (                    <select
-                      aria-label="Badge"
-                      value={badgeValue(p)}
-                      onChange={(e) => void setBadges(p.user_id, badgePatch(e.target.value) as never)}
-                      className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs"
-                    >
-                      {BADGE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>)}
-                    {full && (
-                      <select aria-label="Premium tier" className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                        title={isActive(p.premium_until) ? `Premium ${p.premium_tier ?? ""} until ${new Date(p.premium_until).toLocaleDateString()}` : "Give a Premium tier for 30 days, free"}
-                        value={isActive(p.premium_until) ? p.premium_tier ?? "standard" : ""}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          if (!v && !window.confirm(`Remove Premium from @${p.username || "this user"}?`)) return;
-                          // A granted tier comes with its badge, which stays until an admin removes it.
-                          void setBadges(p.user_id, premiumPatch(v, p.badge) as never);
-                        }}>
-                        <option value="">No Premium</option>
-                        {TIERS.map(t => <option key={t.id} value={t.id}>{t.name} · {t.tickName} badge + 30 days</option>)}
-                      </select>
-                    )}
-                    {full && (() => {
-                      const until = (p as { founding_creator_until?: string | null }).founding_creator_until;
-                      const on = !!until && new Date(until) > new Date();
-                      return (
-                        <Button size="sm" variant={on ? "secondary" : "outline"} title={on ? `Keeps 100% until ${new Date(until!).toLocaleDateString()}` : "Keep 100% of tips, gifts and subscriptions for 3 months"}
-                          onClick={async () => { const { error } = await supabase.rpc("admin_set_founding_creator" as never, { _user: p.user_id, _on: !on } as never); if (error) toast.error(error.message); else { toast.success(on ? "Founding creator removed" : "Founding creator for 90 days: no fees"); qc.invalidateQueries({ queryKey: ["admin", "profiles"] }); } }}>
-                          {on ? "★ Founding" : "Make founding"}
-                        </Button>
-                      );
-                    })()}
-                    {(bans ?? []).some((b: any) => b.user_id === p.user_id)
-                      ? <Button size="sm" variant="secondary" onClick={() => unbanUser(p.user_id)}>Unban</Button>
-                      : <Button size="sm" variant="destructive" onClick={() => { const r = window.prompt("Reason for ban:", "Violated community rules"); if (r) void banUser(p.user_id, r); }}>Ban</Button>}
-                  </CardContent>
-                </Card>
-              ))}
+                      </span>
+                      {isBanned && <span className="text-[10px] font-semibold text-destructive">Banned</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              {picked && (
+                <AdminUserSheet userId={picked} inConsole onClose={() => setPicked(null)}
+                  onChanged={() => { qc.invalidateQueries({ queryKey: ["admin", "profiles"] }); qc.invalidateQueries({ queryKey: ["admin", "bans"] }); }} />
+              )}
             </TabsContent>
 
             <TabsContent value="content" className="mt-4 space-y-3">

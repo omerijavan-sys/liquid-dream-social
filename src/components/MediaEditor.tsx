@@ -1,4 +1,5 @@
 import { useCanPostForSubscribers } from "@/features/creator/subscriberContent";
+import { checkAndSaveAiFor } from "@/lib/veripulse/check";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { UPLOAD_CACHE } from "@/utils/media";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -179,6 +180,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { fi
         const video_url = await upload(video, "reel");
         const { error } = await supabase.from("reels").insert({ user_id: uid, caption: cap || null, video_url, thumbnail_url, music_title: t?.title ?? null, music_artist: t?.artist ?? null, music_art_url: t?.artUrl ?? null, music_url: songIn ? markBaked(t?.streamUrl) : t?.streamUrl ?? null, ...(t ? { music_start: c.start, music_len: c.len } : {}), music_volume: vl.music, video_volume: vl.video, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc } as never);
         if (error) throw error;
+        checkAndSaveAiFor("reel", uid, video_url, list.map((x) => x.file));
         window.dispatchEvent(new Event("prime:posted"));
         return;
       }
@@ -211,6 +213,7 @@ const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { fi
       }
       const { error } = await supabase.from("posts").insert({ user_id: uid, caption: cap || null, media_url: media[0].url, media_type: media[0].type, thumbnail_url: media[0].thumb, media_items: media.length > 1 ? media : null, allow_comments: o.allow_comments, allow_download: o.allow_download, hide_likes: o.hide_likes, visibility: o.visibility, location: loc, ...musicFor(songBaked), ...(groupId ? { group_id: groupId } : {}) } as never);
       if (error) throw error;
+      checkAndSaveAiFor("post", uid, media[0].url, list.map((x) => x.file));
       window.dispatchEvent(new Event("prime:posted"));
     });
   };
