@@ -12,6 +12,8 @@ export type Seg = {
   ranges?: [number, number][];
   /** How long a photo stays on screen. */
   secs?: number;
+  /** Draws one frame itself (crop, angle, light, text) in place of the plain fit-to-frame. */
+  paint?: (ctx: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, w: number, h: number) => void;
 };
 
 const loadVideo = (url: string) => new Promise<HTMLVideoElement>((res, rej) => {
@@ -54,6 +56,23 @@ export async function detectKeepRanges(file: File, duration: number): Promise<[n
   } catch { return whole; }
 }
 
+/** Fills a W×H frame with a picture; a very different shape gets a blurred copy behind so nothing is cut off. */
+export function fitDraw(ctx: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, width: number, height: number, css: string) {
+    ctx.filter = "none"; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, width, height);
+    const r = sw / sh, cr = width / height;
+    ctx.filter = css;
+    if (Math.abs(r - cr) / cr > 0.35) {
+      // very different shape: blurred copy behind, whole picture in front
+      ctx.filter = `${css === "none" ? "" : css + " "}blur(28px) brightness(.55)`;
+      const s = Math.max(width / sw, height / sh); ctx.drawImage(src, (width - sw * s) / 2, (height - sh * s) / 2, sw * s, sh * s);
+      ctx.filter = css;
+      const f = Math.min(width / sw, height / sh); ctx.drawImage(src, (width - sw * f) / 2, (height - sh * f) / 2, sw * f, sh * f);
+    } else {
+      const s = Math.max(width / sw, height / sh); ctx.drawImage(src, (width - sw * s) / 2, (height - sh * s) / 2, sw * s, sh * s);
+    }
+    ctx.filter = "none";
+}
+
 export async function composeVideo(segs: Seg[], opts: { width: number; height: number; onProgress?: (pct: number) => void }): Promise<File> {
   const { width, height } = opts;
   const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
@@ -75,21 +94,7 @@ export async function composeVideo(segs: Seg[], opts: { width: number; height: n
   let done = 0;
   const report = (extra: number) => opts.onProgress?.(Math.min(99, Math.round(((done + extra) / total) * 100)));
 
-  const draw = (src: CanvasImageSource, sw: number, sh: number, css: string) => {
-    ctx.filter = "none"; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, width, height);
-    const r = sw / sh, cr = width / height;
-    ctx.filter = css;
-    if (Math.abs(r - cr) / cr > 0.35) {
-      // very different shape: blurred copy behind, whole picture in front
-      ctx.filter = `${css === "none" ? "" : css + " "}blur(28px) brightness(.55)`;
-      const s = Math.max(width / sw, height / sh); ctx.drawImage(src, (width - sw * s) / 2, (height - sh * s) / 2, sw * s, sh * s);
-      ctx.filter = css;
-      const f = Math.min(width / sw, height / sh); ctx.drawImage(src, (width - sw * f) / 2, (height - sh * f) / 2, sw * f, sh * f);
-    } else {
-      const s = Math.max(width / sw, height / sh); ctx.drawImage(src, (width - sw * s) / 2, (height - sh * s) / 2, sw * s, sh * s);
-    }
-    ctx.filter = "none";
-  };
+  const draw = (src: CanvasImageSource, sw: number, sh: number, css: string) => fitDraw(ctx, src, sw, sh, width, height, css);
 
   try {
     await ac.resume().catch(() => undefined);
@@ -99,7 +104,7 @@ export async function composeVideo(segs: Seg[], opts: { width: number; height: n
       if (s.kind === "image") {
         const img = await loadImage(urls[i]);
         const ms = (s.secs ?? 3) * 1000, t0 = performance.now();
-        await new Promise<void>((res) => { const tick = () => { const el = performance.now() - t0; draw(img, img.naturalWidth, img.naturalHeight, s.css); report(el / 1000); if (el >= ms) res(); else requestAnimationFrame(tick); }; tick(); });
+        await new Promise<void>((res) => { const tick = () => { const el = performance.now() - t0; if (s.paint) s.paint(ctx, img, img.naturalWidth, img.naturalHeight, width, height); else draw(img, img.naturalWidth, img.naturalHeight, s.css); report(el / 1000); if (el >= ms) res(); else requestAnimationFrame(tick); }; tick(); });
         done += s.secs ?? 3;
       } else {
         const v = await loadVideo(urls[i]);
@@ -115,7 +120,8 @@ export async function composeVideo(segs: Seg[], opts: { width: number; height: n
           await v.play();
           await new Promise<void>((res) => {
             const tick = () => {
-              draw(v, v.videoWidth, v.videoHeight, s.css); report(v.currentTime - a);
+              if (s.paint) s.paint(ctx, v, v.videoWidth, v.videoHeight, width, height); else draw(v, v.videoWidth, v.videoHeight, s.css);
+              report(v.currentTime - a);
               if (v.currentTime >= b - 0.03 || v.ended) { v.pause(); res(); } else requestAnimationFrame(tick);
             };
             tick();
