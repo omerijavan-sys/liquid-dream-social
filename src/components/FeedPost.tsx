@@ -5,6 +5,7 @@ import { useDataSaver } from "@/lib/dataSaver";
 import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import AiCover, { isBrokenMedia } from "@/components/AiCover";
 import PostCarousel, { type CarouselItem } from "@/components/PostCarousel";
+import VeriPulseLabel from "@/components/VeriPulseLabel";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -384,6 +385,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
             </button>
             {music?.title ? <PostMusicPlayer music={music} videoRef={isVideo ? videoRef : undefined} /> : location ? <p className="text-caption text-muted-foreground truncate">{location}</p> : <p className="text-caption text-muted-foreground">{timeAgo}</p>}
           </div>
+          {mediaType !== "text" && <VeriPulseLabel kind="post" id={postId} />}
           {boosted && <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">{boosted === "trending" ? "Trending" : "Boosted"}</span>}
           {isPinned && <Pin className="h-4 w-4 rotate-45 text-muted-foreground" aria-label="Pinned" />}
           {products.length > 0 && (

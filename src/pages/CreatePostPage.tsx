@@ -1,4 +1,5 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import { checkAndSaveAi } from "@/lib/veripulse/check";
 import DualCameraRecorder from "@/features/reels/DualCameraRecorder";
 import PostAsPicker from "@/components/PostAsPicker";
 import ComposerExtras, { EMPTY_EXTRAS, type ComposerExtrasValue } from "@/components/ComposerExtras";
@@ -640,6 +641,8 @@ const CreatePostPage = () => {
         ...(snap.scheduledFor ? { created_at: snap.scheduledFor } : {}),
       } as any).select("id").single();
       if (error) throw error;
+      // VeriPulse AI label: checks the original photo/video on this phone, after the post is up.
+      if (snap.file) checkAndSaveAi("post", created?.id, [snap.file]);
       if (snap.extras.tags.length && created?.id) {
         const { error: tagError } = await supabase.from("post_tags").insert(snap.extras.tags.map((t) => ({ post_id: created.id, user_id: t.user_id })));
         if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
