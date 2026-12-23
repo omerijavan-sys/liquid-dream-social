@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Ban, BadgeCheck, Check, Crown, ExternalLink, Loader2, Shield, Star, X } from "lucide-react";
+import { Ban, BadgeCheck, Check, Crown, ExternalLink, Loader2, MinusCircle, Shield, Sparkles, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,8 +9,8 @@ import { useRoles } from "@/hooks/useRole";
 import { isActive, TIERS } from "@/lib/premium";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import {
-  ADMIN_PROFILE_COLS, BADGE_OPTIONS, badgePatch, badgeValue, banUser, isBanned, premiumPatch,
-  setBlueTick, setFoundingCreator, unbanUser, updateProfileAsAdmin, type AdminProfile,
+  ADMIN_PROFILE_COLS, BADGE_OPTIONS, auraAdjustments, badgePatch, badgeValue, banUser, deductAura, isBanned, premiumPatch,
+  setBlueTick, type AuraAdjustment, setFoundingCreator, unbanUser, updateProfileAsAdmin, type AdminProfile,
 } from "@/features/admin/adminActions";
 
 type Props = {
@@ -30,7 +30,7 @@ const chip = (on: boolean) =>
 /**
  * Admin options for one person: opened by tapping them in the admin console's user grid, or from their
  * profile, post or reel in the app. Minor admins can give or remove the blue tick and ban or unban;
- * full admins also get badges, Premium plans and founding creator.
+ * full admins also get badges, Premium plans, founding creator and Aura deductions.
  */
 const AdminUserSheet = ({ userId, onClose, onChanged, inConsole }: Props) => {
   const navigate = useNavigate();
@@ -39,6 +39,10 @@ const AdminUserSheet = ({ userId, onClose, onChanged, inConsole }: Props) => {
   const [p, setP] = useState<AdminProfile | null>(null);
   const [banned, setBanned] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [aura, setAura] = useState<number | null>(null);
+  const [adjustments, setAdjustments] = useState<AuraAdjustment[]>([]);
+  const [deductPoints, setDeductPoints] = useState("");
+  const [deductReason, setDeductReason] = useState("");
 
   const load = useCallback(async () => {
     const [{ data }, b] = await Promise.all([
@@ -49,6 +53,17 @@ const AdminUserSheet = ({ userId, onClose, onChanged, inConsole }: Props) => {
     setBanned(b);
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
+
+  // Aura and its deduction log: full admins only (the server refuses everyone else).
+  const loadAura = useCallback(async () => {
+    const [{ data }, list] = await Promise.all([
+      (supabase.rpc as any)("aura_rank", { _user: userId }) as Promise<{ data: { aura: number }[] | null }>,
+      auraAdjustments(userId),
+    ]);
+    setAura(Number(data?.[0]?.aura ?? 0));
+    setAdjustments(list);
+  }, [userId]);
+  useEffect(() => { if (isAdmin) void loadAura(); }, [isAdmin, loadAura]);
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -145,6 +160,46 @@ const AdminUserSheet = ({ userId, onClose, onChanged, inConsole }: Props) => {
                       );
                     })}
                   </div>
+                </section>
+
+                <section>
+                  <p className={label}>Aura</p>
+                  <p className="mb-2 flex items-center gap-1.5 text-sm text-foreground">
+                    <Sparkles className="h-4 w-4 text-primary" />{aura === null ? "Reading Aura…" : `${aura.toLocaleString()} Aura points`}
+                  </p>
+                  <div className="space-y-2">
+                    <input type="number" inputMode="numeric" min={1} value={deductPoints} onChange={(e) => setDeductPoints(e.target.value)}
+                      placeholder="Points to deduct" aria-label="Aura points to deduct"
+                      className="w-full rounded-xl bg-secondary/60 px-3 py-2.5 text-sm outline-none" />
+                    <input type="text" value={deductReason} onChange={(e) => setDeductReason(e.target.value)} maxLength={500}
+                      placeholder="Reason (kept in the log)" aria-label="Reason for the deduction"
+                      className="w-full rounded-xl bg-secondary/60 px-3 py-2.5 text-sm outline-none" />
+                    <button type="button"
+                      disabled={busy || !aura || !(Number(deductPoints) >= 1) || deductReason.trim().length < 3}
+                      onClick={() => {
+                        const pts = Math.min(Math.floor(Number(deductPoints)), aura ?? 0);
+                        if (!window.confirm(`Deduct ${pts.toLocaleString()} Aura from ${handle}? This is logged with your reason.`)) return;
+                        void run(async () => {
+                          const left = await deductAura(userId, pts, deductReason.trim());
+                          setDeductPoints(""); setDeductReason("");
+                          setAura(left);
+                          await loadAura();
+                        }, `Aura deducted from ${handle}`);
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/90 py-2.5 text-sm font-semibold text-destructive-foreground disabled:opacity-50">
+                      <MinusCircle className="h-4 w-4" />Deduct Aura
+                    </button>
+                  </div>
+                  {adjustments.length > 0 && (
+                    <ul className="mt-3 space-y-1.5">
+                      {adjustments.map((a) => (
+                        <li key={a.id} className="rounded-lg bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">{a.points.toLocaleString()} Aura</span>
+                          {" · "}{new Date(a.created_at).toLocaleDateString()}{" · "}{a.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
 
                 <button type="button" disabled={busy} onClick={() => void run(() => setFoundingCreator(userId, !founding), founding ? "Founding creator removed" : "Founding creator for 90 days: no fees")}

@@ -5,7 +5,7 @@ import { BadgeDollarSign, BarChart3, Sparkles, Eye, Heart, MessageCircle, Users,
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import BoostAuraDialog, { AURA_REFRESH_EVENT } from "@/components/BoostAuraDialog";
+import BoostAuraDialog, { AURA_REFRESH_EVENT, formatNextBoost, useAuraBoostStatus } from "@/components/BoostAuraDialog";
 import { CreatorEligibilityList, useCreatorEligibility } from "@/components/CreatorEligibility";
 
 interface ReelRow { id: string; caption: string | null; thumbnail_url: string | null; video_url: string; likes_count: number | null; views_count: number | null; created_at: string; source_post_id: string | null }
@@ -352,6 +352,7 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
 export const AuraSection = ({ userId, canBoost = false }: { userId: string; canBoost?: boolean }) => {
   const r = useAuraRank(userId);
   const [boostOpen, setBoostOpen] = useState(false);
+  const boost = useAuraBoostStatus(canBoost);
   if (!r) return <p className="py-16 text-center text-sm text-muted-foreground">Reading aura…</p>;
   const level = levelFor(r.aura);
   const i = LEVELS.indexOf(level);
@@ -384,6 +385,9 @@ export const AuraSection = ({ userId, canBoost = false }: { userId: string; canB
             className="depth-press mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 py-3 text-sm font-semibold text-foreground">
             <Sparkles className="h-4 w-4 text-primary" /> Boost Aura
           </button>
+          {boost && !boost.can_boost && boost.next_at && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">Next boost opens {formatNextBoost(boost.next_at)}</p>
+          )}
           <BoostAuraDialog open={boostOpen} onOpenChange={setBoostOpen} />
         </>
       )}

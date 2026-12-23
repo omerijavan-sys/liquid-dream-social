@@ -88,6 +88,22 @@ export const deleteContent = async (table: "posts" | "reels" | "post_comments", 
 };
 
 /** Give or remove someone's blue tick. Full admins and minor admins can do this; the server checks who may. */
+/** Full admins only: takes Aura points off an account (at most what it has), logged with the reason. Returns the new Aura. */
+export const deductAura = async (userId: string, points: number, reason: string) => {
+  const { data, error } = await supabase.rpc("admin_deduct_aura" as never, { _user: userId, _points: points, _reason: reason } as never);
+  if (error) throw error;
+  return Number(data ?? 0);
+};
+
+export interface AuraAdjustment { id: string; points: number; reason: string; created_at: string; admin_id: string | null }
+
+/** The latest Aura deductions on one account (readable by full admins only). */
+export const auraAdjustments = async (userId: string): Promise<AuraAdjustment[]> => {
+  const { data } = await (supabase.from as any)("aura_adjustments").select("id, points, reason, created_at, admin_id")
+    .eq("user_id", userId).order("created_at", { ascending: false }).limit(5);
+  return (data ?? []) as AuraAdjustment[];
+};
+
 export const setBlueTick = async (userId: string, on: boolean) => {
   const { error } = await supabase.rpc("admin_set_blue_tick" as never, { _user: userId, _on: on } as never);
   if (error) throw error;
