@@ -2,7 +2,8 @@ import { mediaStorage } from "@/lib/mediaStorage";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Grab a still frame from a video file to use as a cover picture. */
-export async function captureVideoThumb(file: File | Blob, at = 1.2): Promise<Blob | null> {
+/** `exact` keeps a moment the person picked (anywhere in the clip); otherwise early frames are preferred. */
+export async function captureVideoThumb(file: File | Blob, at = 1.2, exact = false): Promise<Blob | null> {
   const url = URL.createObjectURL(file);
   try {
     const video = document.createElement("video");
@@ -15,7 +16,8 @@ export async function captureVideoThumb(file: File | Blob, at = 1.2): Promise<Bl
       video.onloadeddata = () => { clearTimeout(t); resolve(); };
       video.onerror = () => { clearTimeout(t); reject(new Error("load")); };
     });
-    const target = Math.min(at, (video.duration || 1) / 2);
+    const len = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+    const target = exact ? Math.max(0, Math.min(at, len - 0.05)) : Math.min(at, len / 2);
     await new Promise<void>((resolve) => {
       video.onseeked = () => resolve();
       video.currentTime = target;
@@ -37,8 +39,8 @@ export async function captureVideoThumb(file: File | Blob, at = 1.2): Promise<Bl
 }
 
 /** Captures and uploads a cover; returns its public URL (or null when it can't be made). */
-export async function uploadVideoCover(userId: string, file: File | Blob): Promise<string | null> {
-  const blob = await captureVideoThumb(file);
+export async function uploadVideoCover(userId: string, file: File | Blob, at?: number): Promise<string | null> {
+  const blob = await captureVideoThumb(file, at ?? 1.2, at !== undefined);
   if (!blob) return null;
   const path = `${userId}/cover_${Date.now()}.jpg`;
   const { error } = await mediaStorage.upload(path, blob, { contentType: "image/jpeg" });

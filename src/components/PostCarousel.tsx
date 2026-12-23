@@ -2,7 +2,7 @@ import { INLINE_VIDEO_ATTRS } from "@/utils/media";
 import { useRef, useState } from "react";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 
-export type CarouselItem = { url: string; type: string; thumb?: string | null };
+export type CarouselItem = { url: string; type: string; thumb?: string | null; alt?: string | null };
 
 /** Several photos/videos in one post: swipe sideways to move to the next one. */
 const PostCarousel = ({ items, alt }: { items: CarouselItem[]; alt: string }) => {
@@ -14,8 +14,8 @@ const PostCarousel = ({ items, alt }: { items: CarouselItem[]; alt: string }) =>
         {items.map((m, n) => (
           <div key={n} className="flex w-full shrink-0 snap-center items-center justify-center bg-background/40">
             {m.type === "video"
-              ? <video src={n === i ? m.url : undefined} poster={m.thumb || BLANK_POSTER} controls {...INLINE_VIDEO_ATTRS} muted loop preload="none" className="h-auto max-h-[75vh] w-full object-contain" />
-              : <img src={m.url} alt={`${alt} (${n + 1} of ${items.length})`} loading={n === 0 ? "eager" : "lazy"} decoding="async" className="h-auto max-h-[75vh] w-full object-contain" />}
+              ? <video src={n === i ? m.url : undefined} aria-label={m.alt?.trim() || undefined} poster={m.thumb || BLANK_POSTER} controls {...INLINE_VIDEO_ATTRS} muted loop preload="none" className="h-auto max-h-[75vh] w-full object-contain" />
+              : <img src={m.url} alt={m.alt?.trim() || `${alt} (${n + 1} of ${items.length})`} loading={n === 0 ? "eager" : "lazy"} decoding="async" className="h-auto max-h-[75vh] w-full object-contain" />}
           </div>
         ))}
       </div>
