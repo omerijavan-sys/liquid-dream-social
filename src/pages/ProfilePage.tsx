@@ -37,6 +37,7 @@ import StoryHighlights from "@/features/stories/StoryHighlights";
 import { PremiumRing, ProfileSongPill, accentOf, type ProfileSong } from "@/components/ProfilePerks";
 import { levelOfProfile } from "@/lib/premium";
 import { AuraDialog, AuraSection, AnalyticsDialog, CreatorPlanDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
+import AuraStat from "@/components/AuraStat";
 
 interface Profile {
   display_name: string | null;
@@ -343,6 +344,7 @@ const ProfilePage = () => {
             <div className="prime-profile-post-count flex h-[4.5rem] w-[4.5rem] flex-col items-center justify-center rounded-full"><p className="text-base font-bold text-white">{posts.length + reelTotal}</p><p className="text-[10px] text-white/65">Posts</p></div>
             <button onClick={() => setListMode("followers")} className="depth-press"><p className="text-base font-bold text-white">{followersCount}</p><p className="text-[10px] text-white/65">Followers</p></button>
             <button onClick={() => setListMode("following")} className="depth-press"><p className="text-base font-bold text-white">{myFollowing.size}</p><p className="text-[10px] text-white/65">Following</p></button>
+            <AuraStat aura={aura?.aura ?? null} onClick={() => setAuraOpen(true)} />
           </div>
         </div>
         <p className="text-sm font-bold text-white"><span style={{ color: accentOf(profile, myLevel) }}>{profile?.display_name || "User"}</span><VerifiedBadge isVerified={profile?.is_verified} isOfficial={profile?.is_official} badge={profile?.badge} premiumUntil={profile?.premium_until} premiumTier={profile?.premium_tier} /><StreakBadge userId={user?.id} /> <VerificationBadges email={profile?.email_verified} phone={profile?.phone_verified} className="ml-1" /></p>

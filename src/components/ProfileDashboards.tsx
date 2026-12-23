@@ -19,11 +19,13 @@ const LEVELS = [
   { min: 20000, name: "Legend", color: "from-yellow-300 to-amber-500" },
 ];
 export const levelFor = (n: number) => [...LEVELS].reverse().find(l => n >= l.min) ?? LEVELS[0];
+/** 0 for Spark up to 4 for Legend. */
+export const auraLevelIndex = (n: number) => LEVELS.indexOf(levelFor(n));
 
 const GLOWS = ["", "rgba(56,189,248,.55)", "rgba(217,70,239,.6)", "rgba(251,146,60,.7)", "rgba(250,204,21,.85)"];
 /** Box-shadow for the profile picture. The higher the aura level, the stronger the glow (Spark has none). */
 export const auraGlowStyle = (aura: number): React.CSSProperties => {
-  const i = LEVELS.indexOf(levelFor(aura));
+  const i = auraLevelIndex(aura);
   if (i <= 0) return {};
   const c = GLOWS[i];
   return { boxShadow: `0 0 ${10 + i * 6}px ${2 + i}px ${c}, 0 0 ${24 + i * 12}px ${i * 2}px ${c.replace(/[\d.]+\)$/, ".25)")}` };

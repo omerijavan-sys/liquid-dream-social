@@ -27,6 +27,7 @@ import StoryHighlights from "@/features/stories/StoryHighlights";
 import { getFollowState } from "@/lib/follow";
 import CommentsSection from "@/components/CommentsSection";
 import { AuraDialog, AuraSection, AnalyticsDialog, auraGlowStyle, useAuraRank } from "@/components/ProfileDashboards";
+import AuraStat from "@/components/AuraStat";
 import PostMusicPlayer from "@/components/PostMusicPlayer";
 import GlassTabBar from "@/components/GlassTabBar";
 import VerifiedBadge from "@/components/VerifiedBadge";
@@ -286,10 +287,11 @@ const PublicProfilePage = () => {
                   </div>
                   </PremiumRing>
                 </button>
-                <div className="grid flex-1 grid-cols-3 text-center">
+                <div className="grid flex-1 grid-cols-4 items-start text-center">
                   <div><p className="text-lg font-bold text-foreground">{(postTotal ?? posts.length) + reelTotal}</p><p className="text-caption text-muted-foreground">Posts</p></div>
                   <button type="button" onClick={() => (locked ? toast("This account is private") : setListMode("followers"))} className="depth-press" aria-label={`${followers} followers. See who follows ${profile.username || "them"}`}><p className="text-lg font-bold text-foreground">{followers.toLocaleString()}</p><p className="text-caption text-muted-foreground">Followers</p></button>
                   <button type="button" onClick={() => (locked ? toast("This account is private") : setListMode("following"))} className="depth-press" aria-label={`Following ${followingCount}. See who ${profile.username || "they"} follows`}><p className="text-lg font-bold text-foreground">{followingCount.toLocaleString()}</p><p className="text-caption text-muted-foreground">Following</p></button>
+                  <AuraStat tone="theme" aura={aura?.aura ?? null} onClick={() => setAuraOpen(true)} />
                 </div>
               </div>
               <div className="relative z-10 mt-4">
