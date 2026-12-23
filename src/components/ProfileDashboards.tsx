@@ -5,6 +5,7 @@ import { BadgeDollarSign, BarChart3, Sparkles, Eye, Heart, MessageCircle, Users,
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import BoostAuraDialog, { AURA_REFRESH_EVENT } from "@/components/BoostAuraDialog";
+import { CreatorEligibilityList, useCreatorEligibility } from "@/components/CreatorEligibility";
 
 interface ReelRow { id: string; caption: string | null; thumbnail_url: string | null; video_url: string; likes_count: number | null; views_count: number | null; created_at: string; source_post_id: string | null }
 interface PostRow { id: string; caption: string | null; media_url: string | null; media_type: string | null; likes_count: number | null; views_count: number | null; created_at: string }
@@ -302,6 +303,7 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
   const [current, setCurrent] = useState<number | null>(null);
   const [subs, setSubs] = useState(0);
   const [busy, setBusy] = useState(false);
+  const eligibility = useCreatorEligibility(open);
   useEffect(() => {
     if (!open) return;
     void (async () => {
@@ -327,11 +329,12 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogTitle className="flex items-center gap-2"><BadgeDollarSign className="h-5 w-5 text-primary" /> Fan subscription</DialogTitle>
-        <p className="text-sm text-muted-foreground">Set what fans pay each month (KES 10 – 50,000). You keep 95% and it lands in your wallet.</p>
-        <input type="number" inputMode="numeric" min={10} max={50000} value={price} onChange={e => setPrice(e.target.value)} placeholder="e.g. 300" className="w-full rounded-2xl bg-secondary/60 px-4 py-3 outline-none" />
+        <p className="text-sm text-muted-foreground">Set what fans pay each month (KES 50 – 5,000). You keep 95% and it lands in your wallet.</p>
+        {!current && <CreatorEligibilityList data={eligibility.data} loading={eligibility.loading} />}
+        <input type="number" inputMode="numeric" min={50} max={5000} value={price} onChange={e => setPrice(e.target.value)} placeholder="e.g. 300" className="w-full rounded-2xl bg-secondary/60 px-4 py-3 outline-none" />
         <p className="text-xs text-muted-foreground">{current ? `Current price: KES ${current.toLocaleString()} · ${subs} active subscriber${subs === 1 ? "" : "s"}` : "Subscriptions are currently off."}</p>
         <div className="flex gap-2">
-          <button disabled={busy || !Number(price)} onClick={() => void save(Math.round(Number(price)))} className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{current ? "Update price" : "Turn on"}</button>
+          <button disabled={busy || !Number(price) || (!current && !eligibility.data?.eligible)} onClick={() => void save(Math.round(Number(price)))} className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{current ? "Update price" : eligibility.data?.eligible ? "Turn on" : "Not eligible yet"}</button>
           {current && <button disabled={busy} onClick={() => void save(0)} className="rounded-xl bg-secondary px-4 py-2.5 text-sm font-semibold">Turn off</button>}
         </div>
       </DialogContent>

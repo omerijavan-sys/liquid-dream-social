@@ -30,6 +30,7 @@ import AccountManagement from "@/components/AccountManagement";
 import { Capacitor } from "@capacitor/core";
 import AppIconPicker from "@/components/AppIconPicker";
 import PayoutSetup from "@/components/PayoutSetup";
+import { CreatorEligibilityList, useCreatorEligibility } from "@/components/CreatorEligibility";
 import { enablePush, disablePush, pushStatus, sendNativeTest } from "@/utils/pushSubscribe";
 import { PrivacyPanel, BlockedPanel, SecurityExtras, HelpPanel, WalletShortcut, ContentPanel, PrimeMembershipCard } from "@/components/SettingsExtras";
 
@@ -125,6 +126,7 @@ const SettingsPage = () => {
   const [newPassword, setNewPassword] = useState("");
   const [creatorPrice, setCreatorPrice] = useState("50");
   const [creatorActive, setCreatorActive] = useState(false);
+  const eligibility = useCreatorEligibility(activePanel === "creator");
   const [creatorSubscribers, setCreatorSubscribers] = useState<Array<CreatorSubscription & { profile?: AccountProfile }>>([]);
   const [mySubscriptions, setMySubscriptions] = useState<Array<CreatorSubscription & { profile?: AccountProfile }>>([]);
   const [monetizationLoading, setMonetizationLoading] = useState(false);
@@ -611,8 +613,9 @@ const SettingsPage = () => {
               Monthly price (KES)
               <input type="number" min="50" max="5000" step="1" value={creatorPrice} onChange={event => setCreatorPrice(event.target.value)} className="mt-2 w-full rounded-2xl bg-secondary/50 px-4 py-3 outline-none" />
             </label>
-            <Button className="w-full" disabled={monetizationSaving} onClick={() => void saveCreatorProfile()}>
-              {monetizationSaving ? "Saving..." : creatorActive ? "Save Creator Plan" : "Register as a Creator"}
+            {!creatorActive && <CreatorEligibilityList data={eligibility.data} loading={eligibility.loading} />}
+            <Button className="w-full" disabled={monetizationSaving || (!creatorActive && !eligibility.data?.eligible)} onClick={() => void saveCreatorProfile()}>
+              {monetizationSaving ? "Saving..." : creatorActive ? "Save Creator Plan" : eligibility.data?.eligible ? "Register as a Creator" : "Not eligible yet"}
             </Button>
             <PayoutSetup />
             {monetizationLoading ? <p className="text-sm text-muted-foreground">Loading dashboard...</p> : creatorActive && (
