@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Crown, Eye, Heart, Share2, Trophy } from "lucide-react";
+import { ArrowLeft, Crown, Eye, Heart, Share2, Sparkles, Trophy } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getBlockedIds } from "@/utils/blocks";
@@ -41,7 +41,8 @@ const TopCreatorsPage = () => {
           <button onClick={() => navigate(-1)} aria-label="Back" className="depth-press"><ArrowLeft className="h-5 w-5 text-foreground" /></button>
           <Trophy className="h-5 w-5 text-amber-400" />
           <span className="text-base font-bold text-foreground">Top Creators</span>
-          <span className="ml-auto text-[11px] text-muted-foreground">This week</span>
+          <button onClick={() => navigate("/aura-leaderboard")} className="ml-auto flex items-center gap-1 rounded-full bg-fuchsia-400/15 px-3 py-1 text-[11px] font-bold text-fuchsia-300"><Sparkles className="h-3.5 w-3.5" /> Aura ranks</button>
+          <span className="text-[11px] text-muted-foreground">This week</span>
         </div>
       </div>
       <div className="relative z-10 space-y-2 px-4 pb-24 pt-4">
