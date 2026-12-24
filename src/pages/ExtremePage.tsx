@@ -18,7 +18,7 @@ import { useLinkedAccounts } from "@/lib/linkedAccounts";
 import { useCards, useBilling, cardLabel } from "@/components/PaymentMethods";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { TickIcon } from "@/components/VerifiedBadge";
+import { TierTick } from "@/components/VerifiedBadge";
 import CreatorTipButton from "@/components/CreatorTipButton";
 import MatchTab from "@/components/MatchTab";
 import PremiumStudio from "@/components/PremiumStudio";
@@ -118,7 +118,7 @@ const PlanCheckout = ({ plan, onClose, balance, onPaid }: { plan: PlanId | null;
   return (
     <Dialog open={!!plan} onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent className="border-white/10 bg-[#0b0c0f]/95 text-white backdrop-blur-2xl">
-        <DialogTitle className="flex items-center gap-2">{tier && <TickIcon color={tier.tick} className="h-6 w-6" />}{planName(plan)}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2">{tier && <TierTick tierId={tier.id} color={tier.tick} className="h-6 w-6" />}{planName(plan)}</DialogTitle>
         <p className="text-2xl font-black">{price.toLocaleString()} KES<span className="text-sm font-semibold text-white/55">{seats > 1 ? ` · ${seats} accounts` : "/month"}</span></p>
         {linked.length > 0 && user && (
           <div>
@@ -184,7 +184,7 @@ const VerifiedTab = ({ balance, refresh }: { balance: number | null; refresh: ()
     <div className="space-y-3">
       <div className="rounded-3xl border border-[#0866FF]/40 bg-gradient-to-b from-[#0866FF]/20 via-[#0b0c0f]/85 to-[#0b0c0f]/90 p-5">
         <div className="flex items-center gap-3">
-          <TickIcon className="h-10 w-10" color={tierById(active)?.tick} />
+          <TierTick className="h-10 w-10" tierId={active} color={tierById(active)?.tick} />
           <div className="min-w-0">
             <p className="text-lg font-bold text-white">Primegram Premium</p>
             <p className="text-xs text-white/65">
@@ -217,7 +217,7 @@ const VerifiedTab = ({ balance, refresh }: { balance: number | null; refresh: ()
           <div key={t.id} className={`rounded-2xl border p-4 ${mine ? "border-white/40 bg-white/[0.07]" : "border-white/10 bg-[#0b0c0f]/75"}`} style={{ boxShadow: mine ? `0 0 24px ${t.tick}33` : undefined }}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <TickIcon color={t.tick} className={`h-8 w-8 ${t.id === "ultra" ? "drop-shadow-[0_0_4px_rgba(255,255,255,0.55)]" : ""}`} />
+                <TierTick tierId={t.id} color={t.tick} className="h-8 w-8" />
                 <div>
                   <p className="font-bold text-white">{t.name} <span className="text-xs font-medium text-white/50">· {t.tickName}</span></p>
                   <p className="text-[11px] text-white/55">{t.tagline}</p>
