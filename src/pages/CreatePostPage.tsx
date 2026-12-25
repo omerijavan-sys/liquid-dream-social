@@ -1,4 +1,6 @@
 import { mediaStorage } from "@/lib/mediaStorage";
+import ShareToPicker from "@/components/ShareToPicker";
+import { crosspost, crosspostSummary, rememberPicks, targetKey, type ShareTarget } from "@/lib/accountsCenter";
 import { checkAndSaveAi } from "@/lib/veripulse/check";
 import DualCameraRecorder from "@/features/reels/DualCameraRecorder";
 import PostAsPicker from "@/components/PostAsPicker";
@@ -84,6 +86,7 @@ const CreatePostPage = () => {
   const [extras, setExtras] = useState<ComposerExtrasValue>(EMPTY_EXTRAS);
   // Post as yourself or as a group you're an admin of.
   const [postAs, setPostAs] = useState<string | null>(null);
+  const [shareTo, setShareTo] = useState<ShareTarget[]>([]);
   const { level: premiumLevel } = usePremium();
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -561,6 +564,9 @@ const CreatePostPage = () => {
     );
   };
 
+  // Only plain public posts go to other apps.
+  const shareBlock = postAs ? "Group posts stay in the group" : extras.scheduleAt ? "Scheduled posts aren't shared to other apps" : extras.sensitivity > 0 ? "Sensitive posts stay on Primegram X" : null;
+
   const handlePost = async () => {
     if (crushOn && !isHandle(crushHandle)) {
       toast.error("Type your Aurora Crush name, or switch the link off.");
@@ -582,7 +588,8 @@ const CreatePostPage = () => {
     const note = caption.trim() ? await safetyNote(caption) : null;
     if (note && !window.confirm(`Aurora thinks this caption may hurt someone: ${note}.\n\nPost it anyway?`)) return;
     // Snapshot everything, then upload in the background so the person can keep using the app.
-    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType: mediaType as "image" | "video", uid: user.id, filter: filterCss, extras, scheduledFor, groupId: postAs };
+    const snap = { file, caption: fullCaption, track, clip, isAdult, mediaType: mediaType as "image" | "video", uid: user.id, filter: filterCss, extras, scheduledFor, groupId: postAs, shareTo: shareBlock ? [] : shareTo };
+    if (!shareBlock) rememberPicks(shareTo.map(targetKey));
     const hadMedia = Boolean(file);
     setUploading(true);
     runInBackground(snap.mediaType === "video" ? "Uploading your video" : "Sharing your post", async (progress) => {
@@ -657,6 +664,12 @@ const CreatePostPage = () => {
           const { error: pErr } = await db("post_products").insert(snap.extras.products.map((id) => ({ post_id: created.id, product_id: id })));
           if (pErr) toast.error("Your post is up, but the products couldn't be tagged.");
         }
+      }
+      if (created?.id && snap.shareTo.length) {
+        // Accounts Center: the server copies this post to the ticked apps as each account's own post.
+        const sum = crosspostSummary(await crosspost(created.id, snap.shareTo));
+        if (sum.ok) toast.success(sum.ok);
+        if (sum.failed) toast.error(sum.failed);
       }
       window.dispatchEvent(new Event("prime:posted"));
       if (snap.scheduledFor) toast.success(`Scheduled for ${new Date(snap.scheduledFor).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`);
@@ -740,7 +753,7 @@ const CreatePostPage = () => {
         }} />
       )}
       <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} />
-      {fullEditor && file && <MediaEditor files={[file]} mode="post" groupId={postAs} onClose={() => { setFullEditor(false); resetMedia(); }} />}
+      {fullEditor && file && <MediaEditor files={[file]} mode="post" groupId={postAs} shareTo={shareBlock ? [] : shareTo} onClose={() => { setFullEditor(false); resetMedia(); }} />}
 
       <div className="p-5 space-y-4">
         {/* PREVIEW MODE */}
@@ -889,6 +902,7 @@ const CreatePostPage = () => {
             </div>
 
             <PostAsPicker value={postAs} onChange={setPostAs} me={{ name: user?.user_metadata?.full_name || "You", avatar: user?.user_metadata?.avatar_url }} />
+            <ShareToPicker disabledReason={shareBlock} onChange={setShareTo} />
 
             <ComposerExtras value={extras} onChange={setExtras} hasMedia={!!file} me={user?.id} canSchedule={premiumLevel >= 2} onLockedSchedule={() => navigate("/extreme?tab=verified")} />
 
