@@ -304,7 +304,7 @@ export const YourActivityPanel = () => {
           {comments.length ? comments.map((c) => (
             <div key={c.id} className="flex items-start gap-3 py-2">
               <button type="button" onClick={() => navigate(`/?post=${c.post_id}`)} className="min-w-0 flex-1 text-left">
-                <p className="text-sm text-foreground">{c.content}</p>
+                <p translate="no" className="text-sm text-foreground">{c.content}</p>
                 <p className="text-[11px] text-muted-foreground">{new Date(c.created_at).toLocaleString()}</p>
               </button>
               <button type="button" onClick={() => void deleteComment(c.id)} aria-label="Delete comment"><Trash2 className="h-4 w-4 text-muted-foreground" /></button>

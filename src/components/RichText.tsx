@@ -18,7 +18,7 @@ const RichText = ({ text, className }: { text: string; className?: string }) => 
   };
   const parts = text.split(TOKEN);
   return (
-    <span className={className}>
+    <span className={className} translate="no">
       {parts.map((part, i) => {
         if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
         const word = part.slice(1).replace(/\.+$/, "");

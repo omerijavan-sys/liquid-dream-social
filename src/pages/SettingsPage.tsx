@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import SupervisionPanel from "@/features/teen/SupervisionPanel";
-import { ShieldCheck, MapPin, Blend, HeartHandshake } from "lucide-react";
+import { ShieldCheck, MapPin, Blend, HeartHandshake, Languages } from "lucide-react";
+import { getAppLanguage } from "@/features/i18n/appLanguage";
+import { languageByCode } from "@/features/i18n/languages";
 import { readTeenState } from "@/features/teen/teen";
 import { ProfileLinksEditor, asLinks, cleanLinks, type ProfileLink } from "@/components/ProfileLinks";
 import { motion, AnimatePresence } from "framer-motion";
@@ -759,6 +761,7 @@ const SettingsPage = () => {
                   { key: "content", icon: Sparkles, tint: "bg-cyan-500/20 text-cyan-300", label: "Content preferences", desc: "Captions, search and reels", onClick: go("content") },
                 ] },
                 { title: "Your app and media", items: [
+                  { key: "language", icon: Languages, tint: "bg-sky-500/20 text-sky-300", label: "Language", desc: `App: ${languageByCode(getAppLanguage())?.native ?? "English"} · videos and translation`, onClick: () => navigate("/language") },
                   { key: "appearance", icon: Palette, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Appearance", desc: "Themes and colors", onClick: go("appearance") },
                   { key: "dark", icon: Moon, tint: "bg-violet-500/20 text-violet-300", label: "Dark mode", desc: darkMode ? "On" : "Off", right: <Switch checked={darkMode} onCheckedChange={setDarkMode} aria-label="Dark Mode" /> },
                   ...(Capacitor.isNativePlatform() ? [{ key: "appicon", icon: Sparkles, tint: "bg-sky-500/20 text-sky-300", label: "App icon", desc: "Premium · choose your home-screen icon", onClick: go("appicon") }] : []),

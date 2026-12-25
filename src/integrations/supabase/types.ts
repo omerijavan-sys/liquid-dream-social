@@ -822,6 +822,33 @@ export type Database = {
         }
         Relationships: []
       }
+      media_dubs: {
+        Row: {
+          captions: Json
+          created_at: string
+          kind: string
+          lang: string
+          media_id: string
+          source_lang: string | null
+        }
+        Insert: {
+          captions?: Json
+          created_at?: string
+          kind: string
+          lang: string
+          media_id: string
+          source_lang?: string | null
+        }
+        Update: {
+          captions?: Json
+          created_at?: string
+          kind?: string
+          lang?: string
+          media_id?: string
+          source_lang?: string | null
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string
@@ -2318,6 +2345,30 @@ export type Database = {
           reference?: string
           status?: string
           track_id?: string | null
+        }
+        Relationships: []
+      }
+      ui_translations: {
+        Row: {
+          created_at: string
+          lang: string
+          out: string
+          src: string
+          src_hash: string
+        }
+        Insert: {
+          created_at?: string
+          lang: string
+          out: string
+          src: string
+          src_hash: string
+        }
+        Update: {
+          created_at?: string
+          lang?: string
+          out?: string
+          src?: string
+          src_hash?: string
         }
         Relationships: []
       }

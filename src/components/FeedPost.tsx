@@ -10,7 +10,9 @@ import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck, Download } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark, Volume2, VolumeX, MoreHorizontal, Link2, Flag, EyeOff, UserMinus, User, X, Maximize2, Eye, Rocket, Trash2, Pencil, Archive, Pin, PinOff, Star, BellOff, MessageSquareOff, HeartOff, FolderPlus, ShoppingBag, Shield, Users, BadgeCheck, Download, Languages } from "lucide-react";
+import VideoDub from "@/features/i18n/VideoDub";
+import { getVideoLanguage } from "@/features/i18n/appLanguage";
 import { downloadMedia, runDownload } from "@/utils/download";
 import RichText from "@/components/RichText";
 import { readPreference } from "@/utils/preferences";
@@ -124,6 +126,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
   const lastTap = useRef(0);
   const tapTimer = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [dub, setDub] = useState(false); // voice translation of this video
   const [showComments, setShowComments] = useState(false);
   const [commentCount, setCommentCount] = useState(comments);
   const [fullPost, setFullPost] = useState(false);
@@ -404,6 +407,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               <DropdownMenuItem onClick={() => void toggleSave()}><Bookmark className="w-4 h-4 mr-2" />{saved ? "Unsave post" : "Save post"}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setCollectionOpen(true)}><FolderPlus className="w-4 h-4 mr-2" />Save to collection</DropdownMenuItem>
               {(allowDownload || (authorId && authorId === me)) && image && <DropdownMenuItem onClick={() => void downloadPost()}><Download className="w-4 h-4 mr-2" />Download</DropdownMenuItem>}
+              {isVideo && postId && <DropdownMenuItem onClick={() => setDub((d) => !d)}><Languages className="w-4 h-4 mr-2" />{dub ? "Stop voice translation" : "Translate the voice"}</DropdownMenuItem>}
               {authorId && authorId === me && (
                 <>
                   <DropdownMenuSeparator />
@@ -519,6 +523,7 @@ const FeedPost = ({ image, poster, mediaType = "image", username, avatar, captio
               >
                 <Maximize2 className="w-4 h-4 text-foreground" />
               </button>
+              {dub && near && postId && <VideoDub kind="post" id={postId} video={videoRef.current} lang={getVideoLanguage()} onOff={() => setDub(false)} />}
             </div>
           ) : (
             // Natural aspect ratio: square, portrait, landscape and panoramas all show whole.

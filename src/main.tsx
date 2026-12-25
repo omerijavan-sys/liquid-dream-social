@@ -4,10 +4,12 @@ import { installGlobalErrorLogging, logError } from "./utils/telemetry";
 installGlobalErrorLogging();
 import "./index.css";
 import { applyAppearance } from "./utils/preferences";
+import { applyLanguageToDocument } from "./features/i18n/appLanguage";
 
 import { installAndroidWakeWord } from "./lib/androidWakeWord";
 installAndroidWakeWord();
 applyAppearance();
+applyLanguageToDocument();
 window.addEventListener("primegram:preferences", applyAppearance);
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyAppearance);
 
@@ -49,5 +51,7 @@ if (root) {
   void import("./lib/oldMedia").then(m => m.oldMediaWorks()); // start the check early so pages know if the old storage is back
   setTimeout(() => { try { sessionStorage.removeItem("chunkReload"); } catch { /* ignore */ } }, 15000);
   import("./App.tsx").then(({ default: App }) => createRoot(root).render(<ErrorBoundary><App /></ErrorBoundary>)).catch(showFatal);
+  // The chosen app language (Settings > Language). Starts after the app so it never delays the first screen.
+  void import("./features/i18n/start").then((m) => m.startLanguage()).catch(() => undefined);
   window.addEventListener("error", (e) => { if (!root.hasChildNodes() || root.querySelector(".pg-splash")) showFatal(e.error ?? e.message); });
 }

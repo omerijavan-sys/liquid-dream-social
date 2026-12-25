@@ -626,7 +626,7 @@ const StoriesBar = () => {
               <div className="absolute inset-x-0 bottom-0 z-30 max-h-[55%] overflow-y-auto rounded-t-3xl bg-background/95 p-4 backdrop-blur-xl">
                 <div className="mb-2 flex items-center justify-between"><span className="font-semibold text-foreground">Comments</span><button onClick={() => { setCommentsOpen(false); setPaused(false); }} aria-label="Close comments"><X className="h-5 w-5 text-foreground" /></button></div>
                 {storyComments.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">No comments yet</p> : storyComments.map(c => (
-                  <div key={c.id} className="flex items-start gap-2 py-1.5 text-sm"><span className="font-semibold text-foreground">{c.name}</span><span className="flex-1 text-foreground/90">{c.content}</span>
+                  <div key={c.id} className="flex items-start gap-2 py-1.5 text-sm"><span className="font-semibold text-foreground">{c.name}</span><span translate="no" className="flex-1 text-foreground/90">{c.content}</span>
                     {(c.user_id === user?.id || viewingStory.user_id === user?.id) && <button aria-label="Delete comment" onClick={async () => { await supabase.from("story_comments" as any).delete().eq("id", c.id); void loadStoryComments(viewingStory.id); }} className="text-xs text-muted-foreground">✕</button>}
                   </div>
                 ))}

@@ -100,7 +100,7 @@ const HomeReelCard = ({ reel, timeAgo }: { reel: any; timeAgo: string }) => {
         <button onClick={() => void toggleLike()} aria-label="Like" className="flex items-center gap-1.5 text-sm text-foreground"><Heart className={`h-5 w-5 ${liked ? "fill-rose-500 text-rose-500" : ""}`} />{reel.hide_likes && reel.user_id !== user?.id ? "" : likes}</button>
         <button onClick={() => navigate(`/reels?r=${reel.id}`)} aria-label="Comments" className="flex items-center text-foreground"><MessageCircle className="h-5 w-5" /></button>
         <button onClick={() => setShareOpen(true)} aria-label="Share" className="flex items-center text-foreground"><Share2 className="h-5 w-5" /></button>
-        {reel.caption && <p className="min-w-0 flex-1 truncate text-sm text-foreground/80">{reel.caption}</p>}
+        {reel.caption && <p translate="no" className="min-w-0 flex-1 truncate text-sm text-foreground/80">{reel.caption}</p>}
       </div>
       {shareOpen && <ShareSheet open onOpenChange={open => { if (!open) setShareOpen(false); }} target={{ kind: "reel", id: reel.id, mediaUrl: reel.video_url, mediaType: "video", caption: reel.caption, username: reel.profile?.username, link: `${window.location.origin}/reels?r=${reel.id}` }} />}
     </div>

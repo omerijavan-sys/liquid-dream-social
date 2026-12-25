@@ -10,6 +10,9 @@ export const EVENT_GROUPS: { group: string; events: [string, string][] }[] = [
     ["notif_muted", "Muted a kind of alert"], ["quiet_hours_on", "Turned on quiet hours"], ["find_friends_on", "Became findable by contacts"],
     ["find_friends_search", "Searched contacts"], ["share_native_find_friends", "Invited from Find friends"],
   ] },
+  { group: "Languages", events: [
+    ["app_language_set", "Changed the app language"], ["video_language_set", "Chose a video voice language"], ["video_dub_play", "Played a video in their language"],
+  ] },
   { group: "Onboarding", events: [
     ["onboarding_start", "Started onboarding"], ["onboarding_follow_all", "Followed suggestions"], ["onboarding_first_drop", "Posted a first Drop"], ["onboarding_done", "Finished onboarding"], ["onboarding_skip", "Skipped onboarding"],
   ] },

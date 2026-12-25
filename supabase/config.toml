@@ -30,3 +30,7 @@ verify_jwt = false
 
 [functions.firebase-verify-sync]
 verify_jwt = false
+
+# App translation works on the signed-out screens too; the function checks the session itself where it matters (videos).
+[functions.translate]
+verify_jwt = false
