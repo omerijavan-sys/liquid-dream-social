@@ -1,4 +1,5 @@
 import { useCanPostForSubscribers } from "@/features/creator/subscriberContent";
+import { crosspost, crosspostSummary, type ShareTarget } from "@/lib/accountsCenter";
 import { checkAndSaveAiFor } from "@/lib/veripulse/check";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { UPLOAD_CACHE } from "@/utils/media";
@@ -106,7 +107,7 @@ const PctSlider = ({ label, v, on }: { label: string; v: number; on: (n: number)
  * Full-screen editor: filters, adjustments, trim, auto-cut and music for one or many photos/videos.
  * Posts keep every item separate (swipe through them); a reel joins them into one video.
  */
-const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { files: File[]; mode: EditorMode; onClose: () => void; groupId?: string | null }) => {
+const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null, shareTo = [] }: { files: File[]; mode: EditorMode; onClose: () => void; groupId?: string | null; shareTo?: ShareTarget[] }) => {
   const { user } = useAuth();
   const canSub = useCanPostForSubscribers(user?.id);
   const navigate = useNavigate();
@@ -303,6 +304,11 @@ const MediaEditor = ({ files, mode: initialMode, onClose, groupId = null }: { fi
         if (tagError) toast.error("Your post is up, but some people couldn't be tagged (their settings may not allow it).");
       }
       checkAndSaveAiFor("post", uid, media[0].url, list.map((x) => x.file));
+      if (postId && shareTo.length && !groupId && o.visibility === "public") {
+        const sum = crosspostSummary(await crosspost(postId, shareTo));
+        if (sum.ok) toast.success(sum.ok);
+        if (sum.failed) toast.error(sum.failed);
+      }
       window.dispatchEvent(new Event("prime:posted"));
     });
   };

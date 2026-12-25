@@ -729,6 +729,7 @@ const SettingsPage = () => {
                   { key: "friendmap", icon: MapPin, tint: "bg-rose-500/20 text-rose-300", label: "Friend Map", desc: readTeenState()?.isTeen ? "Not available for teen accounts" : "Share your area with people you pick. Off by default", onClick: () => navigate("/friend-map") },
                   { key: "supervision", icon: ShieldCheck, tint: "bg-teal-500/20 text-teal-300", label: "Supervision", desc: "Teen protections and parent controls", onClick: go("supervision") },
                   { key: "accounts", icon: Users, tint: "bg-indigo-500/20 text-indigo-300", label: "Accounts", desc: "Switch between accounts on this device", onClick: go("accounts") },
+                  { key: "accountscenter", icon: Users, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Accounts Center", desc: "Link your XORA, PIXEL and Nuron accounts and post to them too", onClick: () => navigate("/accounts-center") },
                 ] },
                 { title: "Aurora", items: [
                   { key: "aurora", icon: AuroraOrb, tint: "bg-gradient-to-br from-fuchsia-500/30 to-cyan-400/25", label: "Aurora", desc: "Voice, personality, hands-free, PC, calls and Crush", onClick: go("aurora") },

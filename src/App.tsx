@@ -49,6 +49,7 @@ const WelcomePage = lazy(() => import("./pages/WelcomePage"));
 const InvitePage = lazy(() => import("@/features/referrals/InvitePage"));
 const MessagesPage = lazy(() => import("./pages/MessagesPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const AccountsCenterPage = lazy(() => import("./pages/AccountsCenterPage"));
 const ForgePage = lazy(() => import("./pages/ForgePage"));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
 const LegalPage = lazy(() => import("./pages/LegalPage"));
@@ -196,6 +197,7 @@ const MainApp = () => (
             <Route path="/create" element={<ProtectedRoute><CreatePostPage /></ProtectedRoute>} />
             <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+            <Route path="/accounts-center" element={<ProtectedRoute><AccountsCenterPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
             <Route path="/wallet" element={<ProtectedRoute><WalletPage /></ProtectedRoute>} />
             <Route path="/terms" element={<LegalPage kind="terms" />} />
