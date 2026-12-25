@@ -93,7 +93,7 @@ export default function ProfileReelsViewer({
               ) : reel.thumbnail_url ? (
                 <img src={reel.thumbnail_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
               ) : null}
-              {reel.caption && <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-16 text-sm">{reel.caption}</p>}
+              {reel.caption && <p translate="no" className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-16 text-sm">{reel.caption}</p>}
             </section>
           ))}
         </div>

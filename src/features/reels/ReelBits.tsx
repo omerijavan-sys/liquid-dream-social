@@ -82,7 +82,7 @@ export const ReelSubtitles = ({ video, captions }: { video: HTMLVideoElement | n
   }, [video, captions]);
   if (!line) return null;
   return (
-    <div aria-live="off" data-testid="reel-subtitle" className="pointer-events-none absolute inset-x-0 bottom-40 z-10 flex justify-center px-6">
+    <div aria-live="off" data-testid="reel-subtitle" translate="no" className="pointer-events-none absolute inset-x-0 bottom-40 z-10 flex justify-center px-6">
       <span className="max-w-[85%] rounded-lg bg-black/65 px-3 py-1.5 text-center text-sm font-semibold leading-snug text-white">{line}</span>
     </div>
   );

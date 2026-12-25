@@ -715,7 +715,7 @@ const MessagesPage = () => {
                         <span className="flex items-center gap-1 px-2 py-1.5 text-[11px] text-white/80"><PlayIcon className="h-3 w-3" />Open {m.media_type}</span>
                       </button>
                     )}
-                    {!(m.media_type === "image" || m.media_type === "video" || m.media_type === "audio" || m.media_type === "gif") && linkify(m.content)}
+                    {!(m.media_type === "image" || m.media_type === "video" || m.media_type === "audio" || m.media_type === "gif") && <span translate="no">{linkify(m.content)}</span>}
                     {link && (
                       <button type="button" onClick={() => openLink(link)} className="mt-2 flex w-full items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-2.5 py-2 text-left text-[11px] text-sky-200">
                         <Globe className="h-4 w-4 shrink-0" /><span className="truncate">{link.replace(/^https?:\/\//, "")}</span>

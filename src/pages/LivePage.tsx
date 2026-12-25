@@ -597,7 +597,7 @@ const LivePage = () => {
       {live && (
         <div className="relative z-10 mt-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mb-2 max-h-48 space-y-1 overflow-y-auto pr-16 [mask-image:linear-gradient(to_bottom,transparent,black_25%)]">
-            {comments.map((c) => <p key={c.id} className={`w-fit max-w-full rounded-2xl px-3 py-1 text-sm backdrop-blur ${c.content.startsWith("🎁") ? "border border-amber-300/50 bg-amber-400/25 font-semibold text-amber-100" : "bg-black/40"}`}><b className="mr-1.5 text-white/80">{c.name ?? "user"}</b>{c.content}</p>)}
+            {comments.map((c) => <p key={c.id} className={`w-fit max-w-full rounded-2xl px-3 py-1 text-sm backdrop-blur ${c.content.startsWith("🎁") ? "border border-amber-300/50 bg-amber-400/25 font-semibold text-amber-100" : "bg-black/40"}`}><b className="mr-1.5 text-white/80">{c.name ?? "user"}</b><span translate="no">{c.content}</span></p>)}
             <div ref={chatEnd} />
           </div>
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void sendComment(); }}>

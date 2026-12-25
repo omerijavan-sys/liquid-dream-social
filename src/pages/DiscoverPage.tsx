@@ -165,7 +165,7 @@ const DiscoverPage = () => {
                     <VerifiedBadge {...badgeProps(p)} />
                   </p>
                   {p.username && <p className="truncate text-caption text-muted-foreground">@{p.username}</p>}
-                  {p.bio && <p className="mt-0.5 truncate text-caption text-muted-foreground">{p.bio}</p>}
+                  {p.bio && <p translate="no" className="mt-0.5 truncate text-caption text-muted-foreground">{p.bio}</p>}
                 </button>
                 <button
                   onClick={() => toggleFollow(p.user_id)}

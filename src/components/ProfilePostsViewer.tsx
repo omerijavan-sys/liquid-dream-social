@@ -143,7 +143,7 @@ export default function ProfilePostsViewer({
                 ) : post.media_url ? (
                   <img src={post.media_url} alt={post.caption ? `Post by ${username || "user"}: ${post.caption}` : `Post by ${username || "user"}`} className="max-h-full max-w-full object-contain" />
                 ) : (
-                  <p className="max-w-xl px-8 text-center text-lg">{post.caption}</p>
+                  <p translate="no" className="max-w-xl px-8 text-center text-lg">{post.caption}</p>
                 )}
                 <div className="absolute bottom-28 right-3 z-20 flex flex-col items-center gap-5">
                   <button onClick={toggleLike} aria-label={liked ? "Unlike post" : "Like post"} aria-pressed={liked} className="flex flex-col items-center gap-0.5">

@@ -89,7 +89,7 @@ const MediaViewer = ({ post, onClose }: { post: ViewerPost | null; onClose: () =
               <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={isVideo ? tapVideo : undefined}>
                 {isVideo
                   ? <video ref={videoRef} poster={BLANK_POSTER} src={post.media_url ?? undefined} autoPlay loop {...INLINE_VIDEO_ATTRS} muted={muted} className="h-full w-full object-contain" />
-                  : post.media_url ? <img src={post.media_url} alt="" className="max-h-full max-w-full object-contain" /> : <p className="p-8 text-center text-lg">{post.caption}</p>}
+                  : post.media_url ? <img src={post.media_url} alt="" className="max-h-full max-w-full object-contain" /> : <p translate="no" className="p-8 text-center text-lg">{post.caption}</p>}
               </div>
 
               {/* action rail */}
@@ -101,7 +101,7 @@ const MediaViewer = ({ post, onClose }: { post: ViewerPost | null; onClose: () =
 
               <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pr-20">
                 {post.music?.title && <div className="text-white"><PostMusicPlayer music={post.music} /></div>}
-                {post.caption && <p className="line-clamp-3 text-sm">{post.caption}</p>}
+                {post.caption && <p translate="no" className="line-clamp-3 text-sm">{post.caption}</p>}
                 <p className="flex items-center gap-1 text-[11px] text-white/60"><Eye className="h-3 w-3" />{views.toLocaleString()} views</p>
               </div>
 

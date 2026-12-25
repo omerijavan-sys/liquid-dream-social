@@ -413,7 +413,7 @@ const PublicProfilePage = () => {
                     ) : post.media_url ? (
                       <img src={post.media_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                     ) : (
-                      <span className="line-clamp-5 p-2 text-left text-xs text-foreground">{post.caption}</span>
+                      <span translate="no" className="line-clamp-5 p-2 text-left text-xs text-foreground">{post.caption}</span>
                     )}
                     {ptab === "posts" && (post as { pinned_at?: string | null }).pinned_at ? (
                       <Pin className="absolute right-2 top-2 h-4 w-4 rotate-45 fill-white text-white drop-shadow" aria-label="Pinned" />

@@ -15,7 +15,7 @@ import ShareSheet from "@/components/ShareSheet";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PremiumBigHeart, PremiumHeart } from "@/components/PremiumHeart";
-import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions, Users, Mic } from "lucide-react";
+import { ArrowLeft, RefreshCw, Plus, X, Film, Upload, Heart, MessageCircle, Send, Volume2, VolumeX, Loader2, Download, Flag, Play, Trash2, Repeat2, Bookmark, MoreHorizontal, ThumbsUp, ThumbsDown, Sparkles, HandCoins, Link2, Music2, Pencil, MessageCircleOff, HeartOff, UserRound, Gauge, MapPin, Shield, Repeat, Columns2, Captions, Users, Mic, Languages } from "lucide-react";
 import VoiceoverRecorder from "@/features/reels/VoiceoverRecorder";
 import { voiceMix, type Voiceover } from "@/features/reels/voiceover";
 import RemixRecorder, { type RemixSource } from "@/features/reels/RemixRecorder";
@@ -47,6 +47,9 @@ import { suggestCaptions } from "@/utils/aiCaption";
 import { readSensitiveLevel, sensitivityCeiling, syncSensitiveLevelFromAccount, withSensitivityLimit, SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensitiveContent";
 import { readContentPrefs, saveContentPrefs } from "@/components/SettingsExtras";
 import { generateCaptions, normalizeCaptions, type Caption } from "@/features/reels/captions";
+import VideoDub from "@/features/i18n/VideoDub";
+import { getVideoLanguage } from "@/features/i18n/appLanguage";
+import { languageByCode } from "@/features/i18n/languages";
 import ReelAurora from "@/features/reels/ReelAurora";
 import VeriPulseLabel from "@/components/VeriPulseLabel";
 import { checkAndSaveAiFor } from "@/lib/veripulse/check";
@@ -559,6 +562,13 @@ const ReelsPage = () => {
   };
 
   type ReelItem = (typeof reels)[number];
+  // Voice translation: once on, every reel you scroll to is spoken in your video language until you turn it off.
+  const [dubOn, setDubOn] = useState(false);
+  const dubLang = getVideoLanguage();
+  const toggleDub = () => setDubOn((on) => {
+    if (!on) toast.info(`Playing reels in ${languageByCode(dubLang)?.native ?? dubLang}. Change it in Settings > Language.`);
+    return !on;
+  });
   const railBtn = "depth-press flex flex-col items-center gap-0.5";
   const railIcon = "reel-glass flex h-9 w-9 items-center justify-center rounded-full";
   const railCount = "text-[10px] font-semibold text-white drop-shadow";
@@ -851,6 +861,9 @@ const ReelsPage = () => {
                 <button onClick={(e) => { e.stopPropagation(); void toggleSave(reel.id); }} className={railBtn} aria-label={saved.has(reel.id) ? "Unsave" : "Save"}>
                   <div className={railIcon}><Bookmark className={`h-5 w-5 ${saved.has(reel.id) ? "fill-amber-300 text-amber-300" : "text-white"}`} /></div>
                 </button>
+                <button onClick={(e) => { e.stopPropagation(); toggleDub(); }} className={railBtn} aria-label={dubOn ? "Stop voice translation" : "Translate the voice"} aria-pressed={dubOn}>
+                  <div className={`${railIcon} ${dubOn ? "bg-primary/80" : ""}`}><Languages className="h-5 w-5 text-white" /></div>
+                </button>
                 <button onClick={(e) => { e.stopPropagation(); setMenuReel(reel); }} className={railBtn} aria-label="More options">
                   <div className={railIcon}><MoreHorizontal className="h-5 w-5 text-white" /></div>
                 </button>
@@ -862,7 +875,8 @@ const ReelsPage = () => {
                   </button>
                 )}
               </div>
-              {i === currentIndex && prefs.reelCaptions && Array.isArray(reel.captions) && reel.captions.length > 0 && <ReelSubtitles video={videoRefs.current.get(i) ?? null} captions={normalizeCaptions(reel.captions)} />}
+              {i === currentIndex && dubOn && <VideoDub kind="reel" id={reel.id} video={videoRefs.current.get(i) ?? null} lang={dubLang} onOff={() => setDubOn(false)} />}
+              {i === currentIndex && !dubOn && prefs.reelCaptions && Array.isArray(reel.captions) && reel.captions.length > 0 && <ReelSubtitles video={videoRefs.current.get(i) ?? null} captions={normalizeCaptions(reel.captions)} />}
               {i === currentIndex && <ReelProgress video={videoRefs.current.get(i) ?? null} />}
             </section>
           ))}
