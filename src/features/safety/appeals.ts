@@ -2,8 +2,17 @@ import { trackEvent } from "@/utils/telemetry";
 import { rpc, table } from "../shared/ui";
 
 export type RemovalAction = {
-  id: string; source_table: "posts" | "reels"; reason: string; snapshot: { caption?: string | null } | null; restored: boolean; created_at: string;
+  id: string; source_table: RemovedTable; reason: string; snapshot: { caption?: string | null; content?: string | null } | null; restored: boolean; created_at: string;
 };
+export type RemovedTable = "posts" | "reels" | "post_comments" | "reel_comments" | "xora_posts" | "xora_stories";
+
+/** "post", "reel", "comment", "post on XORA"… for a removal's table. */
+export const removedThing = (t: string): string =>
+  ({ posts: "post", reels: "reel", post_comments: "comment", reel_comments: "comment", xora_posts: "post on XORA", xora_stories: "story on XORA" } as Record<string, string>)[t] ?? "post";
+/** The words of what was removed, whichever table it came from. */
+export const removedWords = (a: RemovalAction): string => (a.snapshot?.caption || a.snapshot?.content || "").trim();
+/** Aurora AI's removals start their reason with "Aurora AI: ". */
+export const byAuroraAI = (reason: string) => reason.startsWith("Aurora AI: ");
 export type Appeal = {
   id: string; user_id: string; kind: "ban" | "removal"; action_id: string | null; message: string;
   status: "open" | "upheld" | "reversed"; reply: string | null; created_at: string;
