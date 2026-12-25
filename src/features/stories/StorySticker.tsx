@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BarChart3, Bell, HelpCircle, Hourglass, Plus, Sparkles, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { DateTimeField } from "@/components/DateField";
 
 export type StickerType = "poll" | "quiz" | "question" | "slider" | "countdown" | "add_yours";
 export type StorySticker = {
@@ -85,7 +86,7 @@ export const StickerComposer = ({ value, onChange }: { value: StorySticker | nul
         <input value={value.emoji ?? ""} onChange={e => set({ emoji: e.target.value })} maxLength={4} className={`${input} w-20 text-center text-xl`} aria-label="Slider emoji" />
       )}
       {value?.type === "countdown" && (
-        <input type="datetime-local" value={value.ends_at ?? ""} onChange={e => set({ ends_at: e.target.value })} className={input} aria-label="Countdown ends" />
+        <DateTimeField value={value.ends_at ?? ""} onChange={v => set({ ends_at: v })} className={input} aria-label="Countdown ends" />
       )}
       {value?.type === "add_yours" && (
         <input value={value.prompt ?? ""} disabled={!!value.root} onChange={e => set({ prompt: e.target.value })} maxLength={80} className={input} placeholder="e.g. Show your favourite meal" aria-label="Add Yours prompt" />
