@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { APPEAL_WINDOW_DAYS, STATUS_LABEL, appealError, appealMessage, canAppealRemoval, loadMyAppeals, loadMyRemovals, submitAppeal, type Appeal, type RemovalAction } from "./appeals";
+import { APPEAL_WINDOW_DAYS, STATUS_LABEL, appealError, appealMessage, byAuroraAI, canAppealRemoval, loadMyAppeals, loadMyRemovals, removedThing, removedWords, submitAppeal, type Appeal, type RemovalAction } from "./appeals";
 
 /** Content we removed, with the reason, and a way to ask for a second look. */
 const AppealsPage = () => {
@@ -35,16 +35,16 @@ const AppealsPage = () => {
         <h1 className="flex-1 text-base font-semibold text-foreground">Appeals</h1>
       </div>
       <div className="mx-auto max-w-md space-y-3 p-4">
-        <p className="text-xs text-muted-foreground">If we removed something of yours by mistake, tell us why. A person reviews it. You can appeal within {APPEAL_WINDOW_DAYS} days, once per removal.</p>
+        <p className="text-xs text-muted-foreground">If we or Aurora AI removed something of yours by mistake, tell us why. A person reviews it. You can appeal within {APPEAL_WINDOW_DAYS} days, once per removal.</p>
         {actions === null ? <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
           : actions.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Nothing of yours has been removed.</p>
           : actions.map(a => {
             const appeal = appeals.find(p => p.action_id === a.id);
             return (
               <div key={a.id} className="space-y-2 rounded-2xl border border-border/40 bg-card/40 p-3">
-                <p className="text-sm font-semibold text-foreground">Your {a.source_table === "reels" ? "reel" : "post"} was removed</p>
-                {a.snapshot?.caption && <p className="truncate text-xs text-muted-foreground">“{a.snapshot.caption}”</p>}
-                <p className="text-xs text-muted-foreground">Reason: {a.reason}</p>
+                <p className="text-sm font-semibold text-foreground">{byAuroraAI(a.reason) ? "Aurora AI removed your " : "Your "}{removedThing(a.source_table)}{byAuroraAI(a.reason) ? "" : " was removed"}</p>
+                {removedWords(a) && <p className="truncate text-xs text-muted-foreground">“{removedWords(a)}”</p>}
+                <p className="text-xs text-muted-foreground">Reason: {byAuroraAI(a.reason) ? a.reason.slice("Aurora AI: ".length) : a.reason}</p>
                 {a.restored && <p className="text-xs font-semibold text-emerald-400">Restored</p>}
                 {appeal && (
                   <div className="rounded-lg bg-secondary/50 p-2 text-xs">

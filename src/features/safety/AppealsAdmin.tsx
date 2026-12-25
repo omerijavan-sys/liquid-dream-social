@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { table } from "../shared/ui";
-import { appealMessage, decideAppeal, type Appeal } from "./appeals";
+import { appealMessage, decideAppeal, removedThing, type Appeal } from "./appeals";
 
 type Row = Appeal & { username: string | null; removed: string | null };
 
@@ -20,7 +20,7 @@ const AppealsAdmin = ({ glass }: { glass: string }) => {
     const names = new Map((ps ?? []).map(p => [p.user_id, p.username]));
     const ids = list.map(r => r.action_id).filter((x): x is string => !!x);
     const { data: acts } = ids.length ? await table("moderation_actions").select("id, reason, source_table").in("id", ids) : { data: [] };
-    const why = new Map(((acts ?? []) as { id: string; reason: string; source_table: string }[]).map(a => [a.id, `${a.source_table === "reels" ? "Reel" : "Post"} removed: ${a.reason}`]));
+    const why = new Map(((acts ?? []) as { id: string; reason: string; source_table: string }[]).map(a => [a.id, `${removedThing(a.source_table).replace(/^./, c => c.toUpperCase())} removed: ${a.reason}`]));
     setRows(list.map(r => ({ ...r, username: names.get(r.user_id) ?? null, removed: r.action_id ? why.get(r.action_id) ?? null : null })));
   }, []);
   useEffect(() => { void load(); }, [load]);
