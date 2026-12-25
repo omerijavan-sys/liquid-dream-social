@@ -1,5 +1,7 @@
 import { readRef } from "@/features/referrals/referral";
 import { birthDateError } from "@/features/teen/teen";
+import { DateField } from "@/components/DateField";
+import { todayIso } from "@/lib/typedDate";
 import { useState, useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { nativeGoogleSignIn } from "@/components/NativeAuthBridge";
@@ -653,7 +655,7 @@ const AuthPage = () => {
                       <option value="prefer_not_to_say">Prefer not to say</option>
                     </select>
                     <label className="text-caption text-muted-foreground block mt-3 mb-1.5">Date of birth</label>
-                    <input type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} max={new Date().toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm outline-none focus:ring-2 focus:ring-primary/30" required={isSignUp} />
+                    <DateField value={dateOfBirth} onChange={setDateOfBirth} min="1900-01-01" max={todayIso()} aria-label="Date of birth" className="px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/30" required={isSignUp} />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -720,7 +722,7 @@ const AuthPage = () => {
                     <option value="prefer_not_to_say">Prefer not to say</option>
                   </select>
                   <label className="text-caption text-muted-foreground block mt-3 mb-1.5">Date of birth</label>
-                  <input type="date" value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)} max={new Date().toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm outline-none focus:ring-2 focus:ring-primary/30" required />
+                  <DateField value={dateOfBirth} onChange={setDateOfBirth} min="1900-01-01" max={todayIso()} aria-label="Date of birth" className="px-4 py-3 rounded-2xl bg-secondary/50 text-foreground text-sm placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/30" required />
                 </div>
               )}
               <div>

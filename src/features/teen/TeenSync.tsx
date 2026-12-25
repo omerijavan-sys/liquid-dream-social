@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/DateField";
+import { todayIso } from "@/lib/typedDate";
 import { clearTeenState, refreshTeenState, setMyDateOfBirth } from "./teen";
 
 const ASKED = "primegram-dob-asked";
@@ -18,9 +20,10 @@ export const BirthDateForm = ({ onSaved }: { onSaved: () => void }) => {
   };
   return (
     <div className="space-y-3">
-      <label className="block text-xs text-muted-foreground">Date of birth
-        <input type="date" value={dob} max={new Date().toISOString().slice(0, 10)} onChange={e => setDob(e.target.value)} aria-label="Date of birth" className="mt-1 w-full rounded-xl bg-secondary/60 px-3 py-2 text-sm text-foreground outline-none" />
-      </label>
+      <div className="text-xs text-muted-foreground">
+        <span className="mb-1 block">Date of birth</span>
+        <DateField value={dob} onChange={setDob} min="1900-01-01" max={todayIso()} aria-label="Date of birth" className="rounded-xl bg-secondary/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none" />
+      </div>
       <p className="text-xs text-muted-foreground">You can't change this later. It is only used to keep younger people safe and is never shown to anyone.</p>
       <Button className="w-full" disabled={!dob || busy} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button>
     </div>

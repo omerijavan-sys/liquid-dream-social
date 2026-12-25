@@ -3,6 +3,7 @@ import { SENSITIVITY_LABELS, type Sensitivity } from "@/features/settings/sensit
 import { AtSign, CalendarClock, ChevronDown, Lock, MapPin, Settings2, ShoppingBag, Type, Users, X } from "lucide-react";
 import { formatKes, myProducts, type Product } from "@/features/shop/shop";
 import { Switch } from "@/components/ui/switch";
+import { DateTimeField } from "@/components/DateField";
 import { personName, searchPeople, type Person } from "@/lib/people";
 
 export type ComposerExtrasValue = { tags: Person[]; location: string; altText: string; hideLikes: boolean; commentsOff: boolean; scheduleAt: string; collabs: Person[]; products: string[]; sensitivity: Sensitivity };
@@ -135,9 +136,9 @@ const ComposerExtras = ({ value, onChange, hasMedia, me, canSchedule = false, on
         )}
       {canSchedule && open === "schedule" && (
         <div className="space-y-2 px-4 pb-3">
-          <input type="datetime-local" value={value.scheduleAt} min={localInput(new Date(Date.now() + 5 * 60000))} max={localInput(new Date(Date.now() + 30 * 86400000))}
-            onChange={(e) => set({ scheduleAt: e.target.value })} aria-label="Publish at"
-            className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground outline-none" />
+          <DateTimeField value={value.scheduleAt} min={localInput(new Date(Date.now() + 5 * 60000))} max={localInput(new Date(Date.now() + 30 * 86400000))}
+            onChange={(v) => set({ scheduleAt: v })} aria-label="Publish at"
+            className="rounded-xl bg-secondary/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none" />
           <p className="text-xs text-muted-foreground">Your post goes live at this time (up to 30 days ahead). Until then only you can see it.</p>
           {value.scheduleAt && <button type="button" onClick={() => set({ scheduleAt: "" })} className="text-xs font-semibold text-primary">Post now instead</button>}
         </div>
