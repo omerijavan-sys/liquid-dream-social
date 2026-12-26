@@ -21,3 +21,8 @@ export async function openPrimePay(path = "/") {
 export function tipWithPrimePay(username: string) {
   return openPrimePay(`/tip/${encodeURIComponent(username)}?app=primegram&back=${encodeURIComponent(window.location.href)}`);
 }
+
+/** Subscribe to a creator from the Prime Pay wallet, at the creator's own monthly price (by account id). */
+export function subscribeWithPrimePay(creatorId: string) {
+  return openPrimePay(`/subscribe/${encodeURIComponent(creatorId)}?app=primegram&back=${encodeURIComponent(window.location.href)}`);
+}

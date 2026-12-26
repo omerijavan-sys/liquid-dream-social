@@ -37,7 +37,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { subscriberContentCount } from "@/features/creator/subscriberContent";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
-import { tipWithPrimePay } from "@/lib/primePay";
+import { tipWithPrimePay, subscribeWithPrimePay } from "@/lib/primePay";
 import { ContactButtons, PremiumRing, ProfileSongPill, accentOf, type PerkFields } from "@/components/ProfilePerks";
 import { levelOfProfile } from "@/lib/premium";
 
@@ -144,7 +144,7 @@ const PublicProfilePage = () => {
       const [creator, subscription] = await Promise.all([
         supabase.from("creator_profiles").select("monthly_price").eq("user_id", userId).maybeSingle(),
         user && user.id !== userId
-          ? supabase.from("creator_subscriptions").select("status, expires_at").eq("subscriber_id", user.id).eq("creator_id", userId).maybeSingle()
+          ? supabase.from("subscriptions").select("status, expires_at").eq("subscriber_id", user.id).eq("creator_id", userId).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
       ]);
       if (cancelled) return;
@@ -353,6 +353,15 @@ const PublicProfilePage = () => {
                           ? `Subscribed until ${new Date(subscribedUntil).toLocaleDateString()}`
                           : `Subscribe · ${creatorPrice.toLocaleString()} KES/month`}
                       </button>
+                      {!subscribedUntil && (
+                        <button
+                          onClick={() => void subscribeWithPrimePay(userId!)}
+                          aria-label="Subscribe with your Prime Pay wallet"
+                          className="depth-press h-9 shrink-0 rounded-xl liquid-glass px-3 text-sm font-semibold"
+                        >
+                          Prime Pay
+                        </button>
+                      )}
                       {subscribedUntil && (
                         <button
                           onClick={async () => {

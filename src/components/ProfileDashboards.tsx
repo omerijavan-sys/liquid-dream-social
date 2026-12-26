@@ -316,7 +316,7 @@ export const CreatorPlanDialog = ({ open, onOpenChange }: { open: boolean; onOpe
       const { data } = await supabase.from("creator_profiles").select("monthly_price").eq("user_id", uid).maybeSingle();
       setCurrent(data?.monthly_price ?? null);
       setPrice(data?.monthly_price ? String(data.monthly_price) : "");
-      const { count } = await supabase.from("creator_subscriptions").select("id", { count: "exact", head: true }).eq("creator_id", uid).eq("status", "active").gt("expires_at", new Date().toISOString());
+      const { count } = await supabase.from("subscriptions").select("id", { count: "exact", head: true }).eq("creator_id", uid).eq("status", "active").gt("expires_at", new Date().toISOString());
       setSubs(count ?? 0);
     })();
   }, [open]);
