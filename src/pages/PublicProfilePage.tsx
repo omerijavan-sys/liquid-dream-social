@@ -37,6 +37,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { subscriberContentCount } from "@/features/creator/subscriberContent";
 import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
+import { tipWithPrimePay } from "@/lib/primePay";
 import { ContactButtons, PremiumRing, ProfileSongPill, accentOf, type PerkFields } from "@/components/ProfilePerks";
 import { levelOfProfile } from "@/lib/premium";
 
@@ -320,6 +321,15 @@ const PublicProfilePage = () => {
                     >
                       Message
                     </button>
+                    {profile.username && (
+                      <button
+                        onClick={() => void tipWithPrimePay(profile.username!)}
+                        className="depth-press h-9 shrink-0 rounded-xl liquid-glass px-3 text-sm font-semibold text-amber-300"
+                        aria-label="Tip with Prime Pay"
+                      >
+                        Tip
+                      </button>
+                    )}
                     <div className="shrink-0 [&_button]:flex [&_button]:h-9 [&_button]:w-10 [&_button]:items-center [&_button]:justify-center [&_button]:px-0 [&_button]:py-0">
                       <ProfileActionsMenu me={user.id} userId={userId!} name={profile.username || profile.display_name || "this account"} followsYou={followsYou}
                         onFollowerRemoved={() => setFollowsYou(false)} />
