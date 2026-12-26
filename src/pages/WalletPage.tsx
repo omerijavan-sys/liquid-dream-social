@@ -11,6 +11,7 @@ import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import PaymentMethods from "@/components/PaymentMethods";
 import { COIN_KES, toCoins } from "@/lib/coins";
+import PrimePayCard from "@/components/PrimePayCard";
 
 interface Transaction {
   id: string;
@@ -310,6 +311,8 @@ const WalletPage = () => {
             ))}
           </div>
         </motion.div>
+
+        <PrimePayCard />
 
         <p className="relative z-10 px-1 text-xs text-muted-foreground">Tips and subscriptions you earn go straight to the M-Pesa or bank account in your payout settings, not to this wallet.</p>
 
