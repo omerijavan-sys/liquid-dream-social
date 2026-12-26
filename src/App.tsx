@@ -6,7 +6,6 @@ import BanGate from "./components/BanGate";
 import MfaGate from "./features/security/MfaGate";
 import LoginRecorder from "./features/security/LoginRecorder";
 import { PinHost } from "@/components/WalletPin";
-import BackgroundAudio from "./components/BackgroundAudio";
 import PostMusicGuard from "./components/PostMusicGuard";
 import ConsentGate from "./components/ConsentGate";
 import NativeMediaPicker from "./components/NativeMediaPicker";
@@ -163,7 +162,6 @@ const MainApp = () => (
         <BackButtonHandler />
         <NativeMediaPicker />
         <PostMusicGuard />
-        <BackgroundAudio />
         <DUpdateChecker />
         <DPaystackReturn />
         <DSpotifyCallback />

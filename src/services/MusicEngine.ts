@@ -4,15 +4,27 @@ import { spotifyStop } from "./SpotifyConnect";
 import { getDownloadedUrl } from "./MusicDownloads";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-/** Android only: the service plays direct song URLs itself, so music continues with the app closed or the screen off. */
+/**
+ * Android only: MusicService.java is a Media3 player that plays direct song links itself (Audius, songs artists
+ * upload to Primegram or PIXEL, songs saved in the app), so music continues with the app closed or the screen off,
+ * with controls on the lock screen, headphones and Bluetooth. YouTube songs never go there: YouTube's terms forbid
+ * playing them with the app closed, so they pause when the app leaves the screen.
+ */
+type NativeItem = { url: string; title: string; artist: string; art?: string };
+type NativeEvent = { index: number; pos: number; dur: number; playing: boolean; ended: boolean; error: boolean; title?: string; artist?: string; art?: string; url?: string; count?: number };
 const Native = registerPlugin<{
-  playQueue(o: { items: { url: string; title: string; artist: string }[]; index: number; start?: number }): Promise<void>;
-  appendQueue(o: { items: { url: string; title: string; artist: string }[] }): Promise<void>;
+  playQueue(o: { items: NativeItem[]; index: number; start?: number }): Promise<void>;
+  appendQueue(o: { items: NativeItem[] }): Promise<void>;
   control(o: { action: string }): Promise<void>;
   seek(o: { pos: number; play?: boolean }): Promise<void>;
   stop(): Promise<void>;
-  addListener(ev: "native", f: (e: { index: number; pos: number; dur: number; playing: boolean; ended: boolean; error: boolean }) => void): Promise<unknown>;
+  getState(): Promise<NativeEvent>;
+  addListener(ev: "native", f: (e: NativeEvent) => void): Promise<unknown>;
 }>("MusicService");
+/** Links the phone's player may open: web addresses, or a song saved in the app. */
+const nativeOk = (url?: string | null): url is string => !!url && /^(https:\/\/|file:\/\/)/.test(url);
+const nativeItem = (t: { url: string; title: string; artist: string; artwork?: string | null }): NativeItem =>
+  ({ url: t.url, title: t.title, artist: t.artist, ...(t.artwork && t.artwork.startsWith("https://") ? { art: t.artwork } : {}) });
 const canNative = () => Capacitor.getPlatform() === "android" && Capacitor.isNativePlatform();
 let nativeMeta: EngineTrack[] = []; let nativeWired = false;
 
@@ -20,7 +32,8 @@ export interface EngineTrack { key: string; title: string; artist: string; artwo
 export interface EngineState { track: EngineTrack | null; paused: boolean; loading: boolean; error: string | null; pos: number; dur: number; hasQueue?: boolean; repeat: "off" | "all" | "one"; shuffle: boolean }
 
 // ---- global queue: next / previous / shuffle / repeat work from anywhere (mini player, lock screen, hub) ----
-export interface QItem { id: string; title: string; artist: string; artwork: string | null }
+/** url: a direct song link (Audius, artist uploads). Such songs play straight away and keep going with the app closed. */
+export interface QItem { id: string; title: string; artist: string; artwork: string | null; url?: string | null }
 let queue: QItem[] = []; let qi = -1;
 export const setQueue = (items: QItem[], index: number) => { queue = items; qi = index; set({ hasQueue: items.length > 1 }); };
 export const clearQueue = () => { queue = []; qi = -1; set({ hasQueue: false }); };
@@ -28,6 +41,7 @@ export const queueItemById = (id: string) => queue.find(q => q.id === id) ?? nul
 const playIndex = async (i: number) => {
   const q = queue[i]; if (!q) return;
   qi = i;
+  if (q.url) { await playUrl({ key: `sp_${q.id}`, title: q.title, artist: q.artist, artwork: q.artwork, url: q.url }); return; }
   const ok = await playSong(q.title, q.artist, q.artwork, `sp_${q.id}`);
   if (!ok) set({ error: "No full version of that song was found." });
 };
@@ -125,7 +139,7 @@ export async function playYouTube(t: EngineTrack) {
   // In the Android app, YouTube's player can't run once the app is closed, so say so instead of stopping without warning.
   if (canNative() && !t.key.startsWith("post|") && !t.key.startsWith("clip|") && !ytWarned) {
     ytWarned = true;
-    void import("sonner").then(({ toast }) => toast("This song plays from YouTube", { description: "YouTube songs stop when you close the app; other songs keep playing in the background." })).catch(() => undefined);
+    void import("sonner").then(({ toast }) => toast("This song plays from YouTube", { description: "YouTube songs pause when you leave the app. Songs from the Audius and Artists tabs in Prime Music keep playing with the app closed." })).catch(() => undefined);
   }
   try { yt = await loadYT(); if (t.start) yt.loadVideoById({ videoId: t.yt, startSeconds: t.start }); else yt.loadVideoById(t.yt); ytPoll(); }
   catch { set({ loading: false, error: "Couldn't start the player." }); }
@@ -135,7 +149,8 @@ const wireNative = () => {
   if (nativeWired) return; nativeWired = true;
   void Native.addListener("native", e => {
     if (mode !== "native") return;
-    const m = nativeMeta[e.index];
+    // After the app was closed and opened again the list is gone, but the phone still says what it plays.
+    const m = nativeMeta[e.index] ?? (e.title ? { key: `native|${e.title}|${e.artist ?? ""}`, title: e.title, artist: e.artist ?? "", artwork: e.art ?? null, url: e.url } : undefined);
     if (m && m.key !== state.track?.key) {
       set({ track: m, error: null });
       const qid = queue.findIndex(x => `sp_${x.id}` === m.key); if (qid >= 0) qi = qid;
@@ -148,6 +163,30 @@ const wireNative = () => {
   });
 };
 
+/** The app opened while the phone's player was still playing: show that song in the mini player again. */
+if (typeof window !== "undefined" && canNative()) {
+  void Native.getState().then(e => {
+    if (!e?.title || !e.count || (!e.playing && e.pos === 0) || state.track) return;
+    wireNative(); mode = "native"; nativeMeta = [];
+    const m: EngineTrack = { key: `native|${e.title}|${e.artist ?? ""}`, title: e.title, artist: e.artist ?? "", artwork: e.art ?? null, url: e.url };
+    set({ track: m, paused: !e.playing, loading: false, error: null });
+    setPos(e.pos / 1000, e.dur / 1000); media(m);
+  }).catch(() => undefined);
+}
+
+/**
+ * YouTube's terms don't allow its songs to play with the app closed or out of sight, so on phones a YouTube song
+ * pauses when Primegram leaves the screen. Songs the phone plays itself (above) carry on.
+ */
+const onPhone = () => canNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && mode === "yt" && !state.paused && onPhone()) { try { yt?.pauseVideo(); } catch { /* ignore */ } }
+  });
+}
+/** Where the current song plays: "native" and "audio" keep going in the background, "yt" only with the app open. */
+export const musicMode = () => mode;
+
 async function playNative(t: EngineTrack) {
   wireNative();
   audio?.pause(); if (yt) try { yt.pauseVideo(); } catch { /* ignore */ }
@@ -156,22 +195,25 @@ async function playNative(t: EngineTrack) {
   media(t);
   nativeMeta = [t];
   try {
-    await Native.playQueue({ items: [{ url: t.url!, title: t.title, artist: t.artist }], index: 0, start: t.start ? Math.round(t.start * 1000) : 0 });
+    await Native.playQueue({ items: [nativeItem({ url: t.url!, title: t.title, artist: t.artist, artwork: t.artwork })], index: 0, start: t.start ? Math.round(t.start * 1000) : 0 });
   } catch { mode = "audio"; return false; }
   // line up the next songs too, so the playlist keeps going when the app is closed
   if (!state.shuffle && qi >= 0) {
     const mine = qi;
     void (async () => {
-      const next = queue.slice(mine + 1, mine + 9);
-      const found = await Promise.all(next.map(async q => {
+      // Songs with their own link line up straight away (up to 50 ahead); others are looked up, 8 at most.
+      const next = queue.slice(mine + 1, mine + 51);
+      const found = await Promise.all(next.map(async (q, n) => {
         const k = `sp_${q.id}`;
-        const url = (await getDownloadedUrl(k)) ?? (await findFullStream(q.title, q.artist));
-        return url && /^(https?|file):/.test(url) ? { url, title: q.title, artist: q.artist, tr: { key: k, title: q.title, artist: q.artist, artwork: q.artwork, url } as EngineTrack } : null;
+        const url = (await getDownloadedUrl(k)) ?? q.url ?? (n < 8 ? await findFullStream(q.title, q.artist) : null);
+        return nativeOk(url) ? { key: k, title: q.title, artist: q.artist, artwork: q.artwork, url } as EngineTrack & { url: string } : null;
       }));
-      const ok = found.filter((x): x is NonNullable<typeof x> => !!x);
-      if (!ok.length || mode !== "native" || state.track?.key !== t.key && nativeMeta[0]?.key !== t.key) return;
-      nativeMeta = [...nativeMeta, ...ok.map(x => x.tr)];
-      await Native.appendQueue({ items: ok.map(x => ({ url: x.url, title: x.title, artist: x.artist })) }).catch(() => undefined);
+      // keep the order: stop at the first song the phone can't play by itself (it plays once the app is open again)
+      const gap = found.findIndex(x => !x);
+      const ok = (gap < 0 ? found : found.slice(0, gap)) as Array<EngineTrack & { url: string }>;
+      if (!ok.length || mode !== "native" || nativeMeta[0]?.key !== t.key) return;
+      nativeMeta = [...nativeMeta, ...ok];
+      await Native.appendQueue({ items: ok.map(nativeItem) }).catch(() => undefined);
     })();
   }
   return true;
@@ -184,7 +226,7 @@ export async function playUrl(t: EngineTrack) {
   if (!t.key.startsWith("post|")) setMusicVolume(1);
   spotifyStop();
   if (yt) try { yt.pauseVideo(); } catch { /* ignore */ }
-  if (canNative() && t.url && /^(https?|file):/.test(t.url) && !t.key.startsWith("post|") && !t.key.startsWith("clip|")) {
+  if (canNative() && nativeOk(t.url) && !t.key.startsWith("post|") && !t.key.startsWith("clip|")) {
     if (state.track?.key === t.key && mode === "native") { if (state.paused) void Native.control({ action: "toggle" }); return; }
     if (await playNative(t)) return;
   }

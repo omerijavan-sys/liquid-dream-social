@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Search, Music2, ExternalLink, Loader2, Play, Pause, SkipBack, SkipForward, ListPlus, Send, Trash2, Shuffle, Repeat, Repeat1, Download, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { playSong, toggleMusic, seekMusic, stopMusic, useMusic, setQueue, nextTrack, prevTrack, queueItemById, cycleRepeat, toggleShuffle, getMusicState } from "@/services/MusicEngine";
+import { playSong, playUrl, musicMode, toggleMusic, seekMusic, stopMusic, useMusic, setQueue, nextTrack, prevTrack, queueItemById, cycleRepeat, toggleShuffle, getMusicState } from "@/services/MusicEngine";
 import { isSpotifyConnected, startSpotifyLogin, disconnectSpotify, initSpotifyPlayer, playOnSpotify, spotifyToggle, spotifySeek, spotifyNext, spotifyPrev, type SpState } from "@/services/SpotifyConnect";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,23 +10,27 @@ import SpotifyEmbed from "./SpotifyEmbed";
 import { openLink } from "@/utils/openLink";
 import { useDownloads, downloadSong, removeDownload, dlKey } from "@/services/MusicDownloads";
 import { Capacitor } from "@capacitor/core";
+import { audiusSongs, artistSongs } from "@/services/DirectMusic";
 
 /** Kept for older callers that import the default chart list; real music now comes from Spotify. */
 export const tracks: Array<{ title: string; artist: string; youtubeId: string }> = [];
 
 type Kind = "track" | "playlist" | "album";
-type Tab = Kind | "mine" | "saved";
-interface MyList { name: string; items: Array<{ id: string; title: string; artist: string; artwork: string | null; kind: Kind }> }
+type Tab = Kind | "mine" | "saved" | "audius" | "artists";
+interface MyList { name: string; items: Array<{ id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" }> }
 const LS_LISTS = "primegram:playlists";
 const readLists = (): MyList[] => { try { return JSON.parse(localStorage.getItem(LS_LISTS) || "[]"); } catch { return []; } };
 const writeLists = (l: MyList[]) => { try { localStorage.setItem(LS_LISTS, JSON.stringify(l)); } catch { /* ignore */ } };
-interface Item { id: string; title: string; artist: string; artwork: string | null; kind: Kind }
+/** url: a direct song link (Audius, artist uploads); these play straight away and keep going with the app closed. */
+interface Item { id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" }
 
 const GENRES = ["Afrobeats", "Amapiano", "Gengetone", "Bongo Flava", "Hip Hop", "R&B", "Gospel", "Pop", "Reggae", "Rock", "Lo-fi", "Workout"];
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "mine", label: "My playlists" },
   { id: "saved", label: "Downloaded" },
   { id: "track", label: "Songs" },
+  { id: "audius", label: "Audius" },
+  { id: "artists", label: "Artists" },
   { id: "playlist", label: "Playlists" },
   { id: "album", label: "Albums" },
 ];
@@ -46,6 +50,10 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
 
   const fallback = async () => {
     if (item.kind === "track" && getMusicState().track?.key === `sp_${item.id}`) { setEngine("audio"); return; } // already started by the queue
+    if (item.url) {
+      if (getMusicState().track?.key !== `sp_${item.id}`) { stopMusic(); await playUrl({ key: `sp_${item.id}`, title: item.title, artist: item.artist, artwork: item.artwork, url: item.url }); }
+      setEngine("audio"); return;
+    }
     if (item.kind === "track") {
       stopMusic();
       if (await playSong(item.title, item.artist, item.artwork, `sp_${item.id}`)) { setEngine("audio"); return; }
@@ -58,7 +66,7 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
     let dead = false;
     setEngine("loading"); setNote(""); setSpotifyStarted(false); setSt({ paused: true, position: 0, duration: 0 });
     (async () => {
-      if (isSpotifyConnected()) {
+      if (isSpotifyConnected() && !item.url) {
         try {
           await initSpotifyPlayer((s) => { if (!dead) setSt(s); });
           if (!dead) { setEngine("spotify"); setNote("Press play to start the full song on Spotify."); }
@@ -96,7 +104,8 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
         {item.artwork && <img src={item.artwork} alt="" className="h-12 w-12 rounded-xl object-cover" />}
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.title}</p><p className="truncate text-xs text-white/60">{item.artist}</p></div>
         {item.kind === "track" && onUse && <button onClick={onUse} aria-label="Use in a post" title="Use in a post" className="rounded-full bg-emerald-400/20 p-1.5 text-emerald-300"><Send className="h-4 w-4" /></button>}
-        <button onClick={() => openLink(`https://open.spotify.com/${item.kind}/${item.id}`)} aria-label="Open in Spotify" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>
+        {item.url ? item.link && <button onClick={() => openLink(item.link!)} aria-label="Open on Audius" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>
+          : <button onClick={() => openLink(`https://open.spotify.com/${item.kind}/${item.id}`)} aria-label="Open in Spotify" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>}
         <button onClick={onClose} aria-label="Close player" className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
       </div>
       {engine === "loading" && <div className="flex items-center justify-center gap-2 py-4 text-xs text-white/60"><Loader2 className="h-4 w-4 animate-spin" />Finding the full song…</div>}
@@ -115,7 +124,8 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
         </>
       )}
       {note && <p className="mt-1 text-center text-[10px] text-white/55">{note}</p>}
-      {engine !== "loading" && <p className="mt-0.5 text-center text-[10px] text-emerald-300/70">{spot ? "Full song · Spotify Premium" : engine === "audio" ? "Full song · keeps playing in the background" : "Preview"}</p>}
+      {engine !== "loading" && <p className="mt-0.5 text-center text-[10px] text-emerald-300/70">{spot ? "Full song · Spotify Premium" : engine === "audio" ? (music.track?.key === `sp_${item.id}` && musicMode() === "yt" ? "Full song from YouTube · plays while the app is open" : Capacitor.isNativePlatform() ? "Full song · keeps playing with the app closed" : "Full song · keeps playing in the background") : "Preview"}</p>}
+      {item.source === "audius" && <button onClick={() => item.link && openLink(item.link)} className="mt-0.5 block w-full text-center text-[10px] text-white/50 underline">{`On Audius · ${item.artist}`}</button>}
     </motion.div>
   );
 };
@@ -140,6 +150,7 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
   const saved = useDownloads();
   const savedItems: Item[] = saved.map(d => ({ id: d.id, title: d.title, artist: d.artist, artwork: d.artData || d.artwork, kind: "track" as Kind }));
   const queue: Item[] = kind === "saved" ? savedItems : kind === "mine" ? (mineOpen !== null ? (lists[mineOpen]?.items ?? []) as Item[] : []) : items.filter(i => i.kind === "track");
+  const direct = kind === "audius" || kind === "artists";
   const qRef = useRef<Item[]>([]); qRef.current = queue;
   const nowRef = useRef<Item | null>(null); nowRef.current = now;
   const advance = (d: number, auto = false) => {
@@ -169,8 +180,8 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
     if (it.kind === "track") {
       const list = qRef.current;
       const idx = list.findIndex(x => x.id === it.id);
-      if (idx >= 0) setQueue(list.map(x => ({ id: x.id, title: x.title, artist: x.artist, artwork: x.artwork })), idx);
-      else setQueue([{ id: it.id, title: it.title, artist: it.artist, artwork: it.artwork }], 0);
+      if (idx >= 0) setQueue(list.map(x => ({ id: x.id, title: x.title, artist: x.artist, artwork: x.artwork, url: x.url })), idx);
+      else setQueue([{ id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, url: it.url }], 0);
     }
     setNow(it);
   };
@@ -188,12 +199,12 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
 
   const saveLists = (l: MyList[]) => { setLists(l); writeLists(l); };
   const addToList = (idx: number, it: Item) => {
-    const l = lists.map((x, i) => i === idx && !x.items.some(y => y.id === it.id) ? { ...x, items: [...x.items, { id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, kind: "track" as Kind }] } : x);
+    const l = lists.map((x, i) => i === idx && !x.items.some(y => y.id === it.id) ? { ...x, items: [...x.items, { id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, kind: "track" as Kind, url: it.url, link: it.link, source: it.source }] } : x);
     saveLists(l); setAddFor(null); toast.success(`Added to ${l[idx].name}`);
   };
   const createList = (it: Item) => {
     const name = newName.trim(); if (!name) return;
-    const l = [...lists, { name, items: [{ id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, kind: "track" as Kind }] }];
+    const l = [...lists, { name, items: [{ id: it.id, title: it.title, artist: it.artist, artwork: it.artwork, kind: "track" as Kind, url: it.url, link: it.link, source: it.source }] }];
     saveLists(l); setNewName(""); setAddFor(null); toast.success(`Created "${name}"`);
   };
   const sendToPost = (it: Item) => { stopMusic(); onClose(); navigate("/create", { state: { track: { title: it.title, artist: it.artist, artUrl: it.artwork } } }); };
@@ -204,6 +215,19 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
     const id = ++reqId.current;
     const t = setTimeout(async () => {
       setLoading(true); setError(null);
+      if (kind === "audius" || kind === "artists") {
+        const typed = query.trim().length >= 2 ? query.trim() : null;
+        try {
+          const found = kind === "audius" ? await audiusSongs(typed ?? genre) : await artistSongs(typed);
+          if (id !== reqId.current) return;
+          setItems(found);
+        } catch {
+          if (id !== reqId.current) return;
+          setItems([]); setError("Couldn't load these songs. Check your connection and try again.");
+        }
+        setLoading(false);
+        return;
+      }
       const { data, error: err } = await supabase.functions.invoke("spotify-search", { body: { q: term, type: kind, limit: 24 } });
       if (id !== reqId.current) return;
       setLoading(false);
@@ -223,9 +247,9 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
         {it.artwork ? <img src={it.artwork} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl object-cover" /> : <span className="h-12 w-12 shrink-0 rounded-xl bg-white/10" />}
         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{it.title}</span><span className="block truncate text-xs text-white/60">{it.artist}</span></span>
       </button>
-      <button onClick={() => void saveOffline(it)} aria-label={savedKeys.has(dlKey(it.id)) ? "Downloaded — tap to remove" : "Download to the app"} className="rounded-full p-2 hover:bg-white/10">
+      {!it.url && <button onClick={() => void saveOffline(it)} aria-label={savedKeys.has(dlKey(it.id)) ? "Downloaded — tap to remove" : "Download to the app"} className="rounded-full p-2 hover:bg-white/10">
         {saving === it.id ? <Loader2 className="h-4 w-4 animate-spin" /> : savedKeys.has(dlKey(it.id)) ? <CheckCircle2 className="h-4 w-4 text-emerald-300" /> : <Download className="h-4 w-4" />}
-      </button>
+      </button>}
       <button onClick={() => setAddFor(it)} aria-label="Add to playlist" className="rounded-full p-2 hover:bg-white/10"><ListPlus className="h-4 w-4" /></button>
       <button onClick={() => sendToPost(it)} aria-label="Use in a post" className="rounded-full p-2 hover:bg-white/10"><Send className="h-4 w-4" /></button>
     </div>
@@ -261,7 +285,7 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
             <span className={`flex h-10 w-10 items-center justify-center rounded-2xl ${glass}`}><Music2 className="h-5 w-5 text-emerald-300" /></span>
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-bold leading-tight">Prime Music</h2>
-              <p className="text-[11px] text-white/60">Powered by Spotify</p>
+              <p className="text-[11px] text-white/60">Spotify, Audius and Primegram artists</p>
             </div>
             <button onClick={() => { if (connected) { disconnectSpotify(); setConnected(false); toast.success("Spotify disconnected"); } else void startSpotifyLogin().catch(() => toast.error("Spotify isn't configured yet.")); }} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${connected ? glass : "bg-emerald-400 text-black"}`}>{connected ? "Spotify ✓" : "Connect Spotify"}</button>
             <button onClick={onClose} aria-label="Close music" className={`flex h-10 w-10 items-center justify-center rounded-full ${glass}`}><X className="h-5 w-5" /></button>
@@ -282,10 +306,10 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
                 <button disabled={aiBusy} onClick={() => { const m = window.prompt("What's the mood or moment?"); if (m?.trim()) void aiList(m.trim()); }} className="shrink-0 rounded-full bg-emerald-400/25 px-3 py-1.5 text-xs disabled:opacity-50">{aiBusy ? "Picking…" : "Your own…"}</button>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
               {TABS.map(t => (
                 <button key={t.id} onClick={() => setKind(t.id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${kind === t.id ? "bg-emerald-400 text-black" : glass}`}>{t.label}</button>
+                  className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition ${kind === t.id ? "bg-emerald-400 text-black" : glass}`}>{t.label}</button>
               ))}
             </div>
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
@@ -323,12 +347,13 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
                 )}
               </div>
             ) : (<>
-            {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-white/60"><Loader2 className="h-4 w-4 animate-spin" />Loading from Spotify…</div>}
+            {direct && <p className="mb-2 px-1 text-xs text-white/50">{kind === "audius" ? "Independent artists on Audius." : "Songs artists upload to Primegram and PIXEL."} {Capacitor.isNativePlatform() ? "These keep playing with the app closed or the phone locked." : "These play straight away, full length."}</p>}
+            {loading && <div className="flex items-center justify-center gap-2 py-10 text-sm text-white/60"><Loader2 className="h-4 w-4 animate-spin" />{direct ? "Loading songs…" : "Loading from Spotify…"}</div>}
             {!loading && error && <div className={`rounded-2xl p-4 text-center text-sm text-white/80 ${glass}`}>{error}</div>}
             {!loading && !error && items.length === 0 && <div className={`rounded-2xl p-4 text-center text-sm text-white/60 ${glass}`}>Nothing found. Try another search.</div>}
             {!loading && !error && (
-              <div className={kind === "track" ? "space-y-2" : "grid grid-cols-2 gap-3"}>
-                {items.map(it => kind === "track" ? songRow(it) : (
+              <div className={kind === "track" || direct ? "space-y-2" : "grid grid-cols-2 gap-3"}>
+                {items.map(it => kind === "track" || direct ? songRow(it) : (
                   <button key={it.id} onClick={() => setNow(it)} className={`overflow-hidden rounded-2xl text-left transition active:scale-[0.98] ${glass} ${now?.id === it.id ? "ring-1 ring-emerald-400/70" : ""}`}>
                     {it.artwork ? <img src={it.artwork} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full bg-white/10" />}
                     <div className="p-2.5"><p className="truncate text-sm font-semibold">{it.title}</p><p className="truncate text-[11px] text-white/60">{it.artist}</p></div>
