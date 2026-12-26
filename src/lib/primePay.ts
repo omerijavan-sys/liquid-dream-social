@@ -1,11 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 
 /**
- * Prime Pay (Aurora Empire's KES wallet) lives at https://auroraprime.co.ke/pay.
+ * Prime Pay (Aurora Empire's KES wallet) lives at https://auroraprime.co.ke/primepay.
  * Primegram is on another site, so we hand the person's session over in the #fragment
  * (never sent to any server), exactly like the XORA hand-off.
  */
-export const PRIME_PAY_URL = (import.meta.env.VITE_PRIME_PAY_URL ?? "https://auroraprime.co.ke/pay").replace(/\/$/, "");
+export const PRIME_PAY_URL = (import.meta.env.VITE_PRIME_PAY_URL ?? "https://auroraprime.co.ke/primepay").replace(/\/$/, "");
 
 export async function openPrimePay(path = "/") {
   const dest = path.startsWith("/") ? path : `/${path}`;
