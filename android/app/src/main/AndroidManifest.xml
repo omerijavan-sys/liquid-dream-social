@@ -188,7 +188,10 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/aurora_accessibility" />
         </service>
-        <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- Media3 player: songs keep playing with the app closed; lock screen, headphones and Bluetooth can control it. -->
+        <service android:name=".MusicService" android:exported="true" android:foregroundServiceType="mediaPlayback">
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+        </service>
 
     </application>
 
