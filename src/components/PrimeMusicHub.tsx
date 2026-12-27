@@ -17,12 +17,12 @@ export const tracks: Array<{ title: string; artist: string; youtubeId: string }>
 
 type Kind = "track" | "playlist" | "album";
 type Tab = Kind | "mine" | "saved" | "audius" | "artists";
-interface MyList { name: string; items: Array<{ id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" }> }
+interface MyList { name: string; items: Array<{ id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" | "deezer" }> }
 const LS_LISTS = "primegram:playlists";
 const readLists = (): MyList[] => { try { return JSON.parse(localStorage.getItem(LS_LISTS) || "[]"); } catch { return []; } };
 const writeLists = (l: MyList[]) => { try { localStorage.setItem(LS_LISTS, JSON.stringify(l)); } catch { /* ignore */ } };
 /** url: a direct song link (Audius, artist uploads); these play straight away and keep going with the app closed. */
-interface Item { id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" }
+interface Item { id: string; title: string; artist: string; artwork: string | null; kind: Kind; url?: string; link?: string; source?: "audius" | "artists" | "deezer" }
 
 const GENRES = ["Afrobeats", "Amapiano", "Gengetone", "Bongo Flava", "Hip Hop", "R&B", "Gospel", "Pop", "Reggae", "Rock", "Lo-fi", "Workout"];
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -66,7 +66,7 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
     let dead = false;
     setEngine("loading"); setNote(""); setSpotifyStarted(false); setSt({ paused: true, position: 0, duration: 0 });
     (async () => {
-      if (isSpotifyConnected() && !item.url) {
+      if (isSpotifyConnected() && !item.url && !item.source) {
         try {
           await initSpotifyPlayer((s) => { if (!dead) setSt(s); });
           if (!dead) { setEngine("spotify"); setNote("Press play to start the full song on Spotify."); }
@@ -105,7 +105,7 @@ const NowPlaying = ({ item, onClose, onNext, onPrev, onUse }: { item: Item; onCl
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.title}</p><p className="truncate text-xs text-white/60">{item.artist}</p></div>
         {item.kind === "track" && onUse && <button onClick={onUse} aria-label="Use in a post" title="Use in a post" className="rounded-full bg-emerald-400/20 p-1.5 text-emerald-300"><Send className="h-4 w-4" /></button>}
         {item.url ? item.link && <button onClick={() => openLink(item.link!)} aria-label="Open on Audius" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>
-          : <button onClick={() => openLink(`https://open.spotify.com/${item.kind}/${item.id}`)} aria-label="Open in Spotify" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>}
+          : !item.source && <button onClick={() => openLink(`https://open.spotify.com/${item.kind}/${item.id}`)} aria-label="Open in Spotify" className="rounded-full p-1.5 hover:bg-white/10"><ExternalLink className="h-4 w-4" /></button>}
         <button onClick={onClose} aria-label="Close player" className="rounded-full p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
       </div>
       {engine === "loading" && <div className="flex items-center justify-center gap-2 py-4 text-xs text-white/60"><Loader2 className="h-4 w-4 animate-spin" />Finding the full song…</div>}
@@ -232,8 +232,13 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
       if (id !== reqId.current) return;
       setLoading(false);
       if (err || data?.error || !Array.isArray(data?.items)) {
+        // A refused call comes back as an error whose body says why.
+        const ctx = (err as { context?: Response } | null)?.context;
+        const body = ctx && typeof ctx.json === "function" ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
+        const why = String(data?.error ?? body?.error ?? "");
+        if (id !== reqId.current) return;
         setItems([]);
-        setError(data?.error === "Spotify is not configured" ? "Spotify isn't connected yet." : "Couldn't reach Spotify. Check your connection and try again.");
+        setError(why === "Spotify is not configured" ? "Spotify isn't connected yet." : /\(403\)/.test(why) ? "Spotify playlists and albums aren't available right now. Songs, Audius and Artists still play." : "Couldn't reach Spotify. Check your connection and try again.");
         return;
       }
       setItems((data.items as Item[]).map(i => ({ ...i, kind: kind as Kind })));
