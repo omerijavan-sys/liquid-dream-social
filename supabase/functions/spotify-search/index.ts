@@ -45,6 +45,30 @@ async function search(kind: string, term: string, want: number, bearer: string) 
   return out.slice(0, want);
 }
 
+// ---- Deezer catalogue (the same one PIXEL's Music Hub uses): titles, artists and covers. ----
+// The app then plays each song the usual way: a full Audius version if one exists, else YouTube's player.
+// deno-lint-ignore no-explicit-any
+async function deezer(term: string | null, want: number): Promise<any[]> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const path = term ? `/search?q=${encodeURIComponent(term)}&limit=${Math.min(50, want)}` : `/chart/0/tracks?limit=${Math.min(50, want)}`;
+    const r = await fetch(`https://api.deezer.com${path}`, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(`Deezer ${r.status}`);
+    const d = await r.json();
+    if (d?.error) throw new Error(`Deezer ${d.error.code ?? ""}`);
+    // deno-lint-ignore no-explicit-any
+    return ((d?.data ?? []) as any[])
+      .filter(x => x?.type === "track" && x.id && x.title && x.readable !== false)
+      .slice(0, want)
+      .map(x => ({
+        id: `dz_${x.id}`, title: String(x.title_short || x.title), artist: String(x.artist?.name ?? ""),
+        artwork: x.album?.cover_big ?? x.album?.cover_medium ?? null, duration: Number(x.duration) || null,
+        previewUrl: null, source: "deezer", kind: "track",
+      }));
+  } finally { clearTimeout(t); }
+}
+
 // ---- Audius fallback: when Spotify refuses, songs still load (and play in full, also with the app closed) ----
 // Audius' Open Music License lets music apps stream these with the artist named and a link back to Audius.
 // deno-lint-ignore no-explicit-any
@@ -80,8 +104,10 @@ Deno.serve(async (req) => {
     try { raw = await search(kind, term, want, await token()); }
     catch (e) {
       if (kind !== "track") throw e;
-      // Spotify is down or refusing: give Audius songs instead of an error.
+      // Spotify is down or refusing: use Deezer's catalogue like PIXEL does, then Audius, instead of an error.
       const typed = typeof q === "string" && q.trim().length >= 2 ? q.trim().slice(0, 100) : null;
+      const dz = await deezer(typed, want).catch(err => { console.error("deezer:", String(err)); return []; });
+      if (dz.length) return json({ tracks: dz, items: dz, fallback: "deezer" });
       const tracks = await audius(typed, want).catch(() => { throw e; });
       return json({ tracks, items: tracks, fallback: "audius" });
     }
