@@ -232,8 +232,13 @@ const PrimeMusicHub = ({ open, onClose }: { open: boolean; onClose: () => void }
       if (id !== reqId.current) return;
       setLoading(false);
       if (err || data?.error || !Array.isArray(data?.items)) {
+        // A refused call comes back as an error whose body says why.
+        const ctx = (err as { context?: Response } | null)?.context;
+        const body = ctx && typeof ctx.json === "function" ? ((await ctx.json().catch(() => null)) as { error?: string } | null) : null;
+        const why = String(data?.error ?? body?.error ?? "");
+        if (id !== reqId.current) return;
         setItems([]);
-        setError(data?.error === "Spotify is not configured" ? "Spotify isn't connected yet." : "Couldn't reach Spotify. Check your connection and try again.");
+        setError(why === "Spotify is not configured" ? "Spotify isn't connected yet." : /\(403\)/.test(why) ? "Spotify playlists and albums aren't available right now. Songs, Audius and Artists still play." : "Couldn't reach Spotify. Check your connection and try again.");
         return;
       }
       setItems((data.items as Item[]).map(i => ({ ...i, kind: kind as Kind })));
