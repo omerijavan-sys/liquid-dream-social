@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,7 +13,7 @@ const AuroraA11yConsent = () => {
     window.addEventListener("aurora:a11y-consent", on);
     return () => window.removeEventListener("aurora:a11y-consent", on);
   }, []);
-  if (!open) return null;
+  if (!open || isPlayBuild()) return null;
   const allow = async () => {
     setOpen(false);
     try { localStorage.setItem("aurora_a11y_consent", new Date().toISOString()); } catch { /* ignore */ }

@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useState } from "react";
 import { useAppUpdate, openUpdatePrompt } from "@/utils/updateStore";
 import { ArrowUpCircle } from "lucide-react";
@@ -27,6 +28,7 @@ const AndroidDownloadCard = ({ compact = false }: { compact?: boolean }) => {
     }
   };
 
+  if (isPlayBuild()) return null;
   return (
     <section className={`liquid-glass relative z-10 rounded-2xl border border-emerald-300/20 ${compact ? "p-3" : "p-4"}`}>
       <div className="flex items-center gap-3">

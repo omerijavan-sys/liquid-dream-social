@@ -1,7 +1,7 @@
 import TrustPageLayout from "@/components/TrustPageLayout";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
-type Kind = "terms" | "privacy" | "help";
+type Kind = "terms" | "privacy" | "help" | "child-safety";
 
 const content: Record<Kind, { title: string; description: string; sections: Array<[string, string]> }> = {
   terms: {
@@ -34,6 +34,17 @@ const content: Record<Kind, { title: string; description: string; sections: Arra
       ["Retention", "We keep information while needed to provide the service and for legitimate operational purposes. When an account is deleted, we remove or de-identify associated information where practical, subject to legal, security, payment, and backup-retention requirements."],
       ["Children", "Primegram X is intended for users of legal age. We do not knowingly invite children to use the service. If you believe a minor has created an account, contact support@primegramx.co.ke."],
       ["Contact and privacy requests", "For privacy questions or requests, email support@primegramx.co.ke. Please include enough information for us to locate your account without sending your password."],
+    ],
+  },
+  "child-safety": {
+    title: "Child Safety Standards",
+    description: "Primegram X's standards against child sexual abuse and exploitation (CSAE), how to report it, and how we act.",
+    sections: [
+      ["Zero tolerance", "Primegram X prohibits child sexual abuse and exploitation. This includes child sexual abuse material (CSAM), sexualising a minor in any way, grooming, sextortion, trafficking, and asking for or sharing such material, whether real, edited or AI-generated."],
+      ["Adults only", "Primegram X is for people of legal age. Accounts we believe belong to a child can be restricted or removed."],
+      ["Report it in the app", "Use the report option on a post, reel, comment or profile, choose the reason and add what happened. You can also block the account. You can email support@primegramx.co.ke without having an account. If a child is in immediate danger, contact the police first (999 or 112 in Kenya) or Childline Kenya on 116."],
+      ["What we do", "Content is checked by automated moderation and reports are reviewed by our team. Child sexual abuse material is removed, the account is banned, and we report it to the relevant authorities as the law requires."],
+      ["Contact", "Child safety point of contact: support@primegramx.co.ke."],
     ],
   },
   help: {

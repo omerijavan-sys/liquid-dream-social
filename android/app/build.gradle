@@ -49,6 +49,18 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Google Play copy: same signing and code, fewer permissions and components (src/play/AndroidManifest.xml).
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+        }
+    }
+}
+
+// The Play copy has no "Hey Aurora" listener, so its native speech libraries are left out.
+androidComponents {
+    onVariants(selector().withBuildType('play')) { variant ->
+        variant.packaging.jniLibs.excludes.addAll(['**/libvosk.so', '**/libjnidispatch.so'])
     }
 }
 
@@ -98,7 +110,7 @@ try {
 
 // Stop release builds early, with a clear message, when no private signing key is configured.
 gradle.taskGraph.whenReady { graph ->
-    def releaseTask = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)Release/ }
+    def releaseTask = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)(Release|Play)/ }
     if (releaseTask && !rootProject.file("keystore.properties").exists() && !System.getenv("PRIMEGRAM_KEYSTORE_FILE")) {
         throw new GradleException("No release signing key. Add android/keystore.properties or the PRIMEGRAM_KEYSTORE_* secrets.")
     }

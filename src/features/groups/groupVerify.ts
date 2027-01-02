@@ -1,9 +1,11 @@
+import { isPlayBuild, PLAY_UNAVAILABLE } from "@/utils/playStore";
 import { supabase } from "@/integrations/supabase/client";
 
 export const GROUP_VERIFY_PRICE_KES = 100;
 
 /** Pays the 100 KES group verification with Paystack (M-Pesa or card). Resolves true once the blue tick is on. */
 export async function payGroupVerification(groupId: string): Promise<boolean> {
+  if (isPlayBuild()) throw new Error(PLAY_UNAVAILABLE);
   const { data, error } = await supabase.functions.invoke("initialize-paystack-payment", {
     body: { payment_type: "group_verify", group_id: groupId, amount_kes: GROUP_VERIFY_PRICE_KES, callback_url: `${window.location.origin}/messages` },
   });

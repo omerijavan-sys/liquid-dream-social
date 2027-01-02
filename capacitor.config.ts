@@ -6,6 +6,8 @@ const config: CapacitorConfig = {
   appId: 'com.primegram.app',
   appName: 'Primegram',
   webDir: 'dist',
+  // The Google Play copy marks itself so the site hides what Play does not allow (src/utils/playStore.ts).
+  ...(process.env.PLAY_BUILD ? { android: { appendUserAgent: 'PrimegramPlay' } } : {}),
   server: {
     url: 'https://primegramx.co.ke',
     cleartext: false,

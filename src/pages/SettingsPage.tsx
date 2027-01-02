@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useCallback, useEffect, useState } from "react";
 import SupervisionPanel from "@/features/teen/SupervisionPanel";
 import { ShieldCheck, MapPin, Blend, HeartHandshake, Languages } from "lucide-react";
@@ -38,6 +39,9 @@ import { PrivacyPanel, BlockedPanel, SecurityExtras, HelpPanel, WalletShortcut, 
 
 type Panel = null | "profile" | "notifications" | "privacy" | "security" | "appearance" | "darkmode" | "help" | "accounts" | "creator" | "subscriptions" | "blocked" | "content" | "appicon"
   | "aurora" | "music" | "verification" | "apps" | "activity" | "archive" | "time" | "close_friends" | "restricted" | "muted" | "favorites" | "hidden_words" | "tags" | "messages" | "like_counts" | "download" | "accessibility" | "data" | "supervision";
+
+/** Settings rows left out of the Google Play copy (purchases, payouts, APK downloads). */
+const NOT_ON_PLAY = ["earnings", "fundraisers", "appicon", "apps", "premium", "wallet", "extreme"];
 
 const PANEL_TITLE: Record<Exclude<Panel, null>, string> = {
   profile: "Edit profile", notifications: "Notifications", privacy: "Account privacy", security: "Password and security", appearance: "Appearance",
@@ -412,7 +416,7 @@ const SettingsPage = () => {
               <img src="/aurora/orb-core.webp" alt="" className="h-12 w-12 rounded-full" />
               <div><p className="text-sm font-semibold text-foreground">Aurora</p><p className="text-xs text-muted-foreground">Your assistant: voice, personality, hands-free, your PC, calls and Aurora Crush.</p></div>
             </div>
-            <AssistantSetupCard />
+            {!isPlayBuild() && <AssistantSetupCard />}
             <AuroraVoicePicker />
             <AuroraPersonaCard />
             <PcConnectCard />
@@ -642,7 +646,7 @@ const SettingsPage = () => {
       case "subscriptions":
         return (
           <div className="space-y-3">
-            <PrimeMembershipCard />
+            {!isPlayBuild() && <PrimeMembershipCard />}
             <p className="text-sm text-muted-foreground">Purchases are prepaid for one month and do not auto-renew. Cancellation is immediate and does not issue a refund.</p>
             {monetizationLoading ? <p className="text-sm text-muted-foreground">Loading subscriptions...</p> : mySubscriptions.length === 0 ? (
               <p className="liquid-glass rounded-2xl p-4 text-sm text-muted-foreground relative z-10">You have no creator subscriptions.</p>
@@ -787,7 +791,7 @@ const SettingsPage = () => {
                 ] },
               ];
               const needle = q.trim().toLowerCase();
-              const shown = groups.map(g => ({ ...g, items: needle ? g.items.filter(i => `${i.label} ${i.desc ?? ""}`.toLowerCase().includes(needle)) : g.items })).filter(g => g.items.length);
+              const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !(isPlayBuild() && NOT_ON_PLAY.includes(i.key)) && (!needle || `${i.label} ${i.desc ?? ""}`.toLowerCase().includes(needle))) })).filter(g => g.items.length);
               return (
                 <>
                   {shown.length === 0 && <p className="relative z-10 py-8 text-center text-sm text-muted-foreground">No settings match "{q}".</p>}

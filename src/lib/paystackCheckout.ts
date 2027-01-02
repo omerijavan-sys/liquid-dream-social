@@ -1,3 +1,4 @@
+import { isPlayBuild, PLAY_UNAVAILABLE } from "@/utils/playStore";
 import { supabase } from "@/integrations/supabase/client";
 
 export type CheckoutBody = {
@@ -40,6 +41,7 @@ export async function pollLedger(reference: string, tries = 20): Promise<boolean
  * Falls back to Paystack's hosted page when the in-app popup can't load.
  */
 export async function paystackCheckout(body: CheckoutBody): Promise<void> {
+  if (isPlayBuild()) throw new Error(PLAY_UNAVAILABLE);
   const { data, error } = await supabase.functions.invoke("initialize-paystack-payment", {
     body: { ...body, callback_url: `${window.location.origin}/wallet` },
   });

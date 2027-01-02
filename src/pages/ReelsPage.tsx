@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useCanPostForSubscribers } from "@/features/creator/subscriberContent";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { dropDeadMedia } from "@/lib/oldMedia";
@@ -621,7 +622,7 @@ const ReelsPage = () => {
             </div>
             {([
               { k: "aurora", icon: Sparkles, label: "Ask Aurora about this reel", run: () => { const r = menuReel; setMenuReel(null); const idx = reels.findIndex(x => x.id === r.id); setAuroraReel({ reel: r, index: idx }); } },
-              ...(menuReel.user_id !== user?.id ? [{ k: "tip", icon: HandCoins, label: `Tip ${menuReel.profile?.username || menuReel.profile?.display_name || "creator"}`, run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to tip creators"); return; } setTipReel(r); } }] : []),
+              ...(menuReel.user_id !== user?.id && !isPlayBuild() ? [{ k: "tip", icon: HandCoins, label: `Tip ${menuReel.profile?.username || menuReel.profile?.display_name || "creator"}`, run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to tip creators"); return; } setTipReel(r); } }] : []),
               ...(canRemixReel(menuReel as never, user?.id) ? [{ k: "remix", icon: Repeat, label: "Remix this reel", run: () => { const r = menuReel; setMenuReel(null); if (!user) { toast.error("Sign in to remix"); return; } setRemixSource({ id: r.id, video_url: r.video_url as string, username: r.profile?.username || r.profile?.display_name || "creator" }); } }] : []),
               ...(Array.isArray(menuReel.captions) && menuReel.captions.length ? [{ k: "cc", icon: Captions, label: prefs.reelCaptions ? "Turn captions off" : "Turn captions on", run: () => { setMenuReel(null); saveContentPrefs({ reelCaptions: !prefs.reelCaptions }, user?.id); toast.success(prefs.reelCaptions ? "Captions are off" : "Captions are on"); } }] : []),
               { k: "link", icon: Link2, label: "Copy link", run: () => { const r = menuReel; setMenuReel(null); void copyLink(r); } },

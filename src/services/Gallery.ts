@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export interface GalleryItem { uri: string; type: "image" | "video"; name: string; mime: string; date: number; size: number; thumb: string }
@@ -7,7 +8,7 @@ interface GalleryPlugin {
   copy(o: { uri: string; name: string }): Promise<{ path: string; size: number }>;
 }
 export const Gallery = registerPlugin<GalleryPlugin>("Gallery");
-export const galleryAvailable = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("Gallery");
+export const galleryAvailable = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("Gallery") && !isPlayBuild();
 
 /** Turn a chosen gallery item into a normal File the existing upload code can use. */
 export async function galleryItemToFile(it: GalleryItem): Promise<File> {

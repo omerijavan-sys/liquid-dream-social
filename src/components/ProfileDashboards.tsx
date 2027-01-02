@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useEffect, useMemo, useState } from "react";
 import VideoThumb from "@/components/VideoThumb";
 import { toast } from "sonner";
@@ -381,10 +382,10 @@ export const AuraSection = ({ userId, canBoost = false }: { userId: string; canB
       </div>
       {canBoost && (
         <>
-          <button type="button" onClick={() => setBoostOpen(true)}
+          {!isPlayBuild() && <button type="button" onClick={() => setBoostOpen(true)}
             className="depth-press mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 py-3 text-sm font-semibold text-foreground">
             <Sparkles className="h-4 w-4 text-primary" /> Boost Aura
-          </button>
+          </button>}
           {boost && !boost.can_boost && boost.next_at && (
             <p className="mt-2 text-center text-xs text-muted-foreground">Next boost opens {formatNextBoost(boost.next_at)}</p>
           )}

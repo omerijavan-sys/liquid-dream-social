@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useState } from "react";
 import { HandCoins } from "lucide-react";
 import { toast } from "sonner";
@@ -7,6 +8,7 @@ import TipAndSubscribeModal from "@/components/TipAndSubscribeModal";
 const CreatorTipButton = ({ creatorId, creatorName, compact = false, trackId }: { creatorId: string; creatorName: string; compact?: boolean; trackId?: string }) => {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  if (isPlayBuild()) return null;
   return (
     <>
       <button

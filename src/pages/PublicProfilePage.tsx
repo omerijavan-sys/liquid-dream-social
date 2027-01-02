@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import AdminUserSheet from "@/features/admin/AdminUserSheet";
 import { orderProfilePosts } from "@/features/profile/gridOrder";
 import { ProfileLinksView, asLinks } from "@/components/ProfileLinks";
@@ -343,7 +344,7 @@ const PublicProfilePage = () => {
                   )}
                   {creatorPrice !== null && (
                     <div className="flex items-stretch gap-2">
-                      <button
+                      {!isPlayBuild() && <button
                         id="creator-sub-btn"
                         onClick={() => setSubModalOpen(true)}
                         disabled={!!subscribedUntil}
@@ -352,7 +353,7 @@ const PublicProfilePage = () => {
                         {subscribedUntil
                           ? `Subscribed until ${new Date(subscribedUntil).toLocaleDateString()}`
                           : `Subscribe · ${creatorPrice.toLocaleString()} KES/month`}
-                      </button>
+                      </button>}
                       {!subscribedUntil && (
                         <button
                           onClick={() => void subscribeWithPrimePay(userId!)}

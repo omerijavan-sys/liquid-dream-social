@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useCallback, useEffect, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
@@ -30,7 +31,7 @@ const UpdateChecker = () => {
       const info = await CapApp.getInfo();
       const nativeBuild = Number(info.build) || 0;
       let next: AppUpdate = null;
-      if ((v.minNative ?? 0) > nativeBuild) next = { kind: "native", url: DOWNLOAD_PAGE };
+      if ((v.minNative ?? 0) > nativeBuild && !isPlayBuild()) next = { kind: "native", url: DOWNLOAD_PAGE };
       else if (v.web && v.web !== __WEB_BUILD__) next = { kind: "web" };
       setUpdate(next); setAppUpdate(next);
     } catch { /* offline: try again next time */ }

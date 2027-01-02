@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useCallback, useEffect, useState } from "react";
 import { trackEvent } from "@/utils/telemetry";
 import RecoveryCodes from "@/features/security/RecoveryCodes";
@@ -325,7 +326,9 @@ export const HelpPanel = () => {
 
 // ---------- Wallet shortcut ----------
 export const WalletShortcut = () => {
+  const hidden = isPlayBuild();
   const navigate = useNavigate();
+  if (hidden) return null;
   return (
     <button onClick={() => navigate("/wallet")} className="depth-press flex w-full items-center gap-3 rounded-xl border border-white/10 bg-black/25 p-3 text-left">
       <span className="min-w-0 flex-1">

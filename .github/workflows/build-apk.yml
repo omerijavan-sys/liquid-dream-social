@@ -120,6 +120,29 @@ jobs:
           ./gradlew bundleRelease -PappBuild=${{ github.run_number }} --no-daemon
           cp app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/primegram.aab
 
+      # Google Play copy: fewer permissions, and the app tells the site it is the Play build.
+      - name: Build Play-safe copy (AAB + APK)
+        run: |
+          PLAY_BUILD=1 npx cap copy android
+          cd android
+          ./gradlew bundlePlay assemblePlay -PappBuild=${{ github.run_number }} --no-daemon
+          cp app/build/outputs/bundle/play/app-play.aab app/build/outputs/bundle/play/primegram-play.aab
+          cp app/build/outputs/apk/play/app-play.apk app/build/outputs/apk/play/primegram-play.apk
+          aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$aapt" dump permissions app/build/outputs/apk/play/primegram-play.apk
+          if "$aapt" dump permissions app/build/outputs/apk/play/primegram-play.apk | grep -E "SYSTEM_ALERT_WINDOW|READ_CONTACTS|CALL_PHONE|READ_MEDIA_|REQUEST_INSTALL_PACKAGES"; then
+            echo "::error::A restricted permission is still in the Play build"; exit 1
+          fi
+
+      - name: Upload Play-safe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: primegram-play-safe
+          path: |
+            android/app/build/outputs/bundle/play/primegram-play.aab
+            android/app/build/outputs/apk/play/primegram-play.apk
+          retention-days: 30
+
       - name: Upload AAB artifact
         if: env.PRIMEGRAM_KEYSTORE_FILE != ''
         uses: actions/upload-artifact@v4
@@ -139,7 +162,10 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v1
         with:
-          files: android/app/build/outputs/apk/release/primegram.apk
+          files: |
+            android/app/build/outputs/apk/release/primegram.apk
+            android/app/build/outputs/apk/play/primegram-play.apk
+            android/app/build/outputs/bundle/play/primegram-play.aab
           tag_name: v${{ github.run_number }}
           name: Primegram APK Build ${{ github.run_number }}
           draft: false

@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useEffect, useState } from "react";
 import { Loader2, Smartphone, CreditCard, CheckCircle2, Coins } from "lucide-react";
 import { toast } from "sonner";
@@ -72,6 +73,7 @@ const TipAndSubscribeModal = ({ open, onOpenChange, mode, creatorId, creatorName
 
   const choices: readonly number[] = mode === "topup" ? COIN_PACKS : TIP_AMOUNTS;
 
+  if (isPlayBuild()) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="border-white/10 bg-black/70 text-white backdrop-blur-2xl">

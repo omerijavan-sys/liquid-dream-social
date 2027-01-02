@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import RouteSeo from "./components/RouteSeo";
 import ServiceStatusGate from "@/components/ServiceStatusGate";
 import QuietHoursSync from "./features/notifications/QuietHoursSync";
@@ -163,7 +164,7 @@ const MainApp = () => (
         <NativeMediaPicker />
         <PostMusicGuard />
         <DUpdateChecker />
-        <DPaystackReturn />
+        {!isPlayBuild() && <DPaystackReturn />}
         <DSpotifyCallback />
         <DMiniPlayer />
         <DInAppBrowser />
@@ -179,7 +180,7 @@ const MainApp = () => (
           <DTeenSync />
           <DNativePush />
           <DWebPushPrompt />
-          <DDownloadAppPrompt />
+          {!isPlayBuild() && <DDownloadAppPrompt />}
           <AuroraVoiceHost />
           <DNowPlayingPublisher />
           <DTimeManagementWatcher />
@@ -198,21 +199,22 @@ const MainApp = () => (
             <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
             <Route path="/accounts-center" element={<ProtectedRoute><AccountsCenterPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
-            <Route path="/wallet" element={<ProtectedRoute><WalletPage /></ProtectedRoute>} />
+            <Route path="/wallet" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><WalletPage /></ProtectedRoute>} />
             <Route path="/terms" element={<LegalPage kind="terms" />} />
             <Route path="/privacy" element={<LegalPage kind="privacy" />} />
             <Route path="/help" element={<LegalPage kind="help" />} />
             <Route path="/about" element={<AboutPage />} />
+            <Route path="/child-safety" element={<LegalPage kind="child-safety" />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/insights" element={<ProtectedRoute><InsightsPage /></ProtectedRoute>} />
             <Route path="/appeals" element={<ProtectedRoute><AppealsPage /></ProtectedRoute>} />
-            <Route path="/earnings" element={<ProtectedRoute><EarningsPage /></ProtectedRoute>} />
+            <Route path="/earnings" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><EarningsPage /></ProtectedRoute>} />
             <Route path="/get-verified" element={<ProtectedRoute><VerificationRequestPage /></ProtectedRoute>} />
             <Route path="/language" element={<LanguagePage />} />
             <Route path="/find-friends" element={<ProtectedRoute><FindFriendsPage /></ProtectedRoute>} />
-            <Route path="/fundraisers" element={<ProtectedRoute><FundraisersPage /></ProtectedRoute>} />
-            <Route path="/fundraisers/new" element={<ProtectedRoute><StartFundraiserPage /></ProtectedRoute>} />
-            <Route path="/fundraisers/:id" element={<ProtectedRoute><FundraiserPage /></ProtectedRoute>} />
+            <Route path="/fundraisers" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><FundraisersPage /></ProtectedRoute>} />
+            <Route path="/fundraisers/new" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><StartFundraiserPage /></ProtectedRoute>} />
+            <Route path="/fundraisers/:id" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><FundraiserPage /></ProtectedRoute>} />
             <Route path="/blend" element={<ProtectedRoute><BlendsPage /></ProtectedRoute>} />
             <Route path="/blend/:id" element={<ProtectedRoute><BlendFeedPage /></ProtectedRoute>} />
             <Route path="/friend-map" element={<ProtectedRoute><FriendMapPage /></ProtectedRoute>} />
@@ -228,11 +230,11 @@ const MainApp = () => (
             <Route path="/discover" element={<ProtectedRoute><DiscoverPage /></ProtectedRoute>} />
             <Route path="/top" element={<ProtectedRoute><TopCreatorsPage /></ProtectedRoute>} />
             <Route path="/aura-leaderboard" element={<ProtectedRoute><AuraLeaderboardPage /></ProtectedRoute>} />
-            <Route path="/extreme" element={<ProtectedRoute><ExtremePage /></ProtectedRoute>} />
+            <Route path="/extreme" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><ExtremePage /></ProtectedRoute>} />
             <Route path="/crush" element={<ProtectedRoute><CrushPage /></ProtectedRoute>} />
-            <Route path="/meet" element={<ProtectedRoute><MeetPage /></ProtectedRoute>} />
+            <Route path="/meet" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><MeetPage /></ProtectedRoute>} />
             <Route path="/adult" element={<Navigate to="/" replace />} />
-            <Route path="/random" element={<ProtectedRoute><RandomVideoChatPage /></ProtectedRoute>} />
+            <Route path="/random" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><RandomVideoChatPage /></ProtectedRoute>} />
             <Route path="/adult/video" element={<Navigate to="/random" replace />} />
             <Route path="/bots" element={<ProtectedRoute><AIBotsPage /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />

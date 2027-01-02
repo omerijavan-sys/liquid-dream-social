@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { pickVideoMime, videoExt } from "@/utils/media";
 import { BLANK_POSTER } from "@/lib/blankPoster";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -694,7 +695,7 @@ const LivePage = () => {
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Say something…" className="min-w-0 flex-1 rounded-full border border-white/25 bg-black/40 px-4 py-2.5 text-sm outline-none backdrop-blur placeholder:text-white/50" />
             <button type="submit" aria-label="Send" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur"><Send className="h-5 w-5" /></button>
             {!isHost && !amGuest && <button type="button" onClick={requestToJoin} disabled={requested} aria-label={requested ? "Request sent" : "Request to join"} className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur ${requested ? "bg-white/30" : "bg-white/15"}`}><UserPlus className="h-5 w-5" /></button>}
-            {!isHost && <button type="button" onClick={() => setGiftOpen(true)} aria-label="Send a gift" className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400/80 text-black"><Gift className="h-5 w-5" /></button>}
+            {!isHost && !isPlayBuild() && <button type="button" onClick={() => setGiftOpen(true)} aria-label="Send a gift" className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400/80 text-black"><Gift className="h-5 w-5" /></button>}
             <button type="button" onClick={sendHeart} aria-label="Like" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 backdrop-blur active:scale-90"><Heart className={`h-5 w-5 ${likes > 0 ? "fill-rose-500 text-rose-500" : ""}`} />
               {likes > 0 && <span data-testid="like-count" className="absolute -top-2 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold">{likes > 999 ? `${(likes / 1000).toFixed(1)}k` : likes}</span>}
             </button>

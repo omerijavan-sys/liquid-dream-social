@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -55,7 +56,7 @@ const BoostAuraDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const locked = !!status && !status.can_boost;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isPlayBuild()) return;
     let dead = false;
     setFailed(false);
     void (supabase.from as any)("aura_packs").select("id, name, points, price_kes").eq("active", true).order("sort")

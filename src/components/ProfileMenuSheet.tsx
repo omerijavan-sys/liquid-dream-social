@@ -1,3 +1,4 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { useNavigate } from "react-router-dom";
 import { Activity, Archive, Bookmark, ChevronRight, Clock, Compass, Rocket, Settings, Star, Users, WalletCards } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -17,7 +18,7 @@ const ProfileMenuSheet = ({ open, onOpenChange, onShowSaved }: { open: boolean; 
     { icon: WalletCards, label: "Wallet", onClick: () => go("/wallet") },
     { icon: Rocket, label: "Prime Extreme", onClick: () => go("/extreme") },
     { icon: Compass, label: "Discover people and drops", onClick: () => go("/discover") },
-  ];
+  ].filter((i) => !isPlayBuild() || (i.label !== "Wallet" && i.label !== "Prime Extreme"));
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[max(1rem,env(safe-area-inset-bottom))]">

@@ -1,9 +1,10 @@
+import { isPlayBuild } from "@/utils/playStore";
 import { noteTurn } from "@/services/auroraPersona";
 import { mediaStorage } from "@/lib/mediaStorage";
 import { authHeader } from "@/utils/authFetch";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Send, Sparkles, Mic, Paperclip, Share2, Minus, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2, Wand2 } from "lucide-react";
+import { X, Send, Sparkles, Mic, Paperclip, Share2, Minus, Volume2, VolumeX, Image as ImageIcon, Music2, FileText, Loader2, Wand2, Flag } from "lucide-react";
 import { magicOn, useMagic, setMagic, SILLY_PROMPT, sillyOpener, shareSilly } from "@/lib/magicMode";
 import AuroraAura from "./AuroraAura";
 import AuroraDock from "./AuroraDock";
@@ -70,6 +71,14 @@ const COMMAND_REGISTRY: Record<string, string> = {
   search: "/search",
   create: "/create",
   home: "/",
+};
+
+/** Flags an AI answer to the admins (stored with the other reports, filed under the reporter's own account). */
+const reportAnswer = async (answer: string) => {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) { toast.error("Sign in to report"); return; }
+  const { error } = await supabase.from("reports").insert({ reporter_id: data.user.id, target_type: "user", target_id: data.user.id, reason: "AI answer", details: `Aurora said: ${answer}`.slice(0, 500) } as never);
+  if (error) toast.error("Couldn't send the report"); else toast.success("Reported. The Primegram team will review it");
 };
 
 const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen?: () => void }) => {
@@ -393,6 +402,9 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
                     {msg.role === "assistant" && msg.content && !msg.creation && (
                       <button onClick={() => void shareReply(msg.content)} aria-label="Share reply" className="mt-1 flex items-center gap-1 text-[10px] text-white/50"><Share2 className="h-3 w-3" />Share</button>
                     )}
+                    {msg.role === "assistant" && (msg.content || msg.creation) && (
+                      <button onClick={() => void reportAnswer(msg.content || JSON.stringify(msg.creation))} aria-label="Report answer" className="mt-1 flex items-center gap-1 text-[10px] text-white/50"><Flag className="h-3 w-3" />Report</button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -409,7 +421,7 @@ const PrimeAIChat = ({ open, onClose, onOpen }: { open: boolean; onClose: () => 
               {chips.map(c => (
                 <button key={c.m} onClick={() => setMode(c.m)} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${mode === c.m ? "border-transparent bg-gradient-to-r from-cyan-400 to-fuchsia-500 font-semibold text-black" : "border-white/15 bg-white/10"}`}><c.icon className="h-3.5 w-3.5" />{c.label}</button>
               ))}
-              <button onClick={() => void flipWake()} className={`ml-auto flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${wake ? "border-transparent bg-green-400 font-semibold text-black" : "border-white/15 bg-white/10"}`}><Mic className="h-3.5 w-3.5" />Hey Aurora {wake ? "on" : "off"}</button>
+              {!isPlayBuild() && <button onClick={() => void flipWake()} className={`ml-auto flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${wake ? "border-transparent bg-green-400 font-semibold text-black" : "border-white/15 bg-white/10"}`}><Mic className="h-3.5 w-3.5" />Hey Aurora {wake ? "on" : "off"}</button>}
             </div>
             {pending.length > 0 && (
               <div className="mb-2 flex gap-2 overflow-x-auto">
