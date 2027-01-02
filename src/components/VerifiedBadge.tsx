@@ -7,7 +7,7 @@ interface VerifiedBadgeProps {
   isOfficial?: boolean | null;
   /** Badge an admin granted: grey | gold | black | all_access (blue is the older Prime Blue tick). */
   badge?: string | null;
-  /** When the person's paid Premium ends; while active, their tier's tick shows. */
+  /** When the person's paid Premium ends; while active and verified, their tier's tick shows. */
   premiumUntil?: string | null;
   /** standard (blue) · pro (grey) · max (gold) · ultra (Founder Black). */
   premiumTier?: string | null;
@@ -42,14 +42,15 @@ export const TickIcon = ({ color = "#0866FF", check = "#fff", rim, className }: 
 export const TierTick = ({ tierId, color, className }: { tierId?: string | null; color?: string; className?: string }) =>
   tierId === "ultra" ? <TickIcon {...FOUNDER_TICK} className={className} /> : <TickIcon color={color} className={className} />;
 
-/** Blue tick (verified by an admin or Primegram Premium), official shield, or an admin-granted badge. */
+/** Blue tick (ID checked or given by an admin), the tier's tick for checked Premium members, official shield, or an admin badge. */
 const VerifiedBadge = ({ isVerified, isOfficial, badge, premiumUntil, premiumTier, className }: VerifiedBadgeProps) => {
   const wrap = (title: string, node: React.ReactNode) => (
     <span title={title} aria-label={title} role="img" className={cn("inline-flex shrink-0 items-center align-middle", className)}>{node}</span>
   );
   if (isOfficial) return wrap("Official Primegram account", <ShieldCheck className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(245,184,0,0.8)]" />);
   const tier = isActive(premiumUntil) ? tierById(premiumTier ?? "standard") : undefined;
-  if (tier && tier.id !== "standard") {
+  // Premium gives the perks straight away; its tick only shows once the ID check has passed.
+  if (tier && isVerified && tier.id !== "standard") {
     return wrap(`Primegram Premium ${tier.name}`, <TierTick tierId={tier.id} color={tier.tick} />);
   }
   if (badge === "gold") return wrap("Prime Gold", <TickIcon color="#E8A800" />);
@@ -57,7 +58,6 @@ const VerifiedBadge = ({ isVerified, isOfficial, badge, premiumUntil, premiumTie
   if (badge === "black") return wrap("Founder Black", <TickIcon {...FOUNDER_TICK} />);
   if (badge === "all_access") return wrap("Prime All Access", <Gem className="h-4 w-4 text-[#F5B800] drop-shadow-[0_0_6px_rgba(236,72,153,0.8)]" />);
   if (isVerified) return wrap("Verified", <TickIcon />);
-  if (tier) return wrap("Primegram Premium Standard", <TickIcon />);
   if (badge === "blue") return wrap("Verified", <TickIcon />);
   return null;
 };

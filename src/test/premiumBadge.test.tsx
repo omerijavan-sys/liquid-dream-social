@@ -7,11 +7,13 @@ const future = new Date(Date.now() + 5 * 86400000).toISOString();
 const past = new Date(Date.now() - 86400000).toISOString();
 
 describe("blue tick", () => {
-  it("shows for active Premium only", () => {
+  it("needs an ID check: paying alone shows no tick", () => {
     const { rerender, container } = render(<VerifiedBadge premiumUntil={future} />);
-    expect(screen.getByRole("img", { name: "Primegram Premium Standard" })).toBeTruthy();
-    rerender(<VerifiedBadge premiumUntil={past} premiumTier="max" />);
     expect(container.innerHTML).toBe("");
+    rerender(<VerifiedBadge premiumUntil={future} premiumTier="max" />);
+    expect(container.innerHTML).toBe("");
+    rerender(<VerifiedBadge isVerified premiumUntil={past} premiumTier="max" />);
+    expect(screen.getByRole("img", { name: "Verified" })).toBeTruthy();
   });
 
   it("shows for admin-verified accounts and admin badges", () => {
@@ -24,12 +26,12 @@ describe("blue tick", () => {
   });
 
   it("each tier has its own tick", () => {
-    const { rerender, container } = render(<VerifiedBadge premiumUntil={future} premiumTier="pro" />);
+    const { rerender, container } = render(<VerifiedBadge isVerified premiumUntil={future} premiumTier="pro" />);
     expect(screen.getByRole("img", { name: "Primegram Premium Pro" })).toBeTruthy();
     expect(container.innerHTML).toContain("#8A8D91");
-    rerender(<VerifiedBadge premiumUntil={future} premiumTier="max" />);
+    rerender(<VerifiedBadge isVerified premiumUntil={future} premiumTier="max" />);
     expect(container.innerHTML).toContain("#E8A800");
-    rerender(<VerifiedBadge premiumUntil={future} premiumTier="ultra" />);
+    rerender(<VerifiedBadge isVerified premiumUntil={future} premiumTier="ultra" />);
     expect(screen.getByRole("img", { name: "Primegram Premium Ultra" })).toBeTruthy();
   });
 

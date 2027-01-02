@@ -5,7 +5,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 
 const future = new Date(Date.now() + 30 * 86400000).toISOString();
 const paths = (tier: string) => {
-  const { container } = render(<VerifiedBadge premiumTier={tier} premiumUntil={future} />);
+  const { container } = render(<VerifiedBadge isVerified premiumTier={tier} premiumUntil={future} />);
   const polys = [...container.querySelectorAll("polygon")].map((p) => p.getAttribute("fill"));
   const check = container.querySelector("path")?.getAttribute("stroke");
   return { polys, check, title: container.querySelector("[role=img]")?.getAttribute("title") };

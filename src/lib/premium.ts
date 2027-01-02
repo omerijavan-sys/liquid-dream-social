@@ -15,7 +15,7 @@ export const TIERS: { id: TierId; name: string; price: number; tick: string; tic
     id: "standard", name: "Standard", price: 500, tick: "#0866FF", tickName: "Blue tick",
     tagline: "Get verified and stand out",
     perks: [
-      "Blue tick on your profile, posts, reels and in search",
+      "Blue tick on your profile, posts, reels and in search, after an ID check",
       "Premium like: your likes glow in your tick colour",
       "Profile accent colour and a coloured ring around your photo",
       "Chat wallpapers and extra premium reactions",
@@ -26,7 +26,7 @@ export const TIERS: { id: TierId; name: string; price: number; tick: string; tic
     id: "pro", name: "Pro", price: 5000, tick: "#8A8D91", tickName: "Grey tick",
     tagline: "For creators who post every week",
     perks: [
-      "Grey tick",
+      "Grey tick, after an ID check",
       "Schedule posts up to 30 days ahead",
       "Insights: reach, likes, comments, profile visits and followers gained",
       "Links in your stories",
@@ -38,7 +38,7 @@ export const TIERS: { id: TierId; name: string; price: number; tick: string; tic
     ],
   },
   {
-    id: "max", name: "Max", price: 15000, tick: "#E8A800", tickName: "Gold tick",
+    id: "max", name: "Max", price: 15000, tick: "#E8A800", tickName: "Gold tick, after an ID check",
     tagline: "For businesses and big creators",
     perks: [
       "Gold tick",
@@ -54,7 +54,7 @@ export const TIERS: { id: TierId; name: string; price: number; tick: string; tic
     id: "ultra", name: "Ultra", price: 40000, tick: "#111111", tickName: "Founder Black tick",
     tagline: "Every feature, no limits",
     perks: [
-      "Founder Black tick and the animated Founder ring",
+      "Founder Black tick (after an ID check) and the animated Founder ring",
       "Featured at the top of search",
       "Founder app icons, only for Ultra",
       "Unlimited free boosts of every kind, Trending included",

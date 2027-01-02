@@ -728,7 +728,7 @@ const SettingsPage = () => {
                   { key: "insights", icon: BarChart3, tint: "bg-violet-500/20 text-violet-300", label: "Insights", desc: "Reach, best times to post, top posts, audience and your schedule", onClick: () => navigate("/insights") },
                   { key: "earnings", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Earnings", desc: "What you earned from tips, subscriptions, gifts and fundraisers", onClick: () => navigate("/earnings") },
                   { key: "appeals", icon: Shield, tint: "bg-rose-500/20 text-rose-300", label: "Appeals", desc: "See why something of yours was removed and ask for a second look", onClick: () => navigate("/appeals") },
-                  { key: "getverified", icon: BadgeCheck, tint: "bg-sky-500/20 text-sky-300", label: "Get the blue tick", desc: "Apply with an ID. Admins review it and delete it after", onClick: () => navigate("/get-verified") },
+                  { key: "getverified", icon: BadgeCheck, tint: "bg-sky-500/20 text-sky-300", label: "Get the blue tick", desc: "Send your ID. Admins review it and delete it after", onClick: () => navigate("/get-verified") },
                   { key: "findfriends", icon: UserPlus, tint: "bg-indigo-500/20 text-indigo-300", label: "Find friends", desc: readTeenState()?.isTeen ? "Not available for teen accounts" : "Find people from your contacts. Adults only, off by default", onClick: () => navigate("/find-friends") },
                   { key: "fundraisers", icon: HeartHandshake, tint: "bg-emerald-500/20 text-emerald-300", label: "Fundraisers", desc: "Donate to a cause, or start your own (adults with payouts)", onClick: () => navigate("/fundraisers") },
                   { key: "blend", icon: Blend, tint: "bg-fuchsia-500/20 text-fuchsia-300", label: "Blend", desc: "A shared reel feed with a friend. They must accept", onClick: () => navigate("/blend") },
@@ -776,7 +776,7 @@ const SettingsPage = () => {
                   { key: "data", icon: Signal, tint: "bg-white/10 text-foreground", label: "Data usage and media quality", desc: "Data saver", onClick: go("data") },
                 ] },
                 { title: "Creator and money", items: [
-                  { key: "premium", icon: BadgeCheck, tint: "bg-[#0866FF]/20 text-[#4A9BFF]", label: "Primegram Premium", desc: "Blue tick and app icons", onClick: () => navigate("/extreme?tab=verified") },
+                  { key: "premium", icon: BadgeCheck, tint: "bg-[#0866FF]/20 text-[#4A9BFF]", label: "Primegram Premium", desc: "Perks, app icons and, after an ID check, your tick", onClick: () => navigate("/extreme?tab=verified") },
                   { key: "wallet", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Wallet", desc: "Balance, top up and withdraw", onClick: () => navigate("/wallet") },
                   { key: "extreme", icon: Rocket, tint: "bg-primary/20 text-primary", label: "Prime Extreme", desc: "Boosts and premium tools", onClick: () => navigate("/extreme") },
                   { key: "creator", icon: Users, tint: "bg-pink-500/20 text-pink-300", label: "Creator dashboard", desc: creatorActive ? "Manage plan and subscribers" : "Register as a creator", onClick: go("creator", () => void loadCreatorData()) },

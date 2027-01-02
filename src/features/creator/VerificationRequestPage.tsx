@@ -3,7 +3,7 @@ import { ArrowLeft, BadgeCheck, Clock, XCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { CATEGORIES, formError, myBlock, myRequests, submitRequest, verificationError, type VerificationRequest } from "./verification";
+import { CATEGORIES, ID_TYPES, formError, needsBack, myBlock, myRequests, submitRequest, verificationError, type VerificationRequest } from "./verification";
 
 const field = "w-full rounded-xl border border-border/50 bg-secondary/40 px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/60";
 
@@ -16,7 +16,10 @@ const VerificationRequestPage = () => {
   const [fullName, setFullName] = useState("");
   const [links, setLinks] = useState("");
   const [note, setNote] = useState("");
+  const [docType, setDocType] = useState("national_id");
   const [file, setFile] = useState<File | null>(null);
+  const [back, setBack] = useState<File | null>(null);
+  const [selfie, setSelfie] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -25,14 +28,14 @@ const VerificationRequestPage = () => {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const input = { category, fullName, links, note, file };
+  const input = { category, fullName, links, note, docType, file, back, selfie };
   const problem = formError(input);
   const last = requests[0];
 
   const send = async () => {
     if (!user || busy) return;
     setBusy(true);
-    try { await submitRequest(user.id, input); toast.success("Request sent. We'll let you know."); setFile(null); await load(); }
+    try { await submitRequest(user.id, input); toast.success("Request sent. We'll let you know."); setFile(null); setBack(null); setSelfie(null); await load(); }
     catch (e) { toast.error(verificationError(e)); }
     finally { setBusy(false); }
   };
@@ -44,7 +47,7 @@ const VerificationRequestPage = () => {
         <h1 className="flex-1 text-base font-semibold text-foreground">Get verified</h1>
       </div>
       <div className="mx-auto max-w-md space-y-4 p-4">
-        <p className="text-sm text-muted-foreground">The blue tick shows people your account is the real one. Send a photo of an ID and a few links that show who you are. Only Primegram admins can see your ID, and it&apos;s deleted as soon as we decide.</p>
+        <p className="text-sm text-muted-foreground">The tick shows people your account is the real one. Premium perks work as soon as you subscribe; the tick appears after we check your ID. Only Primegram admins can see your documents, and they&apos;re deleted as soon as we decide.</p>
 
         {last?.status === "approved" && <div className="flex items-center gap-2 rounded-2xl bg-emerald-500/15 p-3 text-sm text-emerald-200"><BadgeCheck className="h-5 w-5" /> You&apos;re verified.</div>}
         {last?.status === "pending" && <div className="flex items-center gap-2 rounded-2xl bg-amber-500/15 p-3 text-sm text-amber-200"><Clock className="h-5 w-5" /> Your request is being reviewed.</div>}
@@ -63,8 +66,19 @@ const VerificationRequestPage = () => {
             <label className="block text-xs text-muted-foreground">Full name (as on your ID)
               <input value={fullName} onChange={e => setFullName(e.target.value)} maxLength={100} className={`${field} mt-1`} />
             </label>
-            <label className="block text-xs text-muted-foreground">Photo or PDF of your ID (up to 5 MB)
+            <label className="block text-xs text-muted-foreground">Kind of ID
+              <select value={docType} onChange={e => setDocType(e.target.value)} className={`${field} mt-1`}>
+                {ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-muted-foreground">{needsBack(docType) ? "Front of your ID" : "Photo or PDF of your ID"} (up to 5 MB)
               <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm text-foreground" />
+            </label>
+            {needsBack(docType) && <label className="block text-xs text-muted-foreground">Back of your ID
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setBack(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm text-foreground" />
+            </label>}
+            <label className="block text-xs text-muted-foreground">A photo of you holding the ID
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setSelfie(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm text-foreground" />
             </label>
             <label className="block text-xs text-muted-foreground">Links that show who you are (one per line, up to 5)
               <textarea value={links} onChange={e => setLinks(e.target.value)} rows={3} placeholder="https://" className={`${field} mt-1`} />

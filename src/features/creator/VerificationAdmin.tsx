@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { table } from "../shared/ui";
-import { CATEGORIES, reviewRequest, verificationError, type VerificationRequest } from "./verification";
+import { CATEGORIES, ID_TYPES, reviewRequest, verificationError, type VerificationRequest } from "./verification";
 
 type Row = VerificationRequest & { username: string | null };
 
@@ -33,7 +33,7 @@ const VerificationAdmin = ({ glass }: { glass: string }) => {
     const reason = (reasons[r.id] ?? "").trim();
     if (!approve && reason.length < 3) { toast.error("Write a short reason first"); return; }
     setBusy(r.id);
-    try { await reviewRequest(r.id, approve, reason); toast.success(approve ? "Verified" : "Declined"); await load(); }
+    try { await reviewRequest(r.id, approve, reason, [r.back_path, r.selfie_path]); toast.success(approve ? "Verified" : "Declined"); await load(); }
     catch (e) { toast.error(verificationError(e)); }
     finally { setBusy(null); }
   };
@@ -47,7 +47,12 @@ const VerificationAdmin = ({ glass }: { glass: string }) => {
           <p className="text-sm font-semibold">{r.full_name} <span className="font-normal text-muted-foreground">@{r.username ?? "unknown"} · {CATEGORIES.find(([v]) => v === r.category)?.[1] ?? r.category}</span></p>
           {r.links.map(l => <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow" className="block break-all text-xs underline underline-offset-4">{l}</a>)}
           {r.note && <p className="rounded-lg bg-secondary/50 p-2 text-xs text-muted-foreground">“{r.note}”</p>}
-          <button onClick={() => void openDoc(r.document_path)} className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold">View ID</button>
+          <p className="text-xs text-muted-foreground">{ID_TYPES.find(([v]) => v === r.doc_type)?.[1] ?? "ID"}</p>
+          <div className="flex flex-wrap gap-2">
+            {([["View ID", r.document_path], ["Back", r.back_path], ["Photo with ID", r.selfie_path]] as const).filter(([, p]) => p).map(([label, p]) => (
+              <button key={label} onClick={() => void openDoc(p)} className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold">{label}</button>
+            ))}
+          </div>
           <input value={reasons[r.id] ?? ""} onChange={e => setReasons(s => ({ ...s, [r.id]: e.target.value }))} maxLength={300} placeholder="Reason (needed to decline)" aria-label="Reason" className="w-full rounded-lg bg-secondary/50 px-2 py-1.5 text-xs outline-none" />
           <div className="flex gap-2">
             <button disabled={busy === r.id} onClick={() => void decide(r, true)} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50">Approve</button>

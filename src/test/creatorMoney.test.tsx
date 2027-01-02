@@ -21,7 +21,8 @@ import VerificationRequestPage from "@/features/creator/VerificationRequestPage"
 const row = (o: Partial<EarningRow> = {}): EarningRow => ({ day: "2026-12-16", kind: "tip", gross_kes: 100, net_kes: 90, fee_kes: 10, n: 1, ...o });
 const chain = (data: unknown) => { const c: Record<string, unknown> = {}; for (const k of ["select", "eq", "neq", "order", "limit"]) c[k] = () => c; c.then = (r: (v: unknown) => void) => r({ data, error: null }); return c; };
 const pdf = (size = 1000, type = "application/pdf") => new File([new Uint8Array(size)], "id.pdf", { type });
-const form = { category: "creator", fullName: "Ada Lovelace", links: "https://example.com/ada", note: "", file: pdf() };
+const photo = () => new File([new Uint8Array(100)], "me.jpg", { type: "image/jpeg" });
+const form = { category: "creator", fullName: "Ada Lovelace", links: "https://example.com/ada", note: "", docType: "passport", file: pdf(), back: null, selfie: photo() };
 
 beforeEach(() => { rpc.mockReset(); from.mockReset(); upload.mockReset(); remove.mockReset(); });
 
@@ -57,6 +58,8 @@ describe("verification helpers", () => {
     expect(formError({ ...form, category: "nope" })).toMatch(/category/i);
     expect(formError({ ...form, fullName: " a " })).toMatch(/full name/i);
     expect(formError({ ...form, file: null })).toMatch(/ID/);
+    expect(formError({ ...form, docType: "national_id" })).toMatch(/back/i);
+    expect(formError({ ...form, selfie: null })).toMatch(/holding/);
     expect(formError({ ...form, file: pdf(10, "text/plain") })).toMatch(/JPG/);
     expect(formError({ ...form, file: pdf(5 * 1024 * 1024 + 1) })).toMatch(/5 MB/);
     expect(formError({ ...form, links: "http://insecure.com" })).toMatch(/https/);
@@ -67,7 +70,7 @@ describe("verification helpers", () => {
   it("sends the document first, then the request", async () => {
     upload.mockResolvedValue({ error: null }); rpc.mockResolvedValue({ data: "rid", error: null });
     await submitRequest("me", form);
-    expect(upload.mock.calls[0][0]).toMatch(/^me\/\d+\.pdf$/);
+    expect(upload.mock.calls[0][0]).toMatch(/^me\/\d+-front\.pdf$/);
     expect(rpc).toHaveBeenCalledWith("submit_verification_request", expect.objectContaining({ _category: "creator", _full_name: "Ada Lovelace", _links: ["https://example.com/ada"], _note: null }));
     expect(remove).not.toHaveBeenCalled();
   });
