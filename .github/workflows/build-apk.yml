@@ -130,7 +130,7 @@ jobs:
           cp app/build/outputs/apk/play/app-play.apk app/build/outputs/apk/play/primegram-play.apk
           aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
           "$aapt" dump permissions app/build/outputs/apk/play/primegram-play.apk
-          if "$aapt" dump permissions app/build/outputs/apk/play/primegram-play.apk | grep -E "SYSTEM_ALERT_WINDOW|READ_CONTACTS|CALL_PHONE|READ_MEDIA_|REQUEST_INSTALL_PACKAGES"; then
+          if "$aapt" dump permissions app/build/outputs/apk/play/primegram-play.apk | grep -E "SYSTEM_ALERT_WINDOW|READ_CONTACTS|CALL_PHONE|READ_MEDIA_|REQUEST_INSTALL_PACKAGES|AD_ID"; then
             echo "::error::A restricted permission is still in the Play build"; exit 1
           fi
 
