@@ -76,6 +76,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Google Play subscriptions, only in the Play copy (src/play/java).
+    playImplementation 'com.android.billingclient:billing:8.3.0'
     implementation "com.google.firebase:firebase-messaging:25.0.1"
     // offline "Hey Aurora" keyword spotter (reads the mic without audio focus, so music keeps playing)
     implementation 'com.alphacephei:vosk-android:0.3.47'

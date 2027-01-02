@@ -28,6 +28,7 @@ const LanguagePage = lazy(() => import("@/features/i18n/LanguagePage"));
 const FundraisersPage = lazy(() => import("@/features/fundraisers/FundraisersPage"));
 const InsightsPage = lazy(() => import("@/features/creator/InsightsPage"));
 const EarningsPage = lazy(() => import("@/features/creator/EarningsPage"));
+const PlayPremiumPage = lazy(() => import("@/features/play/PlayPremiumPage"));
 const VerificationRequestPage = lazy(() => import("@/features/creator/VerificationRequestPage"));
 const StartFundraiserPage = lazy(() => import("@/features/fundraisers/StartFundraiserPage"));
 const FundraiserPage = lazy(() => import("@/features/fundraisers/FundraiserPage"));
@@ -209,6 +210,7 @@ const MainApp = () => (
             <Route path="/insights" element={<ProtectedRoute><InsightsPage /></ProtectedRoute>} />
             <Route path="/appeals" element={<ProtectedRoute><AppealsPage /></ProtectedRoute>} />
             <Route path="/earnings" element={isPlayBuild() ? <Navigate to="/" replace /> : <ProtectedRoute><EarningsPage /></ProtectedRoute>} />
+            <Route path="/play-premium" element={isPlayBuild() ? <ProtectedRoute><PlayPremiumPage /></ProtectedRoute> : <Navigate to="/extreme?tab=verified" replace />} />
             <Route path="/get-verified" element={<ProtectedRoute><VerificationRequestPage /></ProtectedRoute>} />
             <Route path="/language" element={<LanguagePage />} />
             <Route path="/find-friends" element={<ProtectedRoute><FindFriendsPage /></ProtectedRoute>} />

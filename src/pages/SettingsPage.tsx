@@ -776,6 +776,7 @@ const SettingsPage = () => {
                   { key: "data", icon: Signal, tint: "bg-white/10 text-foreground", label: "Data usage and media quality", desc: "Data saver", onClick: go("data") },
                 ] },
                 { title: "Creator and money", items: [
+                  ...(isPlayBuild() ? [{ key: "playpremium", icon: BadgeCheck, tint: "bg-[#0866FF]/20 text-[#4A9BFF]", label: "Primegram Premium", desc: "Subscribe with Google Play", onClick: () => navigate("/play-premium") }] : []),
                   { key: "premium", icon: BadgeCheck, tint: "bg-[#0866FF]/20 text-[#4A9BFF]", label: "Primegram Premium", desc: "Perks, app icons and, after an ID check, your tick", onClick: () => navigate("/extreme?tab=verified") },
                   { key: "wallet", icon: WalletCards, tint: "bg-green-500/20 text-green-300", label: "Wallet", desc: "Balance, top up and withdraw", onClick: () => navigate("/wallet") },
                   { key: "extreme", icon: Rocket, tint: "bg-primary/20 text-primary", label: "Prime Extreme", desc: "Boosts and premium tools", onClick: () => navigate("/extreme") },

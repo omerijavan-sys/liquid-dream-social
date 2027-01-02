@@ -63,6 +63,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NotifyConfigPlugin.class);
         registerPlugin(AuroraDevicePlugin.class);
         registerPlugin(ShareInboxPlugin.class);
+        // Google Play subscriptions exist only in the Play copy.
+        try {
+            @SuppressWarnings("unchecked")
+            Class<? extends com.getcapacitor.Plugin> billing = (Class<? extends com.getcapacitor.Plugin>) Class.forName("com.primegram.app.PlayBillingPlugin");
+            registerPlugin(billing);
+        } catch (ClassNotFoundException ignored) { }
         super.onCreate(savedInstanceState);
         handleAssist(getIntent());
         // not when Android rebuilds the screen: that would add the same shared item twice
