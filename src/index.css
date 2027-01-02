@@ -597,3 +597,6 @@ video[controls]::-webkit-media-controls-panel { display: flex !important; }
     box-shadow: 0 12px 40px hsla(0, 0%, 0%, 0.45), inset 0 1px 0 0 hsla(0, 0%, 100%, 0.35), inset 0 -1px 0 0 hsla(0, 0%, 100%, 0.08), inset 0 10px 24px -14px hsla(0, 0%, 100%, 0.25);
   }
 }
+
+/* Aurora's floating orb would cover the buttons of a Live. */
+body[data-live] [aria-label="Open Aurora"] { display: none !important; }

@@ -10,15 +10,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { loadRtcConfig } from "@/utils/iceConfig";
 import MediaEditor from "@/components/MediaEditor";
+import { publishToRelay, relayAvailable, watchRelay } from "@/lib/liveSfu";
 
-type Stream = { id: string; host_id: string; title: string | null; status: "live" | "ended"; started_at: string };
+type Stream = { id: string; host_id: string; title: string | null; status: "live" | "ended"; started_at: string; likes?: number };
 type Sig = { from: string; to: string; kind: "offer" | "answer" | "ice"; data: any };
 type Comment = { id: string; user_id: string; content: string; name?: string };
 /** Which incoming stream is the host and which is the guest (stream ids survive WebRTC). */
 type Layout = { host: string | null; guest: string | null; guestId: string | null };
 
 const viewersPeakText = (n: number) => (n ? `${n} ${n === 1 ? "person" : "people"} watched.` : "No one joined this time.");
-const MAX_VIEWERS = 12; // each viewer is a direct peer connection to the host's phone
+const MAX_VIEWERS = 12; // direct connections to the host's phone; more than this watch through the relay (liveSfu)
 
 /** Host (/live/new) and viewer (/live/:id) screen for Primegram Live. */
 const LivePage = () => {
@@ -78,6 +79,13 @@ const LivePage = () => {
   const layoutRef = useRef<Layout>({ host: null, guest: null, guestId: null });
   const remoteStreams = useRef(new Map<string, MediaStream>());
   const renegTimer = useRef<number>();
+  const [likes, setLikes] = useState(0);
+  const [relay, setRelay] = useState(false);
+  const unsentLikes = useRef(0);
+  const lastHeart = useRef(0);
+  const offered = useRef(new Set<string>()); // host: viewers given a direct connection
+  const relayPc = useRef<RTCPeerConnection | null>(null);
+  const relayBusy = useRef(false);
 
   const nameOf = useCallback(async (uid: string) => {
     if (names.current.has(uid)) return names.current.get(uid)!;
@@ -233,6 +241,7 @@ const LivePage = () => {
   }, [isHost, me]);
 
   const dropPeer = (peer: string) => {
+    offered.current.delete(peer);
     pcs.current.get(peer)?.close(); pcs.current.delete(peer); pendingIce.current.delete(peer); guestSenders.current.delete(peer);
     if (peer === guestRef.current) endGuest(false);
   };
@@ -267,6 +276,9 @@ const LivePage = () => {
       } catch (e) { console.error("live signal", e); }
     });
     ch.on("broadcast", { event: "heart" }, () => floatHeart());
+    ch.on("broadcast", { event: "overflow" }, ({ payload }: { payload: { to?: string[] } }) => {
+      if (!isHost && payload.to?.includes(me)) void joinRelay(sid);
+    });
     // Guest signalling: the guest's camera goes to the host on its own connection.
     ch.on("broadcast", { event: "gsig" }, async ({ payload }: { payload: Sig }) => {
       if (payload.to !== me) return;
@@ -346,17 +358,62 @@ const LivePage = () => {
       [...pcs.current.keys()].forEach((p) => { if (!ids.includes(p)) dropPeer(p); });
       if (guestRef.current && !ids.includes(guestRef.current)) endGuest(false);
       sendLayout();
-      ids.slice(0, MAX_VIEWERS).forEach(async (peer) => {
-        if (peer === me || pcs.current.has(peer)) return;
+      const overflow: string[] = [];
+      ids.forEach(async (peer) => {
+        if (peer === me || offered.current.has(peer)) return;
+        if (offered.current.size >= MAX_VIEWERS) { overflow.push(peer); return; }
+        offered.current.add(peer);
         const pc = await makePc(peer);
         const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
         sendSig({ from: me, to: peer, kind: "offer", data: pc.localDescription });
       });
+      if (overflow.length) void serveOverflow(sid, overflow);
     });
     ch.subscribe(async (status) => {
       if (status === "SUBSCRIBED") await ch.track({ at: Date.now() });
     });
   }, [isHost, makePc, me]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Host: sends the video to the relay once, then tells viewers who don't fit to watch it there. */
+  const serveOverflow = async (sid: string, peers: string[]) => {
+    if (!relayPc.current) {
+      if (relayBusy.current || !localRef.current) return;
+      relayBusy.current = true;
+      try {
+        relayPc.current = await publishToRelay(sid, localRef.current);
+        const pc = relayPc.current;
+        if (pc) pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") { pc.close(); relayPc.current = null; } };
+      } catch (e) { console.error("live relay publish", e); }
+      finally { relayBusy.current = false; }
+      if (!relayPc.current) return;
+    }
+    cast("overflow", { to: peers });
+  };
+
+  /** Viewer: the direct places are taken, so watch through the relay. */
+  const joinRelay = async (sid: string) => {
+    if (relayPc.current || relayBusy.current) return;
+    relayBusy.current = true;
+    try {
+      for (let attempt = 0; attempt < 6 && chRef.current; attempt++) {
+        try {
+          const pc = await watchRelay(sid, (st) => {
+            const v = videoRef.current;
+            if (!v) return;
+            if (v.srcObject !== st) v.srcObject = st;
+            v.play().then(() => setNeedsTap(false)).catch(() => setNeedsTap(true));
+            setHasVideo(true);
+          });
+          if (pc === "none") { setPhase("full"); return; }
+          if (!chRef.current) { pc.close(); return; }
+          relayPc.current = pc;
+          pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") { pc.close(); relayPc.current = null; void joinRelay(sid); } };
+          return;
+        } catch (e) { console.error("live relay watch", e); await new Promise((ok) => setTimeout(ok, 2000)); }
+      }
+      toast.error("Couldn't load the video. Leave and join again.");
+    } finally { relayBusy.current = false; }
+  };
 
   const floatHeart = () => {
     const k = Date.now() + Math.random();
@@ -366,6 +423,7 @@ const LivePage = () => {
 
   const cleanup = useCallback(() => {
     window.clearTimeout(renegTimer.current);
+    relayPc.current?.close(); relayPc.current = null; offered.current.clear();
     guestPc.current?.close(); guestPc.current = null;
     if (!isHost) guestStream.current?.getTracks().forEach((t) => t.stop());
     guestStream.current = null;
@@ -389,10 +447,11 @@ const LivePage = () => {
     if (isHost || !id || !me) return;
     let dead = false;
     (async () => {
-      const { data } = await (supabase as any).from("live_streams").select("id,host_id,title,status,started_at").eq("id", id).maybeSingle();
+      const { data } = await (supabase as any).from("live_streams").select("id,host_id,title,status,started_at,likes").eq("id", id).maybeSingle();
       if (dead) return;
       if (!data || data.status !== "live") { setPhase("ended"); return; }
       setStream(data as Stream);
+      setLikes((data as Stream).likes ?? 0);
       void nameOf(data.host_id).then(setHostName);
       joinChannel(data.id, data.host_id);
       setPhase("live");
@@ -415,7 +474,9 @@ const LivePage = () => {
         setComments((p) => [...p.slice(-60), r]);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "live_streams", filter: `id=eq.${sid}` }, ({ new: row }) => {
-        if ((row as { status?: string }).status === "ended" && !isHost) { cleanup(); setPhase("ended"); }
+        const now = row as Stream;
+        setLikes((n) => Math.max(n, now.likes ?? 0));
+        if (now.status === "ended" && !isHost) { cleanup(); setPhase("ended"); }
       })
       .subscribe();
     return () => { void supabase.removeChannel(c); };
@@ -487,7 +548,28 @@ const LivePage = () => {
       toast.error(e instanceof Error ? e.message : "Couldn't send the gift");
     } finally { setGiftBusy(false); }
   };
-  const sendHeart = () => { floatHeart(); void chRef.current?.send({ type: "broadcast", event: "heart", payload: {} }); };
+  const sendHeart = () => {
+    floatHeart();
+    setLikes((n) => n + 1);
+    unsentLikes.current += 1;
+    // at most one message a second, so a big room tapping at once doesn't flood the channel
+    if (Date.now() - lastHeart.current > 1000) { lastHeart.current = Date.now(); cast("heart", {}); }
+  };
+  // Likes are saved together once a second.
+  useEffect(() => {
+    if (!sid) return;
+    const save = () => {
+      const n = unsentLikes.current;
+      if (!n) return;
+      unsentLikes.current = 0;
+      void (supabase as any).rpc("live_like", { _stream: sid, _n: n }).then(({ error }: { error: unknown }) => { if (error) console.error("live like", error); });
+    };
+    const timer = window.setInterval(save, 1000);
+    return () => { window.clearInterval(timer); save(); };
+  }, [sid]);
+  useEffect(() => { if (isHost) void relayAvailable().then(setRelay); }, [isHost]);
+  // The floating Aurora orb sits above every screen; on a Live it would cover the buttons.
+  useEffect(() => { document.body.dataset.live = "1"; return () => { delete document.body.dataset.live; }; }, []);
 
   const flip = async () => {
     const old = localRef.current?.getVideoTracks()[0]; if (!old || !localRef.current) return;
@@ -498,6 +580,7 @@ const LivePage = () => {
       t.enabled = cam;
       localRef.current.removeTrack(old); localRef.current.addTrack(t);
       pcs.current.forEach((pc) => pc.getSenders().find((s) => s.track?.kind === "video" || s.track === null)?.replaceTrack(t));
+      if (isHost) relayPc.current?.getSenders().find((s) => s.track?.kind === "video")?.replaceTrack(t);
       if (videoRef.current) { videoRef.current.srcObject = null; videoRef.current.srcObject = localRef.current; void videoRef.current.play().catch(() => undefined); }
     } catch { toast.error("Couldn't switch camera"); }
   };
@@ -515,6 +598,13 @@ const LivePage = () => {
         <button onClick={() => setEditing(true)} className="rounded-2xl bg-primary py-3.5 text-sm font-bold text-primary-foreground">Post — edit first</button>
         <button onClick={() => { setRecording(null); toast("Live deleted"); navigate("/", { replace: true }); }} className="rounded-2xl bg-secondary py-3.5 text-sm font-semibold text-red-400">Delete</button>
       </div>
+    </div>
+  );
+
+  if (phase === "full") return (
+    <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+      <p className="text-lg font-semibold text-foreground">This live is full right now</p>
+      <button onClick={() => navigate("/")} className="rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground">Back to Primegram</button>
     </div>
   );
 
@@ -563,7 +653,7 @@ const LivePage = () => {
           <button onClick={() => void goLive()} disabled={phase === "starting"} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 py-3.5 text-sm font-bold disabled:opacity-60">
             {phase === "starting" ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="h-2.5 w-2.5 rounded-full bg-white" />} Go Live
           </button>
-          <p className="text-center text-xs text-white/60">Your followers and everyone on Primegram will see you in "Live now". Up to {MAX_VIEWERS} people can watch at once.</p>
+          <p className="text-center text-xs text-white/60">Your followers and everyone on Primegram will see you in "Live now".{relay ? "" : ` Up to ${MAX_VIEWERS} people can watch at once.`}</p>
         </div>
       )}
 
@@ -605,7 +695,9 @@ const LivePage = () => {
             <button type="submit" aria-label="Send" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur"><Send className="h-5 w-5" /></button>
             {!isHost && !amGuest && <button type="button" onClick={requestToJoin} disabled={requested} aria-label={requested ? "Request sent" : "Request to join"} className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur ${requested ? "bg-white/30" : "bg-white/15"}`}><UserPlus className="h-5 w-5" /></button>}
             {!isHost && <button type="button" onClick={() => setGiftOpen(true)} aria-label="Send a gift" className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400/80 text-black"><Gift className="h-5 w-5" /></button>}
-            <button type="button" onClick={sendHeart} aria-label="Like" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur"><Heart className="h-5 w-5" /></button>
+            <button type="button" onClick={sendHeart} aria-label="Like" className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 backdrop-blur active:scale-90"><Heart className={`h-5 w-5 ${likes > 0 ? "fill-rose-500 text-rose-500" : ""}`} />
+              {likes > 0 && <span data-testid="like-count" className="absolute -top-2 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold">{likes > 999 ? `${(likes / 1000).toFixed(1)}k` : likes}</span>}
+            </button>
           </form>
         </div>
       )}
